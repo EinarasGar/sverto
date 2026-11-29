@@ -13,7 +13,7 @@ export type GroupComposerTarget =
 export interface GroupComposerController {
   readonly target: GroupComposerTarget | null
   readonly isOpen: boolean
-  /** Changes on every open, so the sheet remounts and no draft outlives the rows it named. */
+  // Changes on every open, so the form remounts and no draft outlives the rows it named.
   readonly instanceKey: string
   readonly openCreate: (seed?: readonly LedgerTransactionRow[]) => void
   readonly openAdd: (

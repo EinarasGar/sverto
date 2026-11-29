@@ -1,0 +1,26 @@
+@layer layout {
+  [data-slot="settings-screen"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--spacing) * 6);
+    align-items: start;
+  }
+
+  [data-slot="settings-content"] {
+    min-width: 0;
+  }
+
+  @media (min-width: 1024px) {
+    [data-slot="settings-screen"] {
+      grid-template-columns: max-content minmax(0, 1fr);
+      gap: calc(var(--spacing) * 10);
+    }
+  }
+
+  [data-slot="auth-shell"] {
+    width: 100%;
+    max-width: calc(var(--spacing) * 100);
+    margin-inline: auto;
+    padding: calc(var(--spacing) * 10) calc(var(--spacing) * 4);
+  }
+}

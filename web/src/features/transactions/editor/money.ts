@@ -47,13 +47,8 @@ function preferredSeparator(): DecimalSeparator {
   return runtimeSeparator
 }
 
-/**
- * "1,50" is twelve-fifty across most of Europe and a hundred and fifty to a machine that
- * assumes a comma groups thousands, so the separator is decided per string: with both
- * separators present the last one is the decimal, a lone separator with anything other than
- * three digits behind it is a decimal point whatever the locale, and only the genuinely
- * ambiguous "1,500" is settled by the reader's locale. Anything else is not a number.
- */
+// With both separators the last is the decimal; a lone one is a decimal unless exactly
+// three digits follow, and only that ambiguous "1,500" falls back to the locale.
 export function parseMoney(
   input: string,
   preferred: DecimalSeparator = preferredSeparator()
@@ -83,10 +78,7 @@ export function parseMoney(
   return Number.isFinite(value) ? value : null
 }
 
-/**
- * A tiny holding of a token is a real amount, and `String(1e-7)` is not a number this field
- * can read back, so exponent notation is expanded rather than written into the draft.
- */
+// `String(1e-7)` is exponent notation the field cannot read back, so it is expanded.
 export function moneyText(value: number): string {
   const text = String(value)
   if (!text.includes("e")) return text

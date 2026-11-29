@@ -1,23 +1,36 @@
-import { ChevronDown, Sparkle } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
+import { Button } from "@ui-sdk/react/button"
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@ui-sdk/react/collapsible"
+import { ChevronRightIcon, PaperclipIcon } from "lucide-react"
 
-import { cn } from "@/lib/utils"
 import { CopyButton, Response } from "@/components/ai-elements"
-import { focusRing, PULSE_CLASS } from "@/components/primitives"
-import { Bubble, BubbleContent } from "@/components/ui/bubble"
-import { Message, MessageContent } from "@/components/ui/message"
+import { fileQueryOptions } from "@/features/uploads"
 
 import {
-  answerCardsFor,
   layoutTurn,
-  type AnswerCard,
   type ChatTurn,
+  type FilePart,
   type ProposalPart,
   type TurnBlock,
 } from "../api"
-import { ASKED_FROM, COPY_ANSWER, REASONING_LABEL } from "../copy"
-import { AnswerCardView } from "./answer-card"
-import { ApprovalCard, ProposalReceipt } from "./approval-card"
+import {
+  APPROVE_ALL,
+  ATTACHMENT_FALLBACK,
+  ATTACHMENTS_LABEL,
+  COPY_ANSWER,
+  MYRA_ANSWERING,
+  MYRA_TITLE,
+  THINKING,
+  THOUGHT_PROCESS,
+  YOU,
+} from "../copy"
+import { ProposalCard } from "./approval-card"
 import { StreamErrorNote } from "./banners"
+import { Spinner } from "./spinner"
 import { WorkLine } from "./work-line"
 
 export interface TurnViewProps {
@@ -25,101 +38,82 @@ export interface TurnViewProps {
   userId: string
   streaming: boolean
   busy: boolean
-  pinnedIds: readonly string[]
-  onPin: (card: AnswerCard) => void
-  onRefine: (prompt: string) => void
   onRespond: (toolCallIds: readonly string[], approved: boolean) => void
   onRetry: () => void
 }
 
-function UserTurn({ turn }: { turn: ChatTurn }) {
+function AttachmentChip({ file, userId }: { file: FilePart; userId: string }) {
+  const stored = useQuery({
+    ...fileQueryOptions(userId, file.fileId),
+    enabled: file.name === null,
+  })
+  return (
+    <li data-slot="myra-attachment">
+      <PaperclipIcon aria-hidden="true" />
+      <span>
+        {file.name ?? stored.data?.original_name ?? ATTACHMENT_FALLBACK}
+      </span>
+    </li>
+  )
+}
+
+function UserTurn({ turn, userId }: { turn: ChatTurn; userId: string }) {
   const text = turn.parts
     .map((part) => (part.kind === "text" ? part.text : ""))
     .join("")
+  const files = turn.parts.filter(
+    (part): part is FilePart => part.kind === "file"
+  )
 
   return (
-    <Message align="end" data-slot="myra-user-turn">
-      <MessageContent>
-        {turn.askedFrom === null ? null : (
-          <span className="self-end text-[10.5px] leading-none text-ink-3">
-            {ASKED_FROM(turn.askedFrom)}
-          </span>
-        )}
-        <Bubble align="end" variant="outline">
-          <BubbleContent className="max-w-[84%] rounded-[11px] rounded-br-[4px] border-border bg-surface-2 px-[13px] py-[10px] text-[12.5px] leading-[1.55] text-pretty text-ink sm:max-w-[70%] sm:px-[14px] sm:py-[11px] sm:text-[13px] sm:leading-[1.6]">
-            {text}
-          </BubbleContent>
-        </Bubble>
-      </MessageContent>
-    </Message>
+    <article data-slot="myra-user-turn">
+      <h3 data-slot="visually-hidden">{YOU}</h3>
+      {files.length === 0 ? null : (
+        <ul data-slot="myra-attachments" aria-label={ATTACHMENTS_LABEL}>
+          {files.map((file) => (
+            <AttachmentChip key={file.fileId} file={file} userId={userId} />
+          ))}
+        </ul>
+      )}
+      {text === "" ? null : <p data-slot="myra-user-message">{text}</p>}
+    </article>
+  )
+}
+
+function ReasoningLine({ text, live }: { text: string; live: boolean }) {
+  return (
+    <Collapsible>
+      <CollapsibleTrigger>
+        {live ? <Spinner /> : <ChevronRightIcon aria-hidden="true" />}
+        {live ? THINKING : THOUGHT_PROCESS}
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <Response streaming={live}>{text}</Response>
+      </CollapsiblePanel>
+    </Collapsible>
   )
 }
 
 function BlockView({
   block,
+  live,
   props,
-  pendingProposalGroup,
 }: {
   block: TurnBlock
+  live: boolean
   props: TurnViewProps
-  pendingProposalGroup: readonly ProposalPart[]
 }) {
   switch (block.kind) {
     case "reasoning":
-      return (
-        <details className="group">
-          <summary
-            className={cn(
-              "flex w-fit list-none items-center gap-1 text-[11px] leading-none text-ink-3 hover:text-ink-2",
-              focusRing.chip
-            )}
-          >
-            {REASONING_LABEL}
-            <ChevronDown
-              aria-hidden
-              strokeWidth={2}
-              className="size-[11px] transition-transform duration-quick ease-out-quick group-open:rotate-180"
-            />
-          </summary>
-          <Response
-            streaming={props.streaming}
-            className="mt-2 [&_li]:text-[12px] [&_li]:text-ink-3 [&_p]:text-[12px] [&_p]:text-ink-3"
-          >
-            {block.text}
-          </Response>
-        </details>
-      )
+      return <ReasoningLine text={block.text} live={live} />
     case "text":
       return <Response streaming={props.streaming}>{block.text}</Response>
-    case "work": {
-      const cards = answerCardsFor(block.steps)
-      return (
-        <div className="flex min-w-0 flex-col gap-4">
-          <WorkLine steps={block.steps} />
-          {cards.map((card) => (
-            <AnswerCardView
-              key={card.id}
-              card={card}
-              pinned={props.pinnedIds.includes(card.id)}
-              onPin={() => {
-                props.onPin(card)
-              }}
-              onRefine={props.onRefine}
-            />
-          ))}
-        </div>
-      )
-    }
+    case "work":
+      return <WorkLine steps={block.steps} />
     case "proposal":
-      if (block.proposal.decision !== "pending") {
-        return <ProposalReceipt proposal={block.proposal} />
-      }
-      if (block.proposal.toolCallId !== pendingProposalGroup[0]?.toolCallId) {
-        return null
-      }
       return (
-        <ApprovalCard
-          proposals={pendingProposalGroup}
+        <ProposalCard
+          proposal={block.proposal}
           userId={props.userId}
           busy={props.busy}
           onRespond={props.onRespond}
@@ -130,59 +124,72 @@ function BlockView({
   }
 }
 
+// A line of its own only while nothing else on screen is moving: a running tool has its
+// spinner and streaming text is its own sign.
+function isWaiting(blocks: readonly TurnBlock[]): boolean {
+  const last = blocks[blocks.length - 1]
+  if (last === undefined) return true
+  if (last.kind === "text" || last.kind === "reasoning") return false
+  if (last.kind === "work") {
+    return !last.steps.some((step) => step.phase === "running")
+  }
+  return true
+}
+
 export function TurnView(props: TurnViewProps) {
   const { turn } = props
-  if (turn.role === "user") return <UserTurn turn={turn} />
+  if (turn.role === "user") {
+    return <UserTurn turn={turn} userId={props.userId} />
+  }
 
   const blocks = layoutTurn(turn.parts)
   const pending = turn.parts.filter(
     (part): part is ProposalPart =>
       part.kind === "proposal" && part.decision === "pending"
   )
-  const awaitingFirstToken = props.streaming && blocks.length === 0
+  const lastPendingId = pending[pending.length - 1]?.toolCallId
   const answerText = blocks
-    .filter((block) => block.kind === "text")
-    .map((block) => block.text)
+    .flatMap((block) => (block.kind === "text" ? [block.text] : []))
     .join("\n\n")
 
   return (
-    <Message align="start" data-slot="myra-assistant-turn">
-      <span
-        aria-hidden
-        className={cn(
-          "mt-[3px] flex-none",
-          props.streaming && !awaitingFirstToken && PULSE_CLASS
-        )}
-      >
-        <Sparkle className="size-[15px] text-brand" strokeWidth={1.8} />
-      </span>
-      <MessageContent className="gap-4">
-        {awaitingFirstToken ? (
-          <span
-            className={cn("text-[12px] leading-none text-ink-3", PULSE_CLASS)}
+    <article data-slot="myra-assistant-turn">
+      <h3 data-slot="visually-hidden">{MYRA_TITLE}</h3>
+      {blocks.map((block, index) => (
+        <BlockView
+          key={block.id}
+          block={block}
+          live={props.streaming && index === blocks.length - 1}
+          props={props}
+        />
+      ))}
+      {pending.length > 1 && lastPendingId !== undefined ? (
+        <div data-slot="myra-approve-all">
+          <Button
+            data-variant="solid"
+            disabled={props.busy}
+            onClick={() => {
+              props.onRespond(
+                pending.map((proposal) => proposal.toolCallId),
+                true
+              )
+            }}
           >
-            Myra is reading your ledger…
-          </span>
-        ) : null}
-        {blocks.map((block) => (
-          <BlockView
-            key={block.id}
-            block={block}
-            props={props}
-            pendingProposalGroup={pending}
-          />
-        ))}
-        {answerText === "" || props.streaming ? null : (
-          <div data-slot="myra-turn-actions" className="-mt-1 flex">
-            <CopyButton
-              value={answerText}
-              label={COPY_ANSWER}
-              withText
-              className="-ml-2"
-            />
-          </div>
-        )}
-      </MessageContent>
-    </Message>
+            {APPROVE_ALL(pending.length)}
+          </Button>
+        </div>
+      ) : null}
+      {props.streaming && isWaiting(blocks) ? (
+        <p data-slot="myra-working" role="status">
+          <Spinner />
+          <span data-slot="visually-hidden">{MYRA_ANSWERING}</span>
+        </p>
+      ) : null}
+      {answerText === "" || props.streaming || pending.length > 0 ? null : (
+        <div data-slot="myra-turn-actions">
+          <CopyButton value={answerText} label={COPY_ANSWER} iconOnly />
+        </div>
+      )}
+    </article>
   )
 }

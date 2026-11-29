@@ -85,7 +85,6 @@ export function toTransactionRow(
     date: new Date(transaction.date * 1000),
     visibility,
     isUnreviewed: visibility === "ghost",
-    isHidden: visibility === "hidden",
     description: describeTransaction(transaction, lookup),
     category:
       categoryId === null ? null : (lookup.categories.get(categoryId) ?? null),
@@ -95,10 +94,7 @@ export function toTransactionRow(
     legs,
     primaryLeg,
     primaryAmount: primaryLeg?.amount ?? null,
-    figureIntent:
-      visibility === "ghost"
-        ? "ghost"
-        : transactionFigureIntent(transaction.type),
+    figureIntent: transactionFigureIntent(transaction.type),
     fees,
     baseCurrencyAmount: BASE_CURRENCY_AMOUNT_UNAVAILABLE,
     raw: transaction,
@@ -108,7 +104,6 @@ export function toTransactionRow(
 function groupFigureIntent(
   children: readonly LedgerTransactionRow[]
 ): FigureIntent {
-  if (children.some((child) => child.isUnreviewed)) return "ghost"
   const intents = new Set(children.map((child) => child.figureIntent))
   if (intents.size !== 1) return "neutral"
   const [only] = intents
@@ -176,27 +171,37 @@ function dayKey(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
-function currencyAmountsOf(row: LedgerRow): NativeAmount[] {
+// Non-currency assets are left out of every net and subtotal. Given
+// an account, only what moved on that account counts, so a transfer into it is money in
+// instead of netting to nothing against its other end.
+export function ledgerCurrencyAmounts(
+  row: LedgerRow,
+  accountId?: AccountId | null
+): NativeAmount[] {
   const rows = row.kind === "group" ? row.children : [row]
+  const counts = (account: AccountRef) =>
+    accountId == null || account.accountId === accountId
   const amounts: NativeAmount[] = []
   for (const transaction of rows) {
-    if (transaction.isHidden) continue
     for (const leg of transaction.legs) {
-      if (isCurrencyAsset(leg.amount.asset)) amounts.push(leg.amount)
+      if (isCurrencyAsset(leg.amount.asset) && counts(leg.account)) {
+        amounts.push(leg.amount)
+      }
     }
     for (const fee of transaction.fees) {
-      if (isCurrencyAsset(fee.amount.asset)) amounts.push(fee.amount)
+      if (isCurrencyAsset(fee.amount.asset) && counts(fee.account)) {
+        amounts.push(fee.amount)
+      }
     }
   }
   return amounts
 }
 
-/**
- * `netByCurrency` is the signed sum of the day's currency-denominated entries and fees,
- * one figure per currency. Nothing converts a transaction, so it is not a base-currency
- * total and a multi-currency day yields several figures rather than one.
- */
-export function groupRowsByDay(rows: readonly LedgerRow[]): LedgerDay[] {
+// `netByCurrency` is per currency and never converted: a two-currency day has two figures.
+export function groupRowsByDay(
+  rows: readonly LedgerRow[],
+  accountId?: AccountId | null
+): LedgerDay[] {
   const days = new Map<string, { date: Date; rows: LedgerRow[] }>()
 
   for (const row of rows) {
@@ -213,6 +218,8 @@ export function groupRowsByDay(rows: readonly LedgerRow[]): LedgerDay[] {
     key,
     date: day.date,
     rows: day.rows,
-    netByCurrency: sumByAsset(day.rows.flatMap(currencyAmountsOf)),
+    netByCurrency: sumByAsset(
+      day.rows.flatMap((row) => ledgerCurrencyAmounts(row, accountId))
+    ),
   }))
 }

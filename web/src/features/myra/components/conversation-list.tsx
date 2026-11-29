@@ -1,99 +1,120 @@
-import { Plus } from "lucide-react"
+import { useState } from "react"
+import { Link } from "@tanstack/react-router"
+import { Trash2Icon } from "lucide-react"
 
-import { cn } from "@/lib/utils"
-import { focusRing, Truncate } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/primitives"
+import { ErrorState } from "@/components/states"
 
 import { groupConversations, type ConversationSummary } from "../api"
 import {
-  CONVERSATIONS_EMPTY,
-  CONVERSATIONS_ERROR,
-  CONVERSATIONS_FOOT,
-  NEW_CHAT,
-  UNTITLED_CONVERSATION,
+  CHATS,
+  CHATS_FAILED,
+  DELETE_CHAT,
+  DELETE_CHAT_BODY,
+  DELETE_CHAT_NAMED,
+  DELETE_CHAT_TITLE,
+  LOADING_CHATS,
+  NO_CHATS,
+  TRY_AGAIN,
+  UNTITLED_CHAT,
 } from "../copy"
+
+const SKELETON_ROWS = 4
 
 export function ConversationList({
   conversations,
   failed,
   activeId,
   now,
-  onNewChat,
   onOpen,
+  onDelete,
+  onRetry,
 }: {
-  conversations: readonly ConversationSummary[]
+  conversations: readonly ConversationSummary[] | undefined
   failed: boolean
   activeId: string | null
   now: number
-  onNewChat: () => void
-  onOpen: (conversationId: string) => void
+  onOpen: () => void
+  onDelete: (conversationId: string) => void
+  onRetry: () => void
 }) {
-  const groups = groupConversations(conversations, now)
+  // The chat stays named while the dialog closes.
+  const [deleteTarget, setDeleteTarget] = useState<ConversationSummary | null>(
+    null
+  )
+  const [confirming, setConfirming] = useState(false)
+
+  if (conversations === undefined) {
+    return failed ? (
+      <ErrorState
+        headline={CHATS_FAILED}
+        headingLevel="none"
+        actions={[{ label: TRY_AGAIN, onClick: onRetry }]}
+      />
+    ) : (
+      <div
+        data-slot="myra-chat-skeleton"
+        role="status"
+        aria-label={LOADING_CHATS}
+      >
+        {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+          <div key={index} data-slot="skeleton" />
+        ))}
+      </div>
+    )
+  }
+  if (conversations.length === 0) {
+    return <p data-slot="myra-chat-none">{NO_CHATS}</p>
+  }
 
   return (
-    <nav
-      data-slot="myra-conversations"
-      aria-label="Chats"
-      className="flex min-w-0 flex-col gap-3"
-    >
-      <Button size="lg" className="w-full justify-start" onClick={onNewChat}>
-        <Plus data-icon="inline-start" aria-hidden />
-        {NEW_CHAT}
-      </Button>
-
-      {failed ? (
-        <p
-          role="status"
-          className="px-2.5 text-[11px] leading-[1.5] text-ink-3"
-        >
-          {CONVERSATIONS_ERROR}
-        </p>
-      ) : null}
-
-      {!failed && conversations.length === 0 ? (
-        <p className="px-2.5 text-[11px] leading-[1.5] text-ink-3">
-          {CONVERSATIONS_EMPTY}
-        </p>
-      ) : null}
-
-      {groups.map((group) => (
-        <div key={group.label}>
-          <h3 className="px-2.5 pt-[12px] pb-[7px] text-[9.5px] leading-none font-semibold tracking-[0.11em] text-ink-3 uppercase">
-            {group.label}
-          </h3>
-          <ul className="flex flex-col gap-0.5">
-            {group.items.map((conversation) => (
-              <li key={conversation.id}>
-                <button
-                  type="button"
-                  aria-current={
-                    conversation.id === activeId ? "true" : undefined
-                  }
-                  onClick={() => {
-                    onOpen(conversation.id)
-                  }}
-                  className={cn(
-                    "block w-full rounded-sm px-2.5 py-[9px] text-left text-[12px] leading-[1.3] font-medium transition-colors duration-instant ease-out-quick",
-                    conversation.id === activeId
-                      ? "bg-surface-2 text-ink"
-                      : "text-ink-2 hover:bg-surface-2",
-                    focusRing.sm
-                  )}
-                >
-                  <Truncate
-                    text={conversation.title ?? UNTITLED_CONVERSATION}
-                    className="block"
-                  />
-                </button>
-              </li>
-            ))}
+    <nav data-slot="myra-chat-list" aria-label={CHATS}>
+      {groupConversations(conversations, now).map((group) => (
+        <section key={group.label} data-slot="myra-chat-group">
+          <h2>{group.label}</h2>
+          <ul>
+            {group.items.map((conversation) => {
+              const title = conversation.title ?? UNTITLED_CHAT
+              return (
+                <li key={conversation.id} data-slot="myra-chat-item">
+                  <Link
+                    to="/ai-chat"
+                    search={{ chat: conversation.id }}
+                    data-slot="myra-chat-link"
+                    aria-current={
+                      conversation.id === activeId ? "page" : undefined
+                    }
+                    onClick={onOpen}
+                  >
+                    <span>{title}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    data-slot="myra-chat-action"
+                    aria-label={DELETE_CHAT_NAMED(title)}
+                    onClick={() => {
+                      setDeleteTarget(conversation)
+                      setConfirming(true)
+                    }}
+                  >
+                    <Trash2Icon aria-hidden="true" />
+                  </button>
+                </li>
+              )
+            })}
           </ul>
-        </div>
+        </section>
       ))}
-
-      <p className="mt-auto px-2.5 pt-3 text-[10.5px] leading-[1.5] text-pretty text-ink-3">
-        {CONVERSATIONS_FOOT}
-      </p>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={DELETE_CHAT_TITLE(deleteTarget?.title ?? UNTITLED_CHAT)}
+        description={DELETE_CHAT_BODY}
+        confirmLabel={DELETE_CHAT}
+        onConfirm={() => {
+          if (deleteTarget !== null) onDelete(deleteTarget.id)
+        }}
+      />
     </nav>
   )
 }

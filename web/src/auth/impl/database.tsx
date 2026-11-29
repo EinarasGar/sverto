@@ -8,7 +8,11 @@ import { authMeQueryKey, useAuthMe } from "../auth-me"
 import { useAuthSession } from "../session"
 import { AuthSessionScope } from "../session-scope"
 import { useAuthTransport } from "../transport"
-import type { AuthProviderComponent, AuthTokenProvider } from "../types"
+import type {
+  AuthProviderComponent,
+  AuthTokenProvider,
+  ManageProfileComponent,
+} from "../types"
 import {
   ensureDatabaseRefreshInterceptor,
   getAccessToken,
@@ -60,3 +64,6 @@ export const AuthProvider: AuthProviderComponent = ({ children }) => {
     </AuthSessionScope>
   )
 }
+
+export const ManageProfile: ManageProfileComponent = ({ children }) =>
+  children(null)

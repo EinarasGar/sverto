@@ -1,6 +1,9 @@
-export const PICKER_EMPTY = "Nothing matches that."
+import type { ReactNode } from "react"
+
+import { formatCount } from "@/lib/format"
+
+export const PICKER_EMPTY = "Nothing matches."
 export const PICKER_SEARCHING = "Searching…"
-export const PICKER_CLEAR = "Clear"
 export const PICKER_OPEN = "Show options"
 export const PICKER_LOAD_MORE = "Load more"
 
@@ -10,14 +13,13 @@ export interface PickerOption {
   readonly subLabel?: string
   readonly group?: string
   readonly keywords?: readonly string[]
-  readonly identity?: string
-  readonly icon?: string
+  // The mark the thing carries elsewhere (an account's chip, a category's icon), shown
+  // before its label in the list and in the field once chosen.
+  readonly media?: ReactNode
 }
 
-/**
- * An async source drives the list from a server search, so the picker must not filter a
- * second time and the count line has to name the loaded page against the whole result set.
- */
+// An async source drives the list from a server search, so the picker must not filter a
+// second time and the count line names the loaded page against the whole result set.
 export interface PickerSearch {
   readonly query: string
   readonly onQueryChange: (query: string) => void
@@ -71,15 +73,13 @@ export function groupPickerOptions(
   }))
 }
 
+// Only what the list itself does not show; without a status ui-sdk announces the count.
 export function pickerStatusLine(
   matchCount: number,
   search: PickerSearch | undefined
-): string {
-  if (search?.pending === true) return PICKER_SEARCHING
-  if (matchCount === 0) return ""
-  const total = search?.total ?? null
-  if (total !== null && total > matchCount) {
-    return `Showing ${String(matchCount)} of ${String(total)} matches`
-  }
-  return matchCount === 1 ? "1 match" : `${String(matchCount)} matches`
+): string | null {
+  if (search === undefined) return null
+  if (search.pending) return PICKER_SEARCHING
+  if (!search.hasMore || search.total === null || matchCount === 0) return null
+  return `Showing ${formatCount(matchCount)} of ${formatCount(search.total)} matches`
 }

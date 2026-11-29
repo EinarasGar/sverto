@@ -23,24 +23,18 @@ import type { AssetRef, AssetRefIndex } from "@/lib/domain/refs"
 import { indexAssets } from "@/lib/domain/refs"
 import { apiQueryOptions, queryKeys, STALE_TIMES } from "@/lib/query"
 
-/**
- * `GET /accounts` returns ACTIVE accounts only and the row has no `active` field
- * (account_queries.rs:85-90), so a deactivated account is invisible here. Its
- * holdings are NOT filtered out of `/portfolio/holdings`, which is why
- * `AccountBalancesView.unmatchedValue` exists.
- */
+// `GET /accounts` returns active accounts only, while `/portfolio/holdings` keeps the
+// holdings of deactivated ones: see `AccountBalancesView.deactivated`.
 export interface AccountSummary {
   accountId: string
   name: string
   accountTypeId: number
-  /** `null` when the response's lookup table omitted the type. Render an em dash. */
   accountTypeName: string | null
   accountClass: AccountClass
   isLiquid: boolean
   isLiability: boolean
   liquidityTypeId: number
   liquidityTypeName: string | null
-  /** Fraction, `0 < share <= 1`. */
   ownershipShare: number
   ownershipSharePercent: number
   isJoint: boolean
@@ -65,7 +59,6 @@ export interface AccountTypeOption {
 export interface AccountsView {
   accounts: AccountSummary[]
   byId: Record<string, AccountSummary | undefined>
-  /** Every class in render order, including empty ones. Liabilities last. */
   groups: AccountClassGroup[]
   count: number
   jointCount: number
@@ -230,10 +223,6 @@ export function accountQueryOptions({ userId, accountId }: AccountQueryParams) {
   })
 }
 
-export function useAccount(params: AccountQueryParams) {
-  return useQuery(accountQueryOptions(params))
-}
-
 export function useAccountSuspense(params: AccountQueryParams): AccountDetail {
   return useSuspenseQuery(accountQueryOptions(params)).data
 }
@@ -254,15 +243,8 @@ export function useAccountTypes() {
   return useQuery(accountTypesQueryOptions())
 }
 
-export function useAccountTypesSuspense(): AccountTypeOption[] {
-  return useSuspenseQuery(accountTypesQueryOptions()).data
-}
-
-/**
- * One row is seeded ("Liquid"), so this cannot separate liquid from illiquid — it
- * exists only because create/update require the id. Liquidity comes from
- * `AccountSummary.isLiquid`.
- */
+// One row is seeded; it exists because create and update require the id. Liquidity
+// itself comes from `AccountSummary.isLiquid`.
 export function accountLiquidityTypesQueryOptions() {
   return apiQueryOptions({
     queryKey: queryKeys.reference.accountLiquidityTypes(),
@@ -279,8 +261,4 @@ export function accountLiquidityTypesQueryOptions() {
 
 export function useAccountLiquidityTypes() {
   return useQuery(accountLiquidityTypesQueryOptions())
-}
-
-export function useAccountLiquidityTypesSuspense(): AccountType[] {
-  return useSuspenseQuery(accountLiquidityTypesQueryOptions()).data
 }

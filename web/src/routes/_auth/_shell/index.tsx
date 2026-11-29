@@ -12,11 +12,16 @@ import {
 } from "@/features/accounts/api"
 import { DashboardScreen } from "@/features/dashboard"
 import {
+  accountPortfolioHistoryQueryOptions,
   holdingsQueryOptions,
   portfolioHistoryQueryOptions,
-  portfolioOverviewQueryOptions,
 } from "@/features/portfolio/api"
 import { propertiesQueryOptions } from "@/features/properties/api"
+import {
+  combinedLedgerInfiniteQueryOptions,
+  LEDGER_PAGE_SIZE,
+} from "@/features/transactions/api"
+import { quickUploadsQueryOptions } from "@/features/transactions/pending/api"
 import { warm } from "@/lib/query"
 
 import { optionalEnum } from "../../-search"
@@ -46,12 +51,30 @@ export const Route = createFileRoute("/_auth/_shell/")({
       queryClient.ensureQueryData(
         holdingsQueryOptions({ userId, defaultAssetId })
       ),
-      queryClient.ensureQueryData(
-        portfolioOverviewQueryOptions({ userId, defaultAssetId })
+      queryClient.ensureQueryData(accountsQueryOptions(userId)).then((view) =>
+        Promise.all(
+          view.accounts.map((account) =>
+            queryClient.ensureQueryData(
+              accountPortfolioHistoryQueryOptions({
+                userId,
+                accountId: account.accountId,
+                defaultAssetId,
+                range: deps.period,
+              })
+            )
+          )
+        )
       ),
-      queryClient.ensureQueryData(accountsQueryOptions(userId)),
       queryClient.ensureQueryData(accountConnectorsQueryOptions(userId)),
       queryClient.ensureQueryData(propertiesQueryOptions(userId)),
+      queryClient.ensureInfiniteQueryData(
+        combinedLedgerInfiniteQueryOptions({
+          userId,
+          query: undefined,
+          limit: LEDGER_PAGE_SIZE,
+        })
+      ),
+      queryClient.ensureQueryData(quickUploadsQueryOptions(userId)),
     ])
   },
   component: DashboardScreen,

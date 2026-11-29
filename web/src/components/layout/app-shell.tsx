@@ -1,42 +1,73 @@
-import type { ReactNode } from "react"
-import { useRouterState } from "@tanstack/react-router"
+import { useState, type ReactNode } from "react"
+import { flushSync } from "react-dom"
+import { useShortcut } from "@ui-sdk/react/shortcuts"
 
-import { cn } from "@/lib/utils"
-
-import { BottomTabBar } from "./bottom-tab-bar"
 import { useShellWidth } from "./breakpoints"
-import { IconRail } from "./icon-rail"
-import { APP_NAME, destinationFor } from "./navigation"
 import { PageContainer } from "./page-container"
+import { SideNav } from "./side-nav"
+import { SIDEBAR_SHORTCUT } from "./sidebar-trigger"
 import { CompactTopBar, DesktopTopBar } from "./top-bar"
+
+const SIDEBAR_STORAGE_KEY = "sidebar_state"
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed"
+  } catch {
+    return false
+  }
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const width = useShellWidth()
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  })
-  const destination = destinationFor(pathname)
   const compact = width === "phone" || width === "stacked"
+  const [collapsed, setCollapsed] = useState(readCollapsed)
+
+  const setSidebar = (next: boolean) => {
+    setCollapsed(next)
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "collapsed" : "expanded")
+    } catch {
+      // Private windows can refuse storage; the sidebar still toggles for this visit.
+    }
+  }
+
+  const toggleSidebar = () => setSidebar(!collapsed)
+
+  // The trigger lives in the sidebar while it is open and in the page bar once it is
+  // collapsed, so a click unmounts the button that had focus; focus follows it across.
+  const toggleFromTrigger = () => {
+    flushSync(toggleSidebar)
+    document
+      .querySelector<HTMLElement>('[data-slot="sidebar-trigger"]')
+      ?.focus()
+  }
+
+  useShortcut(compact ? null : SIDEBAR_SHORTCUT, toggleSidebar)
 
   return (
-    <div className="flex min-h-svh bg-background">
-      {compact ? null : <IconRail pathname={pathname} />}
-      <div className="flex min-w-0 flex-1 flex-col">
+    <div data-slot="app-shell" data-width={width}>
+      <a href="#main-content" data-slot="skip-link">
+        Skip to content
+      </a>
+      {compact ? null : (
+        <SideNav collapsed={collapsed} onToggle={toggleFromTrigger} />
+      )}
+      <div data-slot="app-frame">
         {compact ? (
-          <CompactTopBar title={destination?.title ?? APP_NAME} />
+          <CompactTopBar />
         ) : (
-          <DesktopTopBar />
+          <DesktopTopBar collapsed={collapsed} onToggle={toggleFromTrigger} />
         )}
         <main
-          className={cn(
-            "min-w-0 flex-1",
-            width === "phone" && "pb-[calc(56px+env(safe-area-inset-bottom))]"
-          )}
+          id="main-content"
+          tabIndex={-1}
+          data-slot="app-main"
+          data-scroll-restoration-id="app-main"
         >
           <PageContainer>{children}</PageContainer>
         </main>
       </div>
-      {width === "phone" ? <BottomTabBar pathname={pathname} /> : null}
     </div>
   )
 }

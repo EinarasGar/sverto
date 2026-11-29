@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type {
   AddAssetPairRequest,
   AddAssetRequest,
-  AssetRate,
   UserAssetPairMetadata,
 } from "@/api"
 import { UserAssetsApiFactory } from "@/api"
@@ -17,12 +16,10 @@ import {
   queryKeys,
 } from "@/lib/query"
 
-export interface CreateCustomAssetVariables {
-  body: AddAssetRequest
-}
+import type { Valuation } from "./valuation-steps"
+import { valuationEditSteps } from "./valuation-steps"
 
-export interface UpdateCustomAssetVariables {
-  assetId: AssetId
+export interface CreateCustomAssetVariables {
   body: AddAssetRequest
 }
 
@@ -35,17 +32,22 @@ export interface AddAssetPairVariables {
   body: AddAssetPairRequest
 }
 
-export interface AddManualRatesVariables {
+export interface ValuationPair {
   assetId: AssetId
   referenceId: AssetId
-  rates: AssetRate[]
 }
 
-export interface DeleteManualRatesVariables {
-  assetId: AssetId
-  referenceId: AssetId
-  startTimestamp: number
-  endTimestamp: number
+export interface AddValuationVariables extends ValuationPair {
+  valuation: Valuation
+}
+
+export interface EditValuationVariables extends ValuationPair {
+  from: Valuation
+  to: Valuation
+}
+
+export interface DeleteValuationVariables extends ValuationPair {
+  date: number
 }
 
 export interface DeleteAssetPairVariables {
@@ -59,18 +61,48 @@ export interface UpdateAssetExchangeVariables {
   body: UserAssetPairMetadata
 }
 
-/**
- * A manual rate is read back through three separate roots: the user-scoped pair queries,
- * the reference-scoped `/assets/{id}/converted` ones the portfolio hero chart uses, and
- * every portfolio total that values the holding. Invalidating only the first leaves the
- * asset page showing the pre-edit price line.
- */
+// A valuation is read back through the user's pair queries, the reference
+// `/assets/{id}/converted` ones the price chart uses, every portfolio total, and the
+// account and property figures built on them. Invalidating only the first leaves the
+// asset page on the pre-edit price line.
 function valuationScopes(userId: UserId) {
+  const keys = queryKeys.user(userId)
   return [
-    queryKeys.user(userId).assets.all(),
-    queryKeys.user(userId).portfolio.all(),
+    keys.assets.all(),
+    keys.portfolio.all(),
+    keys.accounts.all(),
+    keys.properties.all(),
     queryKeys.reference.assets.all(),
   ]
+}
+
+export async function postValuation(
+  userId: UserId,
+  { assetId, referenceId }: ValuationPair,
+  { date, value }: Valuation
+) {
+  await api(UserAssetsApiFactory).postCustomAssetRates(
+    userId,
+    assetId,
+    referenceId,
+    { rates: [{ date, rate: value }] }
+  )
+}
+
+// Stored valuation times keep sub-second precision while the API speaks whole seconds, so
+// the one-second window is what reaches the stored row.
+export async function removeValuation(
+  userId: UserId,
+  { assetId, referenceId }: ValuationPair,
+  date: number
+) {
+  await api(UserAssetsApiFactory).deleteAssetPairRates(
+    userId,
+    assetId,
+    referenceId,
+    date,
+    date + 1
+  )
 }
 
 export function useCreateCustomAsset(userId: UserId) {
@@ -98,37 +130,6 @@ export function useCreateCustomAsset(userId: UserId) {
   )
 }
 
-export function useUpdateCustomAsset(userId: UserId) {
-  const queryClient = useQueryClient()
-  return useMutation(
-    optimisticMutationOptions<void, UpdateCustomAssetVariables>({
-      queryClient,
-      mutationKey: mutationKeys.user(userId).assets(),
-      mutationFn: async ({ assetId, body }) => {
-        await api(UserAssetsApiFactory).putCustomAsset(userId, assetId, body)
-      },
-      updates: [
-        optimisticUpdate<AssetRef[], UpdateCustomAssetVariables>(
-          queryKeys.user(userId).assets.list(),
-          (previous, { assetId, body }) =>
-            previous?.map((asset) =>
-              asset.assetId === assetId
-                ? {
-                    ...asset,
-                    ticker: body.ticker,
-                    name: body.name,
-                    assetTypeId: body.asset_type,
-                  }
-                : asset
-            )
-        ),
-      ],
-      invalidate: [queryKeys.user(userId).assets.all()],
-      meta: { errorContext: "The asset could not be saved" },
-    })
-  )
-}
-
 export function useDeleteCustomAsset(userId: UserId) {
   const queryClient = useQueryClient()
   return useMutation(
@@ -151,7 +152,10 @@ export function useDeleteCustomAsset(userId: UserId) {
   )
 }
 
-export function useAddAssetPair(userId: UserId) {
+export function useAddAssetPair(
+  userId: UserId,
+  { suppressGlobalError = false } = {}
+) {
   const queryClient = useQueryClient()
   return useMutation(
     optimisticMutationOptions<void, AddAssetPairVariables>({
@@ -162,7 +166,10 @@ export function useAddAssetPair(userId: UserId) {
       },
       updates: [],
       invalidate: valuationScopes(userId),
-      meta: { errorContext: "The asset pair could not be added" },
+      meta: {
+        errorContext: "The pricing asset could not be added",
+        suppressGlobalError,
+      },
     })
   )
 }
@@ -182,55 +189,83 @@ export function useDeleteAssetPair(userId: UserId) {
       },
       updates: [],
       invalidate: valuationScopes(userId),
-      meta: { errorContext: "The pair could not be removed" },
+      meta: { errorContext: "The pricing asset could not be removed" },
     })
   )
 }
 
-export function useAddManualRates(userId: UserId) {
+export async function moveValuation(
+  userId: UserId,
+  pair: ValuationPair,
+  from: Valuation,
+  to: Valuation
+) {
+  for (const step of valuationEditSteps(from, to)) {
+    if (step.kind === "add") await postValuation(userId, pair, step.valuation)
+    else await removeValuation(userId, pair, step.date)
+  }
+}
+
+export interface ValuationMutationOptions {
+  suppressGlobalError?: boolean
+}
+
+export function useAddValuation(
+  userId: UserId,
+  { suppressGlobalError = false }: ValuationMutationOptions = {}
+) {
   const queryClient = useQueryClient()
   return useMutation(
-    optimisticMutationOptions<void, AddManualRatesVariables>({
+    optimisticMutationOptions<void, AddValuationVariables>({
       queryClient,
       mutationKey: mutationKeys.user(userId).assets(),
-      mutationFn: async ({ assetId, referenceId, rates }) => {
-        await api(UserAssetsApiFactory).postCustomAssetRates(
-          userId,
-          assetId,
-          referenceId,
-          { rates }
-        )
+      mutationFn: async ({ valuation, ...pair }) => {
+        await postValuation(userId, pair, valuation)
       },
       updates: [],
       invalidate: valuationScopes(userId),
-      meta: { errorContext: "The valuation could not be saved" },
+      meta: {
+        errorContext: "The valuation could not be saved",
+        suppressGlobalError,
+      },
     })
   )
 }
 
-export function useDeleteManualRates(userId: UserId) {
+export function useEditValuation(
+  userId: UserId,
+  { suppressGlobalError = false }: ValuationMutationOptions = {}
+) {
   const queryClient = useQueryClient()
   return useMutation(
-    optimisticMutationOptions<void, DeleteManualRatesVariables>({
+    optimisticMutationOptions<void, EditValuationVariables>({
       queryClient,
       mutationKey: mutationKeys.user(userId).assets(),
-      mutationFn: async ({
-        assetId,
-        referenceId,
-        startTimestamp,
-        endTimestamp,
-      }) => {
-        await api(UserAssetsApiFactory).deleteAssetPairRates(
-          userId,
-          assetId,
-          referenceId,
-          startTimestamp,
-          endTimestamp
-        )
+      mutationFn: async ({ from, to, ...pair }) => {
+        await moveValuation(userId, pair, from, to)
       },
       updates: [],
       invalidate: valuationScopes(userId),
-      meta: { errorContext: "The valuations could not be removed" },
+      meta: {
+        errorContext: "The valuation could not be saved",
+        suppressGlobalError,
+      },
+    })
+  )
+}
+
+export function useDeleteValuation(userId: UserId) {
+  const queryClient = useQueryClient()
+  return useMutation(
+    optimisticMutationOptions<void, DeleteValuationVariables>({
+      queryClient,
+      mutationKey: mutationKeys.user(userId).assets(),
+      mutationFn: async ({ date, ...pair }) => {
+        await removeValuation(userId, pair, date)
+      },
+      updates: [],
+      invalidate: valuationScopes(userId),
+      meta: { errorContext: "The valuation could not be deleted" },
     })
   )
 }
@@ -251,7 +286,7 @@ export function useUpdateAssetExchange(userId: UserId) {
       },
       updates: [],
       invalidate: [queryKeys.user(userId).assets.all()],
-      meta: { errorContext: "The exchange could not be saved" },
+      meta: { errorContext: "The source could not be saved" },
     })
   )
 }

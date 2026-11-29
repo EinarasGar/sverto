@@ -1,28 +1,30 @@
-import { startTransition, useMemo, type ReactNode } from "react"
+import { startTransition, useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { Button } from "@ui-sdk/react/button"
+import { ChevronRightIcon } from "lucide-react"
 
 import { useBaseCurrency, useUserId } from "@/auth"
-import type { ChartPeriod } from "@/components/chart"
-import { HeroChart, HeroChartSkeleton } from "@/components/chart"
+import {
+  HeroChart,
+  HeroChartSkeleton,
+  type ChartPeriod,
+} from "@/components/chart"
 import { Figure } from "@/components/figure"
 import { PanelBoundary } from "@/components/layout/route-boundaries"
 import { usePeriodSearch } from "@/components/layout/search-state"
 import {
-  EntityMark,
-  focusRing,
-  HIT_TARGET_ROW,
+  DataTable,
+  DescriptionList,
   PageHeader,
   PageHeaderBackLink,
-  Panel,
-  PanelBody,
-  PanelHeader,
-  PanelTitle,
-  Truncate,
+  Section,
+  Stack,
+  type DescriptionItem,
 } from "@/components/primitives"
-import { buttonVariants } from "@/components/ui/button"
-import { RecentTransactions } from "@/features/accounts/account-recent"
-import type { HistorySeries, HoldingsView } from "@/features/portfolio/api"
+import { EmptyState } from "@/components/states"
+import { RecentTransactions } from "@/features/dashboard"
+import type { Holding, HoldingsView } from "@/features/portfolio/api"
 import {
   foldHoldings,
   historyChartPoints,
@@ -32,65 +34,65 @@ import {
 } from "@/features/portfolio/api"
 import { propertiesQueryOptions } from "@/features/properties/api"
 import type { LedgerFilterToken } from "@/features/transactions/api"
+import { accountTypeTaxonomy } from "@/lib/domain/accounts"
 import type { AssetRef } from "@/lib/domain/refs"
 import { accountLabel } from "@/lib/domain/refs"
-import { cn } from "@/lib/utils"
 
 interface CurrencyChartProps {
   assetId: number
   ticker: string
   units: number
-  summary: ReactNode
   period: ChartPeriod
   onPeriodChange: (next: ChartPeriod) => void
 }
 
 function CurrencyHeroChart({
-  series,
+  points,
   ticker,
   units,
-  summary,
   period,
   onPeriodChange,
-}: CurrencyChartProps & { series: HistorySeries }) {
+}: Omit<CurrencyChartProps, "assetId"> & {
+  points: ReturnType<typeof historyChartPoints>
+}) {
   return (
     <HeroChart
-      data={historyChartPoints(series)}
+      data={points}
       value={units}
       currency={ticker}
       label={`${ticker} held`}
       size="tall"
       period={period}
       onPeriodChange={onPeriodChange}
-      summary={summary}
-      emptyLabel={`The ${ticker} you hold is drawn here once there are a few days of history`}
+      emptyLabel="No history in this period"
     />
   )
 }
 
-function PortfolioCurrencyChart(props: CurrencyChartProps) {
+function PortfolioCurrencyChart({ assetId, ...props }: CurrencyChartProps) {
   const series = usePortfolioHistorySuspense({
     userId: useUserId(),
-    defaultAssetId: props.assetId,
+    defaultAssetId: assetId,
     range: props.period,
-    assetId: props.assetId,
+    assetId,
     excludeLiabilities: true,
   })
-  return <CurrencyHeroChart series={series} {...props} />
+  return <CurrencyHeroChart points={historyChartPoints(series)} {...props} />
 }
 
 function AccountCurrencyChart({
   accountId,
+  assetId,
   ...props
 }: CurrencyChartProps & { accountId: string }) {
   const series = useAccountPortfolioHistorySuspense({
     userId: useUserId(),
     accountId,
-    defaultAssetId: props.assetId,
+    defaultAssetId: assetId,
     range: props.period,
-    assetId: props.assetId,
+    assetId,
   })
-  return <CurrencyHeroChart series={series} {...props} />
+  return <CurrencyHeroChart points={historyChartPoints(series)} {...props} />
 }
 
 export function CurrencyScreen({
@@ -105,6 +107,7 @@ export function CurrencyScreen({
   const userId = useUserId()
   const defaultAssetId = useRequiredBaseAssetId()
   const baseCurrency = useBaseCurrency()
+  const navigate = useNavigate()
   const { data: properties } = useQuery(propertiesQueryOptions(userId))
   const [period, setPeriod] = usePeriodSearch()
 
@@ -127,6 +130,7 @@ export function CurrencyScreen({
   const accountHolding = inAccount?.holdings.find(
     (holding) => holding.assetId === assetId
   )
+
   const tokens = useMemo(
     (): LedgerFilterToken[] =>
       accountId === undefined
@@ -134,7 +138,7 @@ export function CurrencyScreen({
             {
               key: "asset",
               assetId,
-              label: `${ticker} excl. liabilities`,
+              label: ticker,
               excludeLiabilities: true,
             },
           ]
@@ -144,10 +148,6 @@ export function CurrencyScreen({
           ],
     [assetId, ticker, accountId, accountName]
   )
-  const transactionsSearch =
-    accountId === undefined
-      ? { asset: assetId, excludeLiabilities: true }
-      : { account: accountId, asset: assetId }
 
   const units =
     accountId === undefined ? (entry?.units ?? 0) : (accountHolding?.units ?? 0)
@@ -158,7 +158,43 @@ export function CurrencyScreen({
         : entry.value
       : (accountHolding?.value ?? null)
   const isBase = assetId === defaultAssetId
-  const rate = isBase || value === null || units === 0 ? null : value / units
+  const rate = value === null || units === 0 ? null : value / units
+
+  const facts: DescriptionItem[] = [
+    ...(isBase
+      ? []
+      : [
+          {
+            id: "value",
+            term: `Value in ${baseCurrency}`,
+            details: <Figure value={value} emptyLabel="No exchange rate" />,
+          },
+          ...(rate === null
+            ? []
+            : [
+                {
+                  id: "rate",
+                  term: "Rate",
+                  details: (
+                    <Link
+                      to="/portfolio/$assetId/rate"
+                      params={{ assetId: String(assetId) }}
+                      data-slot="fact-link"
+                    >
+                      1 {ticker} ={" "}
+                      <Figure
+                        value={rate}
+                        kind="units"
+                        ticker={baseCurrency}
+                        decimals={4}
+                      />
+                      <ChevronRightIcon aria-hidden="true" />
+                    </Link>
+                  ),
+                },
+              ]),
+        ]),
+  ]
 
   const changePeriod = (next: ChartPeriod) => {
     startTransition(() => {
@@ -166,94 +202,63 @@ export function CurrencyScreen({
     })
   }
 
-  const viewAll = (
-    <Link
-      to="/transactions"
-      search={transactionsSearch}
-      className={cn("min-w-0 outline-none", HIT_TARGET_ROW, focusRing.chip)}
-    >
-      <Truncate text={`View all in ${ticker} →`} className="block" />
-    </Link>
-  )
-
-  const summary = isBase ? null : (
-    <div className="flex flex-col gap-[6px] text-[12px] leading-none text-ink-2">
-      <span>
-        <Figure
-          value={value}
-          currency={baseCurrency}
-          intent="secondary"
-          size="base"
-          emptyLabel={`No rate to ${baseCurrency}`}
-        />{" "}
-        in {baseCurrency}
-      </span>
-      {rate === null ? null : (
-        <span data-slot="currency-rate">
-          1 {ticker} ={" "}
-          <Figure
-            value={rate}
-            kind="units"
-            ticker={baseCurrency}
-            decimals={4}
-            intent="secondary"
-            size="micro"
-            className="text-[12px]"
-          />
-        </span>
-      )}
-    </div>
-  )
+  if (accountId !== undefined && inAccount === undefined) {
+    return (
+      <EmptyState
+        headline="Account not found"
+        actions={[
+          {
+            label: "Back to accounts",
+            onClick: () => {
+              void navigate({ to: "/accounts" })
+            },
+          },
+        ]}
+      />
+    )
+  }
 
   const chart: CurrencyChartProps = {
     assetId,
     ticker,
     units,
-    summary,
     period,
     onPeriodChange: changePeriod,
   }
 
   return (
-    <>
-      <PageHeader
-        back={
-          accountId === undefined ? (
-            <PageHeaderBackLink render={<Link to="/portfolio" />}>
-              Portfolio
-            </PageHeaderBackLink>
-          ) : (
-            <PageHeaderBackLink
-              render={<Link to="/accounts/$accountId" params={{ accountId }} />}
-            >
-              {accountName}
-            </PageHeaderBackLink>
-          )
-        }
-        eyebrow={
-          accountId === undefined ? "Currency" : `Currency in ${accountName}`
-        }
-        title={ticker}
-        {...(asset.name === null || asset.name === ticker
-          ? {}
-          : { meta: asset.name })}
-        actions={
-          <Link
-            to="/transactions"
-            search={transactionsSearch}
-            className={buttonVariants({ variant: "outline", size: "lg" })}
-          >
-            View transactions
-          </Link>
-        }
-      />
+    <div data-slot="currency">
+      <Stack gap={6}>
+        <PageHeader
+          back={
+            accountId === undefined ? (
+              <PageHeaderBackLink render={<Link to="/portfolio" />}>
+                Portfolio
+              </PageHeaderBackLink>
+            ) : (
+              <PageHeaderBackLink
+                render={
+                  <Link to="/accounts/$accountId" params={{ accountId }} />
+                }
+              >
+                {accountName}
+              </PageHeaderBackLink>
+            )
+          }
+          title={
+            accountId === undefined ? ticker : `${ticker} in ${accountName}`
+          }
+          description={
+            asset.name === null || asset.name === ticker
+              ? undefined
+              : asset.name
+          }
+        />
 
-      <div className="flex flex-col gap-[26px]">
         <PanelBoundary
           pending={
             <HeroChartSkeleton
-              size="tall"
-              label={`Loading the ${ticker} you held`}
+              label={`Loading ${ticker} history`}
               period={period}
               onPeriodChange={changePeriod}
             />
@@ -266,67 +271,92 @@ export function CurrencyScreen({
           )}
         </PanelBoundary>
 
+        {facts.length === 0 ? null : (
+          <Section title="Holding">
+            <DescriptionList items={facts} />
+          </Section>
+        )}
+
         {accountId !== undefined ? null : (
-          <Panel>
-            <PanelHeader>
-              <PanelTitle>Accounts</PanelTitle>
-            </PanelHeader>
+          <Section title="Accounts">
             {accounts.length === 0 ? (
-              <PanelBody className="text-[12px] leading-[1.5] text-ink-3">
-                No account outside your credit cards, mortgages and loans holds{" "}
-                {ticker}.
-              </PanelBody>
+              <EmptyState
+                headline={`No account holds ${ticker}`}
+                headingLevel="none"
+              />
             ) : (
-              <ul
-                className="list-none"
-                aria-label={`Accounts holding ${ticker}`}
-              >
-                {accounts.map((holding) => {
-                  const label =
-                    holding.account === null
-                      ? "Unknown account"
-                      : accountLabel(holding.account)
-                  return (
-                    <li
-                      key={holding.accountId}
-                      data-slot="currency-account"
-                      className="relative flex h-[52px] items-center gap-[11px] border-b border-border px-[18px] last:border-b-0 focus-within:bg-surface-2 hover:bg-surface-2"
-                    >
-                      <EntityMark seed={holding.accountId} label={label} />
+              <DataTable<Holding>
+                caption="Accounts"
+                rows={accounts}
+                rowKey={(holding) => holding.accountId}
+                rowOpen={(holding) => () => {
+                  void navigate({
+                    to: "/accounts/$accountId",
+                    params: { accountId: holding.accountId },
+                  })
+                }}
+                columns={[
+                  {
+                    id: "account",
+                    header: "Account",
+                    rowHeader: true,
+                    cell: (holding) => (
                       <Link
                         to="/accounts/$accountId"
                         params={{ accountId: holding.accountId }}
-                        className={cn(
-                          "min-w-0 flex-1 text-[13px] leading-[1.3] font-medium outline-none",
-                          "after:absolute after:inset-0 after:content-['']",
-                          focusRing.row
-                        )}
                       >
-                        <Truncate text={label} className="block" />
+                        {holding.account === null
+                          ? "Unknown account"
+                          : accountLabel(holding.account)}
                       </Link>
-                      <Figure
-                        value={holding.units}
-                        kind="units"
-                        ticker={ticker}
-                        size="base"
-                        className="flex-none"
-                      />
-                    </li>
-                  )
-                })}
-              </ul>
+                    ),
+                  },
+                  {
+                    id: "type",
+                    header: "Type",
+                    showFrom: "stacked",
+                    cell: (holding) =>
+                      accountTypeTaxonomy(
+                        holding.account?.accountTypeId == null
+                          ? null
+                          : { id: holding.account.accountTypeId }
+                      )?.name ?? null,
+                  },
+                  {
+                    id: "units",
+                    header: "Balance",
+                    numeric: true,
+                    cell: (holding) => (
+                      <Figure value={holding.units} currency={ticker} />
+                    ),
+                  },
+                ]}
+              />
             )}
-          </Panel>
+          </Section>
         )}
 
         <RecentTransactions
           tokens={tokens}
-          scope={`in ${ticker}`}
-          emptyBody={`Nothing has moved ${ticker} in ${accountId === undefined ? "your accounts" : accountName} yet. Transactions show up here newest first.`}
-          viewAll={viewAll}
-          footnote={`${accountId === undefined ? `Credit cards, mortgages and loans are left out here, as they are from the ${ticker} amount above. ` : ""}Amounts are in the asset each entry moved, not converted to your base currency.`}
+          emptyBody={`No ${ticker} transactions yet`}
+          viewAll={
+            <Button
+              render={
+                <Link
+                  to="/transactions"
+                  search={
+                    accountId === undefined
+                      ? { asset: assetId, excludeLiabilities: true }
+                      : { account: accountId, asset: assetId }
+                  }
+                />
+              }
+            >
+              View transactions
+            </Button>
+          }
         />
-      </div>
-    </>
+      </Stack>
+    </div>
   )
 }

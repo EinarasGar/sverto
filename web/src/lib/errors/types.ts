@@ -58,12 +58,12 @@ interface NormalizedErrorBase {
   cause?: unknown
 }
 
-export interface NormalizedValidationError extends NormalizedErrorBase {
+interface NormalizedValidationError extends NormalizedErrorBase {
   kind: "validation"
   fieldErrors: FieldError[]
 }
 
-export interface NormalizedNotFoundError extends NormalizedErrorBase {
+interface NormalizedNotFoundError extends NormalizedErrorBase {
   kind: "notFound"
   unrouted: boolean
 }
@@ -72,11 +72,11 @@ export interface NormalizedUnauthorizedError extends NormalizedErrorBase {
   kind: "unauthorized"
 }
 
-export interface NormalizedForbiddenError extends NormalizedErrorBase {
+interface NormalizedForbiddenError extends NormalizedErrorBase {
   kind: "forbidden"
 }
 
-export interface NormalizedConflictError extends NormalizedErrorBase {
+interface NormalizedConflictError extends NormalizedErrorBase {
   kind: "conflict"
 }
 
@@ -88,7 +88,7 @@ export interface NormalizedRateLimitedError extends NormalizedErrorBase {
   ai?: AiErrorDetails
 }
 
-export interface NormalizedServerError extends NormalizedErrorBase {
+interface NormalizedServerError extends NormalizedErrorBase {
   kind: "serverError"
   transient: boolean
   stackTrace?: string
@@ -99,11 +99,11 @@ export interface NormalizedNetworkError extends NormalizedErrorBase {
   reason: "offline" | "timeout" | "unreachable"
 }
 
-export interface NormalizedCanceledError extends NormalizedErrorBase {
+interface NormalizedCanceledError extends NormalizedErrorBase {
   kind: "canceled"
 }
 
-export interface NormalizedUnknownError extends NormalizedErrorBase {
+interface NormalizedUnknownError extends NormalizedErrorBase {
   kind: "unknown"
 }
 

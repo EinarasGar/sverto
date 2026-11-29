@@ -21,7 +21,7 @@ function credentialUnavailable(cause: unknown): NormalizedNetworkError {
   return {
     kind: "network",
     reason: "unreachable",
-    message: "We couldn't confirm your sign-in. Check your connection.",
+    message: "Sverto could not confirm your sign-in. Check your connection.",
     cause,
   }
 }

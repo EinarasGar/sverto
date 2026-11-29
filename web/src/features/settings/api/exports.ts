@@ -1,4 +1,3 @@
-import { useCallback } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type { ExportFormat, IdentifiableExport } from "@/api"
@@ -10,6 +9,7 @@ import {
   mutationKeys,
   optimisticMutationOptions,
   queryKeys,
+  withNormalizedErrors,
 } from "@/lib/query"
 
 export interface CreateExportVariables {
@@ -56,14 +56,15 @@ export function useCreateExport(userId: UserId) {
 }
 
 export function useExportDownload(userId: UserId) {
-  return useCallback(
-    async (exportRow: IdentifiableExport): Promise<void> => {
-      const response = await api(FilesApiFactory).getFileUrl(
-        userId,
-        exportRow.id
-      )
-      window.location.assign(response.data.url)
-    },
-    [userId]
-  )
+  return useMutation({
+    mutationFn: (exportRow: IdentifiableExport) =>
+      withNormalizedErrors(async () => {
+        const response = await api(FilesApiFactory).getFileUrl(
+          userId,
+          exportRow.id
+        )
+        window.location.assign(response.data.url)
+      }),
+    meta: { errorContext: "The export could not be downloaded" },
+  })
 }

@@ -1,4 +1,4 @@
-use sea_query::extension::postgres::PgExpr;
+use sea_query::extension::postgres::{PgExpr, PgFunc};
 use sea_query::{
     Alias, Asterisk, CommonTableExpression, Expr, ExprTrait, Func, Order, PostgresQueryBuilder,
     Query, QueryStatementBuilder, SimpleExpr, WindowStatement, WithClause,
@@ -29,6 +29,60 @@ use crate::{
 
 use super::account_queries::account_type_not_in;
 use super::DbQueryWithValues;
+
+// A dividend counts for the asset that paid it, though its own entry is in cash.
+fn touching_accounts_and_asset(
+    account_ids: &[Uuid],
+    asset_id: Option<i32>,
+    excluded_account_types: &[i32],
+) -> Option<SimpleExpr> {
+    let transaction_id = || Expr::col((TransactionIden::Table, TransactionIden::Id));
+    let in_accounts = || {
+        Expr::col((EntryIden::Table, EntryIden::AccountId))
+            .eq(PgFunc::any(Expr::val(account_ids.to_vec())))
+    };
+    let account_entries = || {
+        Query::select()
+            .column((EntryIden::Table, EntryIden::TransactionId))
+            .from(EntryIden::Table)
+            .and_where(in_accounts())
+            .to_owned()
+    };
+
+    let Some(asset_id) = asset_id else {
+        return (!account_ids.is_empty()).then(|| transaction_id().in_subquery(account_entries()));
+    };
+
+    let mut asset_entries = Query::select()
+        .column((EntryIden::Table, EntryIden::TransactionId))
+        .from(EntryIden::Table)
+        .join(
+            sea_query::JoinType::Join,
+            AccountIden::Table,
+            Expr::col((EntryIden::Table, EntryIden::AccountId))
+                .equals((AccountIden::Table, AccountIden::Id)),
+        )
+        .and_where(Expr::col((EntryIden::Table, EntryIden::AssetId)).eq(asset_id))
+        .and_where(account_type_not_in(excluded_account_types))
+        .to_owned();
+    let dividends_from_asset = Query::select()
+        .column(TransactionDividendsIden::TransactionId)
+        .from(TransactionDividendsIden::Table)
+        .and_where(Expr::col(TransactionDividendsIden::SourceAssetId).eq(asset_id))
+        .to_owned();
+    let mut paid_by_asset = transaction_id().in_subquery(dividends_from_asset);
+
+    if !account_ids.is_empty() {
+        asset_entries.and_where(in_accounts());
+        paid_by_asset = paid_by_asset.and(transaction_id().in_subquery(account_entries()));
+    }
+
+    Some(
+        transaction_id()
+            .in_subquery(asset_entries)
+            .or(paid_by_asset),
+    )
+}
 
 #[macros::named_query]
 pub fn get_transaction_with_entries(params: GetTransactionWithEntriesParams) -> DbQueryWithValues {
@@ -66,72 +120,13 @@ pub fn get_transaction_with_entries(params: GetTransactionWithEntriesParams) -> 
             .and_where(Expr::col((TransactionIden::Table, TransactionIden::UserId)).eq(uuid)),
     };
 
-    let transaction_id_col = || Expr::col((TransactionIden::Table, TransactionIden::Id));
-    let account_entries = |account_id: Uuid| {
-        Query::select()
-            .column(EntryIden::TransactionId)
-            .from(EntryIden::Table)
-            .and_where(Expr::col(EntryIden::AccountId).eq(account_id))
-            .distinct()
-            .to_owned()
-    };
-    let dividends_from_asset = |asset_id: i32| {
-        Query::select()
-            .column(TransactionDividendsIden::TransactionId)
-            .from(TransactionDividendsIden::Table)
-            .and_where(Expr::col(TransactionDividendsIden::SourceAssetId).eq(asset_id))
-            .to_owned()
-    };
-
-    match (params.account_filter, params.asset_filter) {
-        (Some(account_id), None) => {
-            eligible_transactions_builder
-                .and_where(transaction_id_col().in_subquery(account_entries(account_id)));
-        }
-        (None, Some(asset_id)) => {
-            let entry_asset_subquery = Query::select()
-                .column((EntryIden::Table, EntryIden::TransactionId))
-                .from(EntryIden::Table)
-                .join(
-                    sea_query::JoinType::Join,
-                    AccountIden::Table,
-                    Expr::col((EntryIden::Table, EntryIden::AccountId))
-                        .equals((AccountIden::Table, AccountIden::Id)),
-                )
-                .and_where(Expr::col((EntryIden::Table, EntryIden::AssetId)).eq(asset_id))
-                .and_where(account_type_not_in(&params.excluded_account_types))
-                .to_owned();
-
-            eligible_transactions_builder.and_where(
-                transaction_id_col()
-                    .in_subquery(entry_asset_subquery)
-                    .or(transaction_id_col().in_subquery(dividends_from_asset(asset_id))),
-            );
-        }
-        (Some(account_id), Some(asset_id)) => {
-            let account_asset_entries = Query::select()
-                .column((EntryIden::Table, EntryIden::TransactionId))
-                .from(EntryIden::Table)
-                .join(
-                    sea_query::JoinType::Join,
-                    AccountIden::Table,
-                    Expr::col((EntryIden::Table, EntryIden::AccountId))
-                        .equals((AccountIden::Table, AccountIden::Id)),
-                )
-                .and_where(Expr::col((EntryIden::Table, EntryIden::AccountId)).eq(account_id))
-                .and_where(Expr::col((EntryIden::Table, EntryIden::AssetId)).eq(asset_id))
-                .and_where(account_type_not_in(&params.excluded_account_types))
-                .to_owned();
-
-            eligible_transactions_builder.and_where(
-                transaction_id_col()
-                    .in_subquery(account_asset_entries)
-                    .or(transaction_id_col()
-                        .in_subquery(dividends_from_asset(asset_id))
-                        .and(transaction_id_col().in_subquery(account_entries(account_id)))),
-            );
-        }
-        (None, None) => {}
+    let account_ids: Vec<Uuid> = params.account_filter.into_iter().collect();
+    if let Some(condition) = touching_accounts_and_asset(
+        &account_ids,
+        params.asset_filter,
+        &params.excluded_account_types,
+    ) {
+        eligible_transactions_builder.and_where(condition);
     }
 
     if let Some(ref type_ids) = params.transaction_type_ids {
@@ -319,7 +314,7 @@ pub fn get_combined_transaction_ids_for_user(
         .to_owned();
 
     // --- CTE: group transactions half (DISTINCT ON tg.id) ---
-    let group_query = Query::select()
+    let mut group_query = Query::select()
         .distinct_on([(
             TransactionGroupIden::Table,
             TransactionGroupIden::TransactionGroupId,
@@ -370,6 +365,43 @@ pub fn get_combined_transaction_ids_for_user(
         .and_where(Expr::col((TransactionIden::Table, TransactionIden::UserId)).eq(params.user_id))
         .to_owned();
 
+    // A group is listed when a transaction inside it touches the accounts, asset or types
+    // asked for. For a category the group's own counts as well, since that is what its row
+    // shows. Dates are tested on the sort date, which for a group is the group's own.
+    let touching = touching_accounts_and_asset(&params.account_ids, params.asset_id, &[]);
+    for half in [&mut individual_query, &mut group_query] {
+        if let Some(ref touching) = touching {
+            half.and_where(touching.clone());
+        }
+        if !params.transaction_type_ids.is_empty() {
+            half.and_where(
+                Expr::col((TransactionIden::Table, TransactionIden::TypeId))
+                    .eq(PgFunc::any(Expr::val(params.transaction_type_ids.clone()))),
+            );
+        }
+    }
+    if !params.category_ids.is_empty() {
+        let in_categories =
+            |column: SimpleExpr| column.eq(PgFunc::any(Expr::val(params.category_ids.clone())));
+        let categorised_entries = Query::select()
+            .column(EntryIden::TransactionId)
+            .from(EntryIden::Table)
+            .and_where(in_categories(Expr::col(EntryIden::CategoryId).into()))
+            .to_owned();
+        let on_an_entry = Expr::col((TransactionIden::Table, TransactionIden::Id))
+            .in_subquery(categorised_entries);
+        individual_query.and_where(on_an_entry.clone());
+        group_query.and_where(
+            on_an_entry.or(in_categories(
+                Expr::col((
+                    TransactionGroupIden::Table,
+                    TransactionGroupIden::CategoryId,
+                ))
+                .into(),
+            )),
+        );
+    }
+
     // --- CTE: UNION ALL ---
     let combined_cte_query = individual_query
         .union(sea_query::UnionType::All, group_query)
@@ -407,6 +439,25 @@ pub fn get_combined_transaction_ids_for_user(
                 TransactionDescriptionsIden::Description,
             ))
             .ilike(&search_pattern),
+        );
+    }
+
+    if let Some(date_from) = params.date_from {
+        main_query.and_where(
+            Expr::col((
+                CombinedTransactionIden::Combined,
+                CombinedTransactionIden::SortDate,
+            ))
+            .gte(date_from),
+        );
+    }
+    if let Some(date_to) = params.date_to {
+        main_query.and_where(
+            Expr::col((
+                CombinedTransactionIden::Combined,
+                CombinedTransactionIden::SortDate,
+            ))
+            .lte(date_to),
         );
     }
 

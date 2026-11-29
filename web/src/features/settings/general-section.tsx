@@ -1,283 +1,190 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { useQuery } from "@tanstack/react-query"
-import { Search } from "lucide-react"
+import { Button } from "@ui-sdk/react/button"
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control"
 
-import { useAuth, useAuthMe, useBaseCurrency, useUserId } from "@/auth"
+import { ManageProfile, useAuth, useAuthMe } from "@/auth"
 import { env } from "@/lib/env"
-import type { AssetRef } from "@/lib/domain/refs"
-import { assetLabel, CURRENCY_ASSET_TYPE_ID } from "@/lib/domain/refs"
-import { Figure } from "@/components/figure"
-import { PanelBoundary } from "@/components/layout/route-boundaries"
-import { SegmentedControl } from "@/components/primitives"
-import { WaitingState } from "@/components/states/message-state"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { useTheme } from "@/components/theme-provider"
-import { assetQueryOptions } from "@/features/assets/api"
-import { useBaseAssetId } from "@/features/portfolio/api"
+import { PageHeader, Stack } from "@/components/primitives"
+import { isTheme, THEME_OPTIONS, useTheme } from "@/components/theme-provider"
 
-import type { CurrencyOption } from "./api"
-import { useCurrencyOptions, useSetBaseCurrency } from "./api"
-import {
-  SettingsBlock,
-  SettingsBlocks,
-  SettingsConsequence,
-  SettingsDanger,
-  SettingsList,
-  SettingsListRow,
-  SettingsPicker,
-  SettingsPickerOption,
-} from "./blocks"
-import {
-  ACCOUNT_DANGER_BODY,
-  ACCOUNT_DANGER_SURVIVES,
-  ACCOUNT_DANGER_TITLE,
-  BASE_CURRENCY_CONSEQUENCE,
-  BASE_CURRENCY_NO_RATE,
-  BASE_CURRENCY_RATE_SCOPE,
-  NOAUTH_CONSEQUENCE,
-  SIGN_OUT_CONSEQUENCE,
-  THEME_CONSEQUENCE,
-} from "./copy"
+import { BaseCurrencyList } from "./base-currency-list"
 import { DeleteAccountDialog } from "./delete-account-dialog"
-import { PickerRowsSkeleton } from "./skeletons"
+import { SettingsBoundary } from "./settings-boundary"
+import { SettingsGroup } from "./settings-group"
 
-const THEME_OPTIONS = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-] as const
-
-function RateDetail({
-  baseCurrency,
-  option,
-}: {
-  baseCurrency: string
-  option: CurrencyOption
-}) {
-  if (option.isCurrent) return null
-  if (option.quote === null) {
-    return (
-      <Figure
-        value={null}
-        kind="rate"
-        intent="meta"
-        size="micro"
-        emptyLabel={
-          option.status === "loading" ? "Loading rate" : BASE_CURRENCY_NO_RATE
-        }
-      />
-    )
-  }
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className="font-mono text-[11.5px] leading-none text-ink-3">
-        1 {baseCurrency} =
-      </span>
-      <Figure
-        value={option.quote.rate}
-        kind="rate"
-        intent="meta"
-        size="micro"
-      />
-    </span>
-  )
-}
-
-function BaseCurrencyPicker({ baseAssetId }: { baseAssetId: number }) {
-  const userId = useUserId()
-  const baseCurrency = useBaseCurrency()
-  const [query, setQuery] = useState("")
-  const setBaseCurrency = useSetBaseCurrency(userId)
-  const detail = useQuery(assetQueryOptions(baseAssetId))
-  const current = useMemo<AssetRef>(
-    () => ({
-      assetId: baseAssetId,
-      ticker: detail.data?.ticker ?? baseCurrency,
-      name: detail.data?.name ?? null,
-      assetTypeId: CURRENCY_ASSET_TYPE_ID,
-    }),
-    [baseAssetId, baseCurrency, detail.data]
-  )
-  const currencies = useCurrencyOptions(current, query)
-
-  const footnote =
-    currencies.totalResults === undefined ? (
-      BASE_CURRENCY_CONSEQUENCE
-    ) : (
-      <>
-        {BASE_CURRENCY_CONSEQUENCE} Showing {currencies.shown} of{" "}
-        {currencies.totalResults} currencies. {BASE_CURRENCY_RATE_SCOPE}
-      </>
-    )
-
-  return (
-    <SettingsPicker
-      footnote={footnote}
-      search={
-        <>
-          <Search aria-hidden className="size-[13px] flex-none text-ink-3" />
-          <Input
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-            }}
-            aria-label="Search currencies"
-            placeholder="Search currencies…"
-            className="h-auto border-0 bg-transparent px-0 py-0 text-[12.5px] shadow-none focus-visible:ring-0"
-          />
-        </>
-      }
-    >
-      {currencies.isPending ? (
-        <PickerRowsSkeleton />
-      ) : currencies.options.length === 0 ? (
-        <p className="px-4 py-[18px] text-[12px] leading-[1.6] text-ink-3">
-          No currency matches “{query}”.
-        </p>
-      ) : (
-        currencies.options.map((option) => (
-          <SettingsPickerOption
-            key={option.asset.assetId}
-            ticker={option.asset.ticker ?? "—"}
-            name={option.asset.name ?? assetLabel(option.asset)}
-            aria-label={`${option.asset.ticker ?? ""} ${option.asset.name ?? assetLabel(option.asset)}${option.isCurrent ? " — your base currency" : ""}`}
-            selected={option.isCurrent}
-            disabled={option.isCurrent || setBaseCurrency.isPending}
-            detail={<RateDetail baseCurrency={baseCurrency} option={option} />}
-            onClick={() => {
-              setBaseCurrency.mutate({ assetId: option.asset.assetId })
-            }}
-          />
-        ))
-      )}
-    </SettingsPicker>
-  )
-}
-
-function BaseCurrencyGate() {
-  const baseAssetId = useBaseAssetId()
-  if (baseAssetId === null) {
-    return (
-      <WaitingState
-        headline="No base currency is set on this profile"
-        body="Every converted total needs one. Finish onboarding to pick a base currency, and this picker fills in with the currencies Sverto knows."
-      />
-    )
-  }
-  return <BaseCurrencyPicker baseAssetId={baseAssetId} />
-}
-
-function AppearanceBlock() {
+function ThemeRow() {
   const { theme, setTheme } = useTheme()
   return (
-    <SettingsList>
-      <SettingsListRow
-        label="Theme"
-        consequence={THEME_CONSEQUENCE}
-        control={
+    <li>
+      <div data-slot="item">
+        <div data-slot="item-content">
+          <div data-slot="item-title">Theme</div>
+          <p data-slot="item-description">
+            Applies on this device only. System follows your device's setting.
+          </p>
+        </div>
+        <div data-slot="item-actions">
           <SegmentedControl
-            label="Theme"
+            aria-label="Theme"
             value={theme}
-            onValueChange={setTheme}
-            options={THEME_OPTIONS}
-          />
-        }
-      />
-    </SettingsList>
+            onValueChange={(next) => {
+              if (isTheme(next)) setTheme(next)
+            }}
+          >
+            <SegmentedControlIndicator />
+            {THEME_OPTIONS.map((option) => (
+              <SegmentedControlItem key={option.value} value={option.value}>
+                {option.label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </div>
+      </div>
+    </li>
   )
 }
 
-function AccountBlock() {
+function AccountGroups() {
   const { isAuthenticated, signOut } = useAuth()
   const me = useAuthMe(isAuthenticated)
   const navigate = useNavigate()
-  const canSignOut = env.authProvider !== "noauth"
-
-  return (
-    <SettingsList>
-      <SettingsListRow
-        label="Signed in as"
-        consequence={`Role ${me.data?.role ?? "unknown"}. Sverto stores a username and a role, and nothing else about you.`}
-        control={
-          <span className="font-mono text-[12.5px] leading-none text-ink-2">
-            {me.data?.user_metadata?.username ?? "—"}
-          </span>
-        }
-      />
-      <SettingsListRow
-        label="Sign out"
-        consequence={canSignOut ? SIGN_OUT_CONSEQUENCE : NOAUTH_CONSEQUENCE}
-        control={
-          <Button
-            variant="outline"
-            disabled={!canSignOut}
-            onClick={() => {
-              void signOut().then(() => navigate({ to: "/login" }))
-            }}
-          >
-            Sign out
-          </Button>
-        }
-      />
-    </SettingsList>
-  )
-}
-
-function DangerZoneBlock() {
-  const canDelete = env.authProvider !== "noauth"
-  const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const username = me.data?.user_metadata?.username ?? null
 
   return (
     <>
-      <SettingsDanger
-        title={ACCOUNT_DANGER_TITLE}
-        lost={ACCOUNT_DANGER_BODY}
-        survives={ACCOUNT_DANGER_SURVIVES}
-        action={
-          <Button
-            variant="destructive"
-            disabled={!canDelete}
-            onClick={() => {
-              setOpen(true)
-            }}
-          >
-            Delete account
-          </Button>
-        }
+      <SettingsGroup title="Account">
+        <div data-slot="settings-card">
+          <ul data-slot="item-rows">
+            <li>
+              <div data-slot="item">
+                <div data-slot="item-content">
+                  <div data-slot="item-title">
+                    {username === null
+                      ? "Signed in"
+                      : `Signed in as ${username}`}
+                  </div>
+                  <ManageProfile>
+                    {(manage) =>
+                      manage === null ? null : (
+                        <p data-slot="item-description">
+                          Change your name, email, password and sign-in methods.
+                        </p>
+                      )
+                    }
+                  </ManageProfile>
+                </div>
+                <ManageProfile>
+                  {(manage) =>
+                    manage === null ? null : (
+                      <div data-slot="item-actions">
+                        <Button data-size="sm" onClick={manage}>
+                          Manage profile
+                        </Button>
+                      </div>
+                    )
+                  }
+                </ManageProfile>
+              </div>
+            </li>
+            <li>
+              <div data-slot="item">
+                <div data-slot="item-content">
+                  <div data-slot="item-title">Sign out</div>
+                  <p data-slot="item-description">
+                    Ends this session on this device. Nothing in your data
+                    changes.
+                  </p>
+                </div>
+                <div data-slot="item-actions">
+                  <Button
+                    data-size="sm"
+                    onClick={async () => {
+                      await signOut()
+                      await navigate({ to: "/login" })
+                    }}
+                  >
+                    Sign out
+                  </Button>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title="Danger zone">
+        <div data-slot="settings-card">
+          <ul data-slot="item-rows">
+            <li>
+              <div data-slot="item">
+                <div data-slot="item-content">
+                  <div data-slot="item-title">Delete your account</div>
+                  <p data-slot="item-description">
+                    Permanently erases your account and everything in it:
+                    accounts, transactions, custom assets, your categories, Myra
+                    chats, connections and uploaded files. This cannot be
+                    undone.
+                  </p>
+                </div>
+                <div data-slot="item-actions">
+                  <Button
+                    data-size="sm"
+                    data-variant="destructive"
+                    onClick={() => {
+                      setDeleting(true)
+                    }}
+                  >
+                    Delete account
+                  </Button>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </SettingsGroup>
+      <DeleteAccountDialog
+        username={username}
+        open={deleting}
+        onOpenChange={setDeleting}
       />
-      <SettingsConsequence>
-        Revoking a provider&rsquo;s access is available today &mdash; it lives
-        on each connection under Connections.
-      </SettingsConsequence>
-      {canDelete ? (
-        <DeleteAccountDialog open={open} onOpenChange={setOpen} />
-      ) : null}
     </>
   )
 }
 
 export function GeneralSection() {
   return (
-    <SettingsBlocks>
-      <SettingsBlock title="Base currency" note="every total is shown in this">
-        <PanelBoundary pending={<PickerRowsSkeleton panel />}>
-          <BaseCurrencyGate />
-        </PanelBoundary>
-      </SettingsBlock>
-
-      <SettingsBlock title="Appearance">
-        <AppearanceBlock />
-      </SettingsBlock>
-
-      <SettingsBlock title="Account">
-        <AccountBlock />
-      </SettingsBlock>
-
-      <SettingsBlock title="Danger zone">
-        <DangerZoneBlock />
-      </SettingsBlock>
-    </SettingsBlocks>
+    <Stack gap={8}>
+      <PageHeader
+        title="General"
+        description="Your base currency, appearance and account."
+      />
+      <SettingsGroup title="Base currency" note="Every total is shown in it">
+        <div data-slot="settings-card" data-kind="currency-list">
+          <SettingsBoundary
+            loading="Loading currencies"
+            failed="Currencies could not be loaded"
+          >
+            <BaseCurrencyList />
+          </SettingsBoundary>
+          <p data-slot="settings-card-footer">
+            Accounts keep their own currencies. This only changes the currency
+            your totals are converted into, and you can switch back at any time.
+          </p>
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title="Appearance">
+        <div data-slot="settings-card">
+          <ul data-slot="item-rows">
+            <ThemeRow />
+          </ul>
+        </div>
+      </SettingsGroup>
+      {env.authProvider === "noauth" ? null : <AccountGroups />}
+    </Stack>
   )
 }

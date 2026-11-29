@@ -126,7 +126,7 @@ function unknownEvent(message: SseMessage): SseUnknownEvent {
   return { type: "unknown", event: message.event, data: message.data }
 }
 
-function parseJson(data: string): unknown {
+export function parseJson(data: string): unknown {
   if (data.trim() === "") return undefined
   try {
     return JSON.parse(data) as unknown
@@ -140,7 +140,7 @@ function readValue(payload: unknown, key: string): unknown {
   return (payload as Record<string, unknown>)[key]
 }
 
-function readString(payload: unknown, key: string): string | undefined {
+export function readString(payload: unknown, key: string): string | undefined {
   const value = readValue(payload, key)
   return typeof value === "string" ? value : undefined
 }

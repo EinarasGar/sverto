@@ -31,12 +31,8 @@ interface SharedConfig<TKey extends QueryKey> {
   queryKey: TKey
   staleTime?: number
   meta?: SvertoQueryMeta
-  /**
-   * Holds the pages loaded under the PREVIOUS key on screen until the new ones land,
-   * instead of dropping to a skeleton. Only turn it on where the surface tells the
-   * reader what it is now showing and marks the rows busy while they are behind —
-   * otherwise the old rows silently pass for an answer to the new question.
-   */
+  // Keeps the previous key's pages on screen. Only where the rows are marked busy,
+  // or old rows silently pass for an answer to the new question.
   keepPreviousPage?: boolean
 }
 

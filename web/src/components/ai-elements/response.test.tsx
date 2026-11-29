@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it } from "vitest"
 
@@ -25,50 +25,38 @@ describe("Response, Myra's markdown surface", () => {
     )
 
     expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument()
-    expect(screen.getByText("£156,452.75").tagName).toBe("SPAN")
+    expect(screen.getByText("£156,452.75").tagName).toBe("STRONG")
     expect(
-      screen.getByRole("heading", { level: 2, name: "Where it sits" })
+      screen.getByRole("heading", { level: 5, name: "Where it sits" })
     ).toBeInTheDocument()
     expect(screen.getAllByRole("listitem")).toHaveLength(2)
   })
 
-  it("maps headings onto the type scale rather than browser defaults", () => {
-    render(<Response>{"# Title\n\n## Section\n\n### Eyebrow\n"}</Response>)
+  it("demotes headings so an answer never outranks the turn heading", () => {
+    render(<Response>{"# Title\n\n## Section\n\n### Detail\n"}</Response>)
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveClass(
-      "text-[15px]",
-      "font-bold"
+    expect(screen.getByRole("heading", { level: 4 })).toHaveTextContent("Title")
+    expect(screen.getByRole("heading", { level: 5 })).toHaveTextContent(
+      "Section"
     )
-    expect(screen.getByRole("heading", { level: 2 })).toHaveClass(
-      "text-[13.5px]",
-      "font-semibold"
+    expect(screen.getByRole("heading", { level: 6 })).toHaveTextContent(
+      "Detail"
     )
-    expect(
-      within(screen.getByRole("heading", { level: 3 })).getByText("Eyebrow")
-    ).toHaveClass("uppercase", "tracking-[0.12em]")
   })
 
-  it("prints numbers inside prose as figures", () => {
-    render(<Response>{"Groceries came to £412.50, up 4.2% on May."}</Response>)
-
-    const money = screen.getByText("£412.50")
-    expect(money).toHaveAttribute("data-figure")
-    expect(money).toHaveClass("font-mono", "tabular-nums")
-    expect(screen.getByText("4.2%")).toHaveAttribute("data-figure")
-  })
-
-  it("gives a markdown table the data-table look and right-aligns its figure column", () => {
+  it("marks a column of figures numeric without an inline style", () => {
     render(<Response>{TABLE}</Response>)
 
     const header = screen.getByRole("columnheader", { name: "Market value" })
-    expect(header).toHaveClass("uppercase", "text-right")
-    expect(header.style.textAlign).toBe("")
+    expect(header).toHaveAttribute("data-numeric")
+    expect(header).toHaveAttribute("scope", "col")
+    expect(header.getAttribute("style")).toBeNull()
 
-    const cell = screen.getByRole("cell", { name: "£12,480.20" })
-    expect(cell).toHaveClass("text-right")
-    expect(cell.style.textAlign).toBe("")
-    expect(screen.getByRole("cell", { name: "Apple Inc" })).toHaveClass(
-      "text-left"
+    expect(screen.getByRole("cell", { name: "£12,480.20" })).toHaveAttribute(
+      "data-numeric"
+    )
+    expect(screen.getByRole("cell", { name: "Apple Inc" })).not.toHaveAttribute(
+      "data-numeric"
     )
   })
 
@@ -76,7 +64,7 @@ describe("Response, Myra's markdown surface", () => {
     const user = userEvent.setup()
     render(<Response>{TABLE}</Response>)
 
-    await user.click(screen.getByRole("button", { name: /copy table/i }))
+    await user.click(screen.getByRole("button", { name: "Copy table" }))
 
     await waitFor(async () => {
       expect(await navigator.clipboard.readText()).toBe(
@@ -84,24 +72,17 @@ describe("Response, Myra's markdown surface", () => {
       )
     })
     expect(
-      await screen.findByRole("button", { name: /copied/i })
+      await screen.findByRole("button", { name: "Copied" })
     ).toBeInTheDocument()
   })
 
-  it("labels a fenced block with its language and copies the source", async () => {
-    const user = userEvent.setup()
-    render(<Response>{'```json\n{ "net_worth": 156452.75 }\n```'}</Response>)
+  it("prints a fenced block as plain code, mermaid included", () => {
+    render(<Response>{"```mermaid\ngraph TD; A-->B\n```"}</Response>)
 
-    const block = document.querySelector('[data-slot="markdown-code-block"]')
-    expect(block).toHaveAttribute("data-language", "json")
-    expect(screen.getByText("json")).toBeInTheDocument()
-
-    await user.click(screen.getByRole("button", { name: /copy code/i }))
-    await waitFor(async () => {
-      expect(await navigator.clipboard.readText()).toBe(
-        '{ "net_worth": 156452.75 }'
-      )
-    })
+    const code = screen.getByText("graph TD; A-->B")
+    expect(code.tagName).toBe("CODE")
+    expect(code.closest("pre")).not.toBeNull()
+    expect(document.querySelector("svg")).toBeNull()
   })
 
   it("keeps inline code inline rather than promoting it to a block", () => {
@@ -110,26 +91,35 @@ describe("Response, Myra's markdown surface", () => {
     const inline = screen.getByText("aggregate_transactions")
     expect(inline.tagName).toBe("CODE")
     expect(inline.closest("pre")).toBeNull()
-    expect(inline).toHaveClass("font-mono")
   })
 
-  it("marks external links and never emits a javascript: href", () => {
+  it("opens external links in a new tab and never emits a javascript: href", () => {
     render(
       <Response>{`[docs](https://example.com/docs) and [ledger](/transactions) and [bad](javascript:alert(1))`}</Response>
     )
 
-    const external = screen.getByRole("link", { name: /docs/i })
+    const external = screen.getByRole("link", { name: "docs" })
     expect(external).toHaveAttribute("href", "https://example.com/docs")
     expect(external).toHaveAttribute("target", "_blank")
     expect(external).toHaveAttribute("rel", expect.stringContaining("noopener"))
-    expect(within(external).getByText(/opens in a new tab/i)).toBeTruthy()
 
     const internal = screen.getByRole("link", { name: "ledger" })
     expect(internal).toHaveAttribute("href", "/transactions")
     expect(internal).not.toHaveAttribute("target")
 
     expect(screen.queryByRole("link", { name: "bad" })).toBeNull()
+    expect(screen.getByText(/bad/)).toBeInTheDocument()
     expect(document.querySelector('a[href^="javascript:"]')).toBeNull()
+    expect(document.body).not.toHaveTextContent("[blocked]")
+  })
+
+  it("prints an unsafe image as its alt text alone", () => {
+    render(<Response>{"![a chart](javascript:alert(1))"}</Response>)
+
+    expect(document.querySelector("img")).toBeNull()
+    expect(document.querySelector("span")).toBeNull()
+    expect(screen.getByText("a chart")).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent("blocked")
   })
 
   it("renders a half-written table as a table, not as broken pipe text", () => {
@@ -143,13 +133,11 @@ describe("Response, Myra's markdown surface", () => {
     expect(screen.getByRole("cell", { name: "£12,480.20" })).toBeInTheDocument()
   })
 
-  it("typesets math rather than printing the TeX", () => {
-    render(
-      <Response>{"The growth rate is $$r = \\frac{V_1}{V_0} - 1$$."}</Response>
-    )
+  it("prints TeX as typed instead of typesetting it", () => {
+    render(<Response>{"The growth rate is $$r = V_1 / V_0 - 1$$."}</Response>)
 
-    expect(document.querySelector(".katex")).not.toBeNull()
-    expect(screen.queryByText(/\$\$/)).not.toBeInTheDocument()
+    expect(document.querySelector(".katex")).toBeNull()
+    expect(screen.getByText(/\$\$r = V_1/)).toBeInTheDocument()
   })
 
   it("does not close an unfinished bold run with visible asterisks", () => {

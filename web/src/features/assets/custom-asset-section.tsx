@@ -1,250 +1,347 @@
 import { startTransition, useMemo, useState } from "react"
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { Plus } from "lucide-react"
+import { Button } from "@ui-sdk/react/button"
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@ui-sdk/react/menu"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/react/select"
+import { CheckIcon, ChevronDownIcon, EllipsisIcon } from "lucide-react"
 
 import { useUserId } from "@/auth"
-import type { ChartPeriod, ChartPoint } from "@/components/chart"
-import { HeroChart, HeroChartSkeleton } from "@/components/chart"
-import { PanelBoundary } from "@/components/layout/route-boundaries"
-import type { PickerOption } from "@/components/primitives"
 import {
-  EntityPicker,
-  Panel,
-  PanelBody,
-  SectionHeader,
-  Truncate,
-} from "@/components/primitives"
-import { EmptyState } from "@/components/states/empty-state"
-import { LoadingState, SkeletonBar } from "@/components/states/loading-state"
-import { DegradedState } from "@/components/states/message-state"
-import { Button } from "@/components/ui/button"
+  HeroChart,
+  type ChartPeriod,
+  type ChartPoint,
+} from "@/components/chart"
+import { PanelBoundary } from "@/components/layout/route-boundaries"
+import { Row, Section, Stack } from "@/components/primitives"
+import { EmptyState, LoadingState } from "@/components/states"
 import type { AssetRef } from "@/lib/domain/refs"
 import { assetDisplayName, assetLabel } from "@/lib/domain/refs"
-import { formatDateStamp } from "@/lib/format"
 
-import type { AssetDetail, AssetQuote } from "./api"
+import type { AssetDetail, Valuation } from "./api"
 import {
   userAssetPairQueryOptions,
   userAssetPairRatesQueryOptions,
   userAssetQueryOptions,
 } from "./api"
-import { ExchangeField } from "./exchange-field"
-import { AddPairDialog, DeletePairDialog } from "./pair-dialogs"
-import { AddValuationDialog } from "./valuation-dialog"
-import { ValuationHistory } from "./valuation-history"
-import {
-  ADD_VALUATION_LABEL,
-  daysSinceValuation,
-  isStaleValuation,
-  lastValuedLine,
-  PAIR_NONE_BODY,
-  PAIR_NONE_HEADLINE,
-  staleValuationBody,
-  staleValuationHeadline,
-  VALUATION_NEVER_HEADLINE,
-  valuationNeverBody,
-} from "./valuation"
+import { AddPairDialog, DeletePairDialog, SourceDialog } from "./pair-dialogs"
+import { toValuations } from "./valuation"
+import { ValuationDialog } from "./valuation-dialog"
+import { ValuationLog } from "./valuation-log"
 
-export const VALUATIONS_LABEL = "Your valuations"
-export const VALUATIONS_NOTE = "you price this asset, nobody else does"
+// A custom asset is valued once or twice a year, so the shared 1-month default shows nothing.
+const VALUATION_PERIOD: ChartPeriod = "all"
 
-/** You value a flat once or twice a year, so the shared 1-month default shows nothing. */
-export const VALUATION_PERIOD: ChartPeriod = "all"
+// The card sits above the asset's transactions, so it shows the latest few and folds the rest.
+const ROWS_DRAWN = 8
 
-/** The shared chart needs two points to draw a line, so one valuation is not a failure. */
-function chartEmptyLabel(
-  count: number,
-  quote: AssetQuote | null,
-  now: Date
-): string {
-  if (count === 1) return "One valuation so far — a second draws the line"
-  if (quote === null) return "Never valued — add one to start the line"
-  return `Nothing in this window — your most recent is ${formatDateStamp(quote.asOf, { year: "always", now })}`
-}
+type OpenDialog =
+  | { kind: "valuation"; valuation: Valuation | null }
+  | { kind: "pair" }
+  | { kind: "source"; source: string | null }
 
-function pairOption(asset: AssetRef): PickerOption {
-  const label = assetLabel(asset)
-  const name = assetDisplayName(asset)
-  return {
-    value: String(asset.assetId),
-    label,
-    ...(name === label ? {} : { subLabel: name }),
-  }
-}
-
-function PairBar({
-  detail,
+function PricedIn({
+  pairs,
   reference,
   onSelect,
-  onAdd,
+}: {
+  pairs: readonly AssetRef[]
+  reference: AssetRef
+  onSelect: (assetId: number) => void
+}) {
+  const items = useMemo(
+    () =>
+      pairs.map((pair) => ({
+        value: String(pair.assetId),
+        label: assetLabel(pair),
+      })),
+    [pairs]
+  )
+  return (
+    <Select
+      items={items}
+      value={String(reference.assetId)}
+      onValueChange={(next) => {
+        if (typeof next === "string") onSelect(Number(next))
+      }}
+    >
+      <SelectTrigger aria-label="Priced in">
+        <SelectValue />
+        <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+      </SelectTrigger>
+      <SelectContent>
+        {pairs.map((pair) => {
+          const label = assetLabel(pair)
+          const name = assetDisplayName(pair)
+          return (
+            <SelectItem key={pair.assetId} value={String(pair.assetId)}>
+              <span>{label}</span>
+              {name === label ? null : <span>{name}</span>}
+              <SelectItemIndicator>
+                <CheckIcon className="pointer-events-none" />
+              </SelectItemIndicator>
+            </SelectItem>
+          )
+        })}
+      </SelectContent>
+    </Select>
+  )
+}
+
+function PricedSection({
+  detail,
+  reference,
+  withChart,
+  onSelect,
+  onOpen,
   onRemove,
 }: {
   detail: AssetDetail
   reference: AssetRef
+  withChart: boolean
   onSelect: (assetId: number) => void
-  onAdd: () => void
+  onOpen: (dialog: OpenDialog) => void
   onRemove: () => void
 }) {
-  return (
-    <Panel data-slot="pair-bar">
-      <PanelBody
-        dense
-        className="flex flex-wrap items-end gap-x-3 gap-y-[14px]"
-      >
-        <div className="min-w-[min(100%,190px)] flex-1">
-          <div className="mb-2 text-[9.5px] leading-none font-semibold tracking-[0.11em] text-ink-3 uppercase">
-            Priced in
-          </div>
-          {detail.pairs.length < 2 ? (
-            <Truncate
-              text={assetDisplayName(reference)}
-              className="block h-9 text-[12.5px] leading-9 font-medium"
-            />
-          ) : (
-            <EntityPicker
-              size="sm"
-              label="Reference asset"
-              value={String(reference.assetId)}
-              placeholder="Choose a pair"
-              options={detail.pairs.map(pairOption)}
-              onValueChange={(next) => {
-                if (next !== null) onSelect(Number(next))
-              }}
-            />
-          )}
-        </div>
-        <ExchangeField
-          key={reference.assetId}
-          assetId={detail.assetId}
-          referenceId={reference.assetId}
-        />
-        <div className="flex flex-none items-center gap-[6px] pb-[7px]">
-          <Button variant="outline" size="xs" onClick={onAdd}>
-            <Plus aria-hidden className="size-3" />
-            Add pair
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            className="text-ink-3 hover:text-negative"
-            onClick={onRemove}
-          >
-            Remove pair
-          </Button>
-        </div>
-      </PanelBody>
-    </Panel>
-  )
-}
-
-function ValuationBody({
-  assetId,
-  reference,
-  ticker,
-  period,
-  onPeriodChange,
-  withChart,
-  onAdd,
-}: {
-  assetId: number
-  reference: AssetRef
-  ticker: string
-  period: ChartPeriod
-  onPeriodChange: (next: ChartPeriod) => void
-  withChart: boolean
-  onAdd: () => void
-}) {
   const userId = useUserId()
-  const referenceTicker = assetLabel(reference)
+  const [period, setPeriod] = useState<ChartPeriod>(VALUATION_PERIOD)
+  const currency = assetLabel(reference)
   const pair = useSuspenseQuery(
-    userAssetPairQueryOptions(userId, assetId, reference.assetId)
+    userAssetPairQueryOptions(userId, detail.assetId, reference.assetId)
   ).data
   const rates = useSuspenseQuery(
-    userAssetPairRatesQueryOptions(userId, assetId, reference.assetId, period)
+    userAssetPairRatesQueryOptions(
+      userId,
+      detail.assetId,
+      reference.assetId,
+      VALUATION_PERIOD
+    )
+  ).data
+  // The chart's period narrows the chart only: the list below is the whole record.
+  const charted = useSuspenseQuery(
+    userAssetPairRatesQueryOptions(
+      userId,
+      detail.assetId,
+      reference.assetId,
+      withChart ? period : VALUATION_PERIOD
+    )
   ).data
 
+  const valuations = useMemo(() => toValuations(rates), [rates])
   const points = useMemo<ChartPoint[]>(
-    () => rates.map((point) => ({ date: point.date, value: point.rate })),
-    [rates]
+    () => charted.map((point) => ({ date: point.date, value: point.rate })),
+    [charted]
+  )
+  const hasChart = withChart && pair.quote !== null
+  const addValuation = () => {
+    onOpen({ kind: "valuation", valuation: null })
+  }
+
+  const section = (
+    <Section
+      title="Valuations"
+      description={pair.exchange === null ? null : `Source: ${pair.exchange}`}
+      actions={
+        <Row>
+          {detail.pairs.length > 1 ? (
+            <PricedIn
+              pairs={detail.pairs}
+              reference={reference}
+              onSelect={onSelect}
+            />
+          ) : null}
+          <Menu>
+            <MenuTrigger aria-label="Pricing">
+              <EllipsisIcon aria-hidden="true" />
+            </MenuTrigger>
+            <MenuContent className="min-w-44" align="end" sideOffset={4}>
+              <MenuItem
+                onSelect={() => {
+                  onOpen({ kind: "pair" })
+                }}
+              >
+                Add pricing asset
+              </MenuItem>
+              <MenuItem
+                onSelect={() => {
+                  onOpen({ kind: "source", source: pair.exchange })
+                }}
+              >
+                {pair.exchange === null ? "Add source" : "Edit source"}
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem data-variant="destructive" onSelect={onRemove}>
+                Remove {currency} pricing
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+          <Button data-variant="solid" onClick={addValuation}>
+            Add valuation
+          </Button>
+        </Row>
+      }
+    >
+      {valuations.length === 0 ? (
+        <EmptyState headline="No valuations yet" headingLevel="none" />
+      ) : (
+        <ValuationLog
+          valuations={valuations}
+          currency={currency}
+          valueHeader="Price"
+          initialRows={ROWS_DRAWN}
+          onOpen={(valuation) => {
+            onOpen({ kind: "valuation", valuation })
+          }}
+        />
+      )}
+    </Section>
   )
 
-  const now = new Date()
-  const quote = pair.quote
-  const age = quote === null ? null : daysSinceValuation(quote.asOf, now)
-  const stale = age !== null && isStaleValuation(age)
-  const staleBody =
-    quote === null ? null : staleValuationBody(ticker, quote.asOf, now)
+  if (!hasChart) return section
+  return (
+    <Stack gap={6}>
+      <HeroChart
+        data={points}
+        currency={currency}
+        label={`${detail.ticker} in ${currency}`}
+        size="tall"
+        period={period}
+        onPeriodChange={(next) => {
+          startTransition(() => {
+            setPeriod(next)
+          })
+        }}
+        emptyLabel={
+          points.length === 1
+            ? "Add a second valuation to draw a chart"
+            : "No history in this period"
+        }
+      />
+      {section}
+    </Stack>
+  )
+}
+
+function CustomAssetSection({
+  assetId,
+  withChart,
+}: {
+  assetId: number
+  withChart: boolean
+}) {
+  const userId = useUserId()
+  const detail = useSuspenseQuery(userAssetQueryOptions(userId, assetId)).data
+  const [chosen, setChosen] = useState<number | null>(null)
+  const [dialog, setDialog] = useState<OpenDialog | null>(null)
+  // Kept after the dialog closes, so its title does not go blank while it animates out.
+  const [removal, setRemoval] = useState<{
+    reference: AssetRef
+    open: boolean
+  } | null>(null)
+
+  // The base asset outlives its pair, so it is the fallback only while it is still a pair.
+  const reference =
+    detail.pairs.find((pair) => pair.assetId === chosen) ??
+    detail.pairs.find((pair) => pair.assetId === detail.baseAsset?.assetId) ??
+    detail.pairs[0] ??
+    null
+
+  const choose = (next: number | null) => {
+    startTransition(() => {
+      setChosen(next)
+    })
+  }
+  const closeDialog = (open: boolean) => {
+    if (!open) setDialog(null)
+  }
 
   return (
-    <div className="flex flex-col gap-[18px]">
-      {quote === null ? (
-        <DegradedState
-          headline={VALUATION_NEVER_HEADLINE}
-          body={valuationNeverBody(ticker)}
-          actions={[
-            { label: ADD_VALUATION_LABEL, onClick: onAdd, kind: "primary" },
-          ]}
+    <div data-slot="custom-asset-valuations">
+      {reference === null ? (
+        <Section title="Valuations">
+          <EmptyState
+            headline="No pricing asset yet"
+            headingLevel="none"
+            actions={[
+              {
+                label: "Add pricing asset",
+                kind: "primary",
+                onClick: () => {
+                  setDialog({ kind: "pair" })
+                },
+              },
+            ]}
+          />
+        </Section>
+      ) : (
+        <PricedSection
+          key={reference.assetId}
+          detail={detail}
+          reference={reference}
+          withChart={withChart}
+          onSelect={choose}
+          onOpen={setDialog}
+          onRemove={() => {
+            setRemoval({ reference, open: true })
+          }}
+        />
+      )}
+
+      {dialog?.kind === "valuation" && reference !== null ? (
+        <ValuationDialog
+          assetId={assetId}
+          referenceId={reference.assetId}
+          currency={assetLabel(reference)}
+          noun="Price"
+          valuation={dialog.valuation}
+          onOpenChange={closeDialog}
         />
       ) : null}
 
-      {/* The chart owns the stale signal wherever it is drawn, so it is never said twice. */}
-      {stale && !withChart && staleBody !== null && quote !== null ? (
-        <DegradedState
-          headline={staleValuationHeadline(quote.asOf, now)}
-          body={staleBody}
-          actions={[
-            { label: ADD_VALUATION_LABEL, onClick: onAdd, kind: "primary" },
-          ]}
+      {dialog?.kind === "pair" ? (
+        <AddPairDialog
+          assetId={assetId}
+          ticker={detail.ticker}
+          existing={detail.pairs}
+          onOpenChange={closeDialog}
+          onAdded={choose}
         />
       ) : null}
 
-      {withChart ? (
-        <HeroChart
-          data={points}
-          currency={referenceTicker}
-          label={`${ticker} in ${referenceTicker}`}
-          size="tall"
-          period={period}
-          onPeriodChange={onPeriodChange}
-          emptyLabel={chartEmptyLabel(points.length, quote, now)}
-          note={
-            quote === null ? "never valued" : lastValuedLine(quote.asOf, now)
-          }
-          {...(stale && staleBody !== null ? { degraded: staleBody } : {})}
+      {dialog?.kind === "source" && reference !== null ? (
+        <SourceDialog
+          assetId={assetId}
+          reference={reference}
+          source={dialog.source}
+          onOpenChange={closeDialog}
         />
       ) : null}
 
-      <ValuationHistory
+      <DeletePairDialog
         assetId={assetId}
-        referenceId={reference.assetId}
-        referenceTicker={referenceTicker}
-        rates={rates}
-        hasPeriodControl={withChart}
-        onAdd={onAdd}
+        ticker={detail.ticker}
+        reference={removal?.reference ?? null}
+        open={removal?.open ?? false}
+        onOpenChange={(open) => {
+          if (!open) setRemoval((current) => current && { ...current, open })
+        }}
+        onDeleted={() => {
+          choose(null)
+        }}
       />
     </div>
-  )
-}
-
-function ValuationSkeleton({ withChart }: { withChart: boolean }) {
-  if (withChart) {
-    return <HeroChartSkeleton size="tall" label="Loading your valuations" />
-  }
-  return (
-    <LoadingState label="Loading your valuations">
-      <SkeletonBar width={180} height={12} anchor />
-      <SkeletonBar width="100%" height={10} />
-      <SkeletonBar width="100%" height={10} />
-    </LoadingState>
-  )
-}
-
-function SectionSkeleton({ withChart }: { withChart: boolean }) {
-  return (
-    <section data-slot="custom-asset-valuations">
-      <SectionHeader label={VALUATIONS_LABEL} note={VALUATIONS_NOTE} />
-      <ValuationSkeleton withChart={withChart} />
-    </section>
   )
 }
 
@@ -256,137 +353,14 @@ export function CustomAssetPanel({
   withChart: boolean
 }) {
   return (
-    <PanelBoundary pending={<SectionSkeleton withChart={withChart} />}>
+    <PanelBoundary
+      pending={
+        <Section title="Valuations">
+          <LoadingState label="Loading valuations" />
+        </Section>
+      }
+    >
       <CustomAssetSection assetId={assetId} withChart={withChart} />
     </PanelBoundary>
-  )
-}
-
-/**
- * A custom asset has no market data behind it, so this section is the only thing that can
- * move its value. It renders whether or not the asset is held: an unheld one still needs a
- * rate before it can ever be worth anything.
- */
-export function CustomAssetSection({
-  assetId,
-  withChart,
-}: {
-  assetId: number
-  withChart: boolean
-}) {
-  const userId = useUserId()
-  const detail = useSuspenseQuery(userAssetQueryOptions(userId, assetId)).data
-  const [chosen, setChosen] = useState<number | null>(null)
-  const [period, setPeriod] = useState<ChartPeriod>(VALUATION_PERIOD)
-  const [adding, setAdding] = useState(false)
-  const [addingPair, setAddingPair] = useState(false)
-  const [removingPair, setRemovingPair] = useState(false)
-
-  const fallback = detail.baseAsset ?? detail.pairs[0] ?? null
-  const reference =
-    detail.pairs.find((pair) => pair.assetId === chosen) ?? fallback
-
-  const openAdd = () => {
-    setAdding(true)
-  }
-
-  const changePeriod = (next: ChartPeriod) => {
-    startTransition(() => {
-      setPeriod(next)
-    })
-  }
-
-  return (
-    <section data-slot="custom-asset-valuations">
-      <SectionHeader
-        label={VALUATIONS_LABEL}
-        note={VALUATIONS_NOTE}
-        action={
-          reference === null ? null : (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="text-brand hover:text-brand"
-              onClick={openAdd}
-            >
-              <Plus aria-hidden className="size-3" />
-              {ADD_VALUATION_LABEL}
-            </Button>
-          )
-        }
-      />
-
-      {reference === null ? (
-        <EmptyState
-          headline={PAIR_NONE_HEADLINE}
-          body={PAIR_NONE_BODY}
-          actions={[
-            {
-              label: "Add a pair",
-              kind: "primary",
-              onClick: () => {
-                setAddingPair(true)
-              },
-            },
-          ]}
-        />
-      ) : (
-        <div className="flex flex-col gap-[18px]">
-          <PairBar
-            detail={detail}
-            reference={reference}
-            onSelect={setChosen}
-            onAdd={() => {
-              setAddingPair(true)
-            }}
-            onRemove={() => {
-              setRemovingPair(true)
-            }}
-          />
-          <PanelBoundary pending={<ValuationSkeleton withChart={withChart} />}>
-            <ValuationBody
-              assetId={assetId}
-              reference={reference}
-              ticker={detail.ticker}
-              period={period}
-              onPeriodChange={changePeriod}
-              withChart={withChart}
-              onAdd={openAdd}
-            />
-          </PanelBoundary>
-        </div>
-      )}
-
-      {adding && reference !== null ? (
-        <AddValuationDialog
-          assetId={assetId}
-          referenceId={reference.assetId}
-          ticker={detail.ticker}
-          referenceTicker={assetLabel(reference)}
-          onOpenChange={setAdding}
-        />
-      ) : null}
-
-      {addingPair ? (
-        <AddPairDialog
-          assetId={assetId}
-          ticker={detail.ticker}
-          existing={detail.pairs}
-          onOpenChange={setAddingPair}
-          onAdded={setChosen}
-        />
-      ) : null}
-
-      <DeletePairDialog
-        assetId={assetId}
-        reference={removingPair ? reference : null}
-        onOpenChange={(open) => {
-          if (!open) setRemovingPair(false)
-        }}
-        onDeleted={() => {
-          setChosen(null)
-        }}
-      />
-    </section>
   )
 }

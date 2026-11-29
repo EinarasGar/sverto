@@ -50,8 +50,7 @@ const {
 const { categoriesQueryOptions, categoryTypesQueryOptions } =
   await import("./queries")
 const { toCategory } = await import("@/lib/domain/refs")
-const { buildCategoryCatalogue, filterCategories, PENDING_CATEGORY_ID } =
-  await import("./types")
+const { buildCategoryCatalogue, PENDING_CATEGORY_ID } = await import("./types")
 const { categoryFormSchema, categoryTypeFormSchema } = await import("./schemas")
 
 const USER = "00000000-0000-0000-0000-000000000000"
@@ -135,7 +134,6 @@ describe("buildCategoryCatalogue", () => {
     )
     const everyday = catalogue.groups.find((group) => group.type.id === 10)
     expect(everyday?.categoryCount).toBe(3)
-    expect(everyday?.customCategoryCount).toBe(1)
     expect(everyday?.categories.map((entry) => entry.name)).toEqual([
       "Cafes & coffee",
       "Dog things",
@@ -148,30 +146,18 @@ describe("buildCategoryCatalogue", () => {
     const sabbatical = catalogue.groups.find((group) => group.type.id === 30)
     expect(sabbatical).toBeDefined()
     expect(sabbatical?.categoryCount).toBe(0)
-    expect(catalogue.totalTypes).toBe(3)
-  })
-
-  it("counts customs for the settings fold", () => {
-    const catalogue = buildCategoryCatalogue(
-      [groceries, coffee, dog, etfs],
-      types
-    )
-    expect(catalogue.totalCategories).toBe(4)
-    expect(catalogue.customCategories).toBe(1)
-    expect(catalogue.customTypes).toBe(1)
   })
 
   it("synthesises a placeholder type rather than losing a category", () => {
     const orphan = category(9, "Orphan", 99)
     const catalogue = buildCategoryCatalogue([orphan], types)
-    expect(catalogue.typeById.has(99)).toBe(true)
-    expect(catalogue.byId.get(9)).toEqual(orphan)
+    const placeholder = catalogue.groups.find((group) => group.type.id === 99)
+    expect(placeholder?.type.name).toBe("")
+    expect(placeholder?.categories).toEqual([orphan])
   })
 
   it("dedupes an id that arrives from both routes", () => {
     const catalogue = buildCategoryCatalogue([groceries, groceries, dog], types)
-    expect(catalogue.totalCategories).toBe(2)
-    expect(catalogue.customCategories).toBe(1)
     expect(
       catalogue.groups.find((group) => group.type.id === 10)?.categoryCount
     ).toBe(2)
@@ -181,27 +167,9 @@ describe("buildCategoryCatalogue", () => {
     const first = { ...dog, id: PENDING_CATEGORY_ID, name: "Dog things" }
     const second = { ...dog, id: PENDING_CATEGORY_ID, name: "Cat things" }
     const catalogue = buildCategoryCatalogue([groceries, first, second], types)
-    expect(catalogue.totalCategories).toBe(3)
-  })
-
-  it("indexes every category by id", () => {
-    const catalogue = buildCategoryCatalogue([groceries, etfs], types)
-    expect(catalogue.byId.get(4)?.name).toBe("ETFs")
-    expect(catalogue.byId.get(999)).toBeUndefined()
-  })
-
-  it("filters by category name and by type name", () => {
-    const catalogue = buildCategoryCatalogue(
-      [groceries, coffee, dog, etfs],
-      types
-    )
-    expect(filterCategories(catalogue, "cof").map((c) => c.name)).toEqual([
-      "Cafes & coffee",
-    ])
-    expect(filterCategories(catalogue, "invest").map((c) => c.name)).toEqual([
-      "ETFs",
-    ])
-    expect(filterCategories(catalogue, "  ")).toHaveLength(4)
+    expect(
+      catalogue.groups.find((group) => group.type.id === 10)?.categoryCount
+    ).toBe(3)
   })
 })
 
@@ -399,7 +367,7 @@ describe("category mutations", () => {
 })
 
 describe("form schemas", () => {
-  it("mirrors the server length rules", () => {
+  it("mirrors the server length rules and asks for what is missing", () => {
     expect(
       categoryFormSchema.safeParse({
         category: "  Groceries  ",
@@ -418,15 +386,16 @@ describe("form schemas", () => {
       category_type_id: 1,
     })
     expect(tooLong.error?.issues[0]?.message).toBe(
-      "Must be between 1 and 100 characters."
+      "Use at most 100 characters."
     )
 
-    expect(categoryTypeFormSchema.safeParse({ name: "   " }).success).toBe(
-      false
-    )
+    expect(
+      categoryTypeFormSchema.safeParse({ name: "   " }).error?.issues[0]
+        ?.message
+    ).toBe("Enter a name.")
     expect(
       categoryTypeFormSchema.safeParse({ name: "x".repeat(51) }).error
         ?.issues[0]?.message
-    ).toBe("Must be between 1 and 50 characters.")
+    ).toBe("Use at most 50 characters.")
   })
 })

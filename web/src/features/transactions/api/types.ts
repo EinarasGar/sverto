@@ -17,12 +17,8 @@ export type { TransactionTypeTag }
 
 const ASSET_UNITS = Symbol("nativeAmount.assetUnits")
 
-/**
- * A quantity of one asset, as the ledger stores it. Nothing converts a transaction into
- * the user's base currency, so the number is held under a key no other module can name:
- * rendering goes through `nativeFigureProps`, and reading the bare number means calling
- * `assetUnitsOf` and owning what that means.
- */
+// The number sits under a private key so it is never summed as if it were base currency:
+// render through `nativeFigureProps`, read through `assetUnitsOf`.
 export interface NativeAmount {
   readonly [ASSET_UNITS]: number
   readonly asset: AssetRef
@@ -86,7 +82,6 @@ export interface LedgerTransactionRow {
   readonly date: Date
   readonly visibility: TransactionVisibility
   readonly isUnreviewed: boolean
-  readonly isHidden: boolean
   readonly description: LedgerDescription
   readonly category: Category | null
   readonly categorySupported: boolean

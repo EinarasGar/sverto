@@ -7,29 +7,20 @@
 
 .legal-heading {
   padding-bottom: 40px;
-  border-bottom: 1px solid var(--sv-line);
-}
-
-.legal-eyebrow {
-  color: var(--sv-brand);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
 }
 
 .legal-heading h1 {
   margin: 16px 0 20px;
   font-size: clamp(40px, 5vw, 62px);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.045em;
 }
 
 .legal-lead {
   max-width: 620px;
-  color: var(--sv-ink-2);
+  color: var(--muted-foreground);
   font-size: 19px;
   line-height: 1.65;
   text-wrap: pretty;
@@ -37,7 +28,7 @@
 
 .legal-date {
   margin-top: 20px;
-  color: var(--sv-ink-3);
+  color: var(--muted-foreground);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -50,7 +41,7 @@
 }
 
 .legal-document a {
-  color: var(--sv-brand);
+  color: var(--foreground);
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-thickness: 1px;
@@ -63,7 +54,7 @@
 
 .legal-document a:focus-visible,
 .legal-skip-link:focus-visible {
-  outline: 2px solid var(--sv-brand);
+  outline: 2px solid var(--ring);
   outline-offset: 5px;
   border-radius: 2px;
 }
@@ -81,7 +72,7 @@
 
 .legal-contents h2 {
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -90,7 +81,7 @@
   margin: 16px 0 22px;
   padding-left: 23px;
   list-style: decimal;
-  color: var(--sv-ink-3);
+  color: var(--muted-foreground);
 }
 
 .legal-contents li {
@@ -100,19 +91,19 @@
 .legal-contents li a {
   display: inline-block;
   padding: 7px 0;
-  color: var(--sv-ink-2);
+  color: var(--muted-foreground);
   text-decoration: none;
 }
 
 .legal-contents li a:hover {
-  color: var(--sv-brand);
+  color: var(--foreground);
   text-decoration: underline;
 }
 
 .legal-contents-action {
   display: inline-block;
   padding-top: 18px;
-  border-top: 1px solid var(--sv-line);
+  border-top: 1px solid var(--border);
 }
 
 .legal-copy {
@@ -124,7 +115,7 @@
 .legal-copy section {
   margin-top: 38px;
   padding-top: 34px;
-  border-top: 1px solid var(--sv-line);
+  border-top: 1px solid var(--border);
   scroll-margin-top: 96px;
 }
 
@@ -137,7 +128,7 @@
 .legal-copy h2 {
   margin-bottom: 18px;
   font-size: 24px;
-  font-weight: 620;
+  font-weight: 600;
   line-height: 1.4;
   letter-spacing: -0.025em;
   text-wrap: balance;
@@ -146,7 +137,7 @@
 .legal-copy h3 {
   margin: 26px 0 10px;
   font-size: 17px;
-  font-weight: 620;
+  font-weight: 600;
   line-height: 1.5;
 }
 
@@ -158,11 +149,11 @@
 .legal-copy p,
 .legal-copy li,
 .legal-copy dd {
-  color: var(--sv-ink-2);
+  color: var(--muted-foreground);
 }
 
 .legal-copy strong {
-  color: var(--sv-ink);
+  color: var(--foreground);
   font-weight: 600;
 }
 
@@ -178,9 +169,9 @@
 
 .legal-details {
   margin: 24px 0;
-  border: 1px solid var(--sv-line);
-  border-radius: 9px;
-  background: var(--sv-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
   font-size: 14px;
   line-height: 1.75;
 }
@@ -193,7 +184,7 @@
 }
 
 .legal-details > div + div {
-  border-top: 1px solid var(--sv-line);
+  border-top: 1px solid var(--border);
 }
 
 .legal-details dt {
@@ -203,9 +194,9 @@
 .legal-callout {
   margin-top: 28px;
   padding: 22px 24px;
-  border-left: 3px solid var(--sv-brand);
-  border-radius: 0 9px 9px 0;
-  background: var(--sv-brand-dim);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
   scroll-margin-top: 96px;
 }
 
@@ -229,8 +220,8 @@
   z-index: 50;
   padding: 10px 16px;
   transform: translateY(-200%);
-  background: var(--sv-panel);
-  color: var(--sv-ink);
+  background: var(--card);
+  color: var(--foreground);
 }
 
 .legal-skip-link:focus {
@@ -253,9 +244,9 @@
     position: static;
     max-height: none;
     padding: 22px 24px;
-    border: 1px solid var(--sv-line);
-    border-radius: 9px;
-    background: var(--sv-panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--muted);
   }
 
   .legal-contents ol {

@@ -20,7 +20,7 @@ import {
   UNPRICED,
   VWRP,
 } from "./fixtures"
-import { buildHoldingRows, lotSummaryOf, summariseHoldings } from "./holdings"
+import { buildHoldingRows, summariseHoldings } from "./holdings"
 
 const holdings = holdingsFixture()
 const overview = overviewFixture()
@@ -44,12 +44,6 @@ describe("buildHoldingRows", () => {
     expect(byKey.get(BTC)?.isCash).toBe(false)
   })
 
-  it("shares against the total that includes cash, so the column sums to one", () => {
-    const total = rows.reduce((sum, row) => sum + row.share, 0)
-    expect(total).toBeCloseTo(1)
-    expect(byKey.get(GBP)?.share).toBeCloseTo(4200 / holdings.totalValue)
-  })
-
   it("lists each account holding the asset, richest first", () => {
     expect(
       byKey.get(VWRP)?.accounts.map((account) => account.accountId)
@@ -62,6 +56,7 @@ describe("buildHoldingRows", () => {
   it("carries a rateless holding with a null value rather than a zero", () => {
     const unpriced = byKey.get(UNPRICED)
     expect(unpriced?.ratelessCount).toBe(1)
+    expect(unpriced?.value).toBeNull()
     expect(unpriced?.accounts[0]?.value).toBeNull()
     expect(unpriced?.accounts[0]?.accountId).toBe(CURRENT)
   })
@@ -94,7 +89,8 @@ describe("buildHoldingRows", () => {
       (row) => row.assetId === HOUSE
     )
     expect(house?.label).toBe("Flat 12")
-    expect(house?.subLabel).toBe("1 account")
+    expect(house?.subLabel).toBeNull()
+    expect(byKey.get(VWRP)?.subLabel).toBe("Vanguard FTSE All-World")
     expect(house?.units).toBeNull()
     expect(house?.accounts[0]?.units).toBeNull()
     expect(byKey.get(VWRP)?.units).toBe(38)
@@ -104,21 +100,21 @@ describe("buildHoldingRows", () => {
 describe("summariseHoldings", () => {
   const summary = summariseHoldings(foldHoldings(holdings), overview)
 
-  it("totals value from holdings and gains from the overview", () => {
-    expect(summary.holdingsTotal).toBe(holdings.totalValue)
-    expect(summary.totalGains).toBe(overview.totals.totalGains)
+  it("totals exactly the values and gains the table prints", () => {
+    expect(summary.holdingsTotal).toBeCloseTo(holdings.totalValue)
+    expect(summary.totalGains).toBeCloseTo(overview.totals.totalGains)
   })
 
-  it("keeps cash out of the priced value it is not part of", () => {
-    expect(summary.cashValue).toBe(4200)
-    expect(summary.pricedValue).toBe(overview.totals.marketValue)
-    expect(summary.holdingsTotal).not.toBe(summary.pricedValue)
-  })
-
-  it("counts the accounts that actually hold something", () => {
-    expect(summary.accountCount).toBe(3)
-    expect(summary.assetCount).toBe(4)
-    expect(summary.ratelessCount).toBe(1)
+  it("foots to the pence printed in each row, not to the unrounded sum", () => {
+    const view = buildHoldingsView({
+      holdings: [
+        { account_id: ISA, asset_id: VWRP, units: 1, value: 1678.194 },
+        { account_id: IBKR, asset_id: BTC, units: 1, value: 166405.82 },
+      ],
+      lookup_tables: holdingsResponse.lookup_tables,
+    })
+    const footed = summariseHoldings(foldHoldings(view), overview)
+    expect(footed.holdingsTotal).toBeCloseTo(1678.19 + 166405.82, 6)
   })
 })
 
@@ -156,17 +152,5 @@ describe("folding properties and liabilities", () => {
     ])
     expect(folded.assetsById[HOUSE]?.value).toBe(164000)
     expect(folded.assetsById[GBP]?.value).toBe(4200)
-  })
-})
-
-describe("lotSummaryOf", () => {
-  it("reports the merged lot ledger for an asset held in two accounts", () => {
-    const holding = overview.assetsById[VWRP]
-    expect(holding).toBeDefined()
-    const summary = lotSummaryOf(holding!)
-    expect(summary.lotCount).toBe(3)
-    expect(summary.realisedGains).toBeCloseTo(64)
-    expect(summary.totalFees).toBeCloseTo(6)
-    expect(summary.averageUnitCost).toBeCloseTo((2171.4 + 2354.4) / 48)
   })
 })

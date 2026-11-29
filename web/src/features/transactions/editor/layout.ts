@@ -1,4 +1,3 @@
-import type { ShellWidth } from "@/components/layout/breakpoints"
 import type {
   AnyTransactionTypeConfig,
   TransactionRuleKind,
@@ -9,32 +8,28 @@ import {
   TRANSACTION_TYPE_CONFIG,
 } from "@/lib/domain/transaction-types"
 
-import type { EditorDraft, EditorSlotKey, EditorSlotShape } from "./draft"
+import type {
+  EditorDraft,
+  EditorEntryDraft,
+  EditorSlotKey,
+  EditorSlotShape,
+} from "./draft"
+import { RATE_LABEL, ratePer, UNIT_PRICE_LABEL } from "./copy"
 import {
   magnitudeOf,
-  signedAmountOf,
+  mirrorSlot,
+  setSlot,
   slotKeyOfField,
   slotShapes,
 } from "./draft"
 
 export type EditorLayout = "single" | "dual"
 
-export const EDITOR_FORM_COLUMN = 620
-
-// `phone` is 0 because the sheet becomes a full-width bottom sheet there and a pixel
-// width would fight it.
-export const EDITOR_SHEET_WIDTH: Record<ShellWidth, number> = {
-  full: EDITOR_FORM_COLUMN,
-  tight: EDITOR_FORM_COLUMN,
-  stacked: 640,
-  phone: 0,
-}
-
 export interface EditorSlotView {
   readonly key: EditorSlotKey
   readonly shape: EditorSlotShape
-  readonly signGlyph: "+" | "−" | null
   readonly isIncoming: boolean
+  readonly currencyOnly: boolean
 }
 
 export interface EditorTypeView {
@@ -59,17 +54,6 @@ function hasRule(
   return config.rules.some((rule) => rule.kind === kind)
 }
 
-function signGlyph(shape: EditorSlotShape): "+" | "−" | null {
-  switch (shape.sign) {
-    case "positive":
-      return "+"
-    case "negative":
-      return "−"
-    case "nonZero":
-      return null
-  }
-}
-
 function slotView(
   config: AnyTransactionTypeConfig,
   shape: EditorSlotShape
@@ -77,17 +61,14 @@ function slotView(
   return {
     key: slotKeyOfField(config, shape.field),
     shape,
-    signGlyph: signGlyph(shape),
     isIncoming: shape.placement === "incoming",
+    // A purchase can be in any asset the account holds, as it can in the apps. Every
+    // other cash entry is a currency.
+    currencyOnly: shape.amountKind === "cash" && config.type !== "regular",
   }
 }
 
-/**
- * Outgoing first, so the seam arrow reads left-to-right as money leaving one side and
- * arriving on the tinted other. `EditorFrame` draws the incoming panel on the left; that
- * puts the arrow head on the source, which is the one thing in the frame that cannot be
- * read as written.
- */
+// Outgoing first: source order is the only thing that says which side is which.
 function orderedSlots(
   config: AnyTransactionTypeConfig
 ): readonly EditorSlotView[] {
@@ -115,16 +96,86 @@ export function editorTypeView(type: TransactionTypeTag): EditorTypeView {
   }
 }
 
+// A value one control writes to both entries must start equal on both, or the control
+// shows one entry while the other fails validation unseen.
+export function withSharedSlots(
+  view: EditorTypeView,
+  draft: EditorDraft
+): EditorDraft {
+  const [first, second] = view.slots
+  if (first === undefined || second === undefined) return draft
+  const a = draft.slots[first.key]
+  const b = draft.slots[second.key]
+  const shared: Partial<EditorEntryDraft> = {
+    ...(view.sharedAccount ? { accountId: a.accountId ?? b.accountId } : {}),
+    ...(view.sharedAsset ? { assetId: a.assetId ?? b.assetId } : {}),
+    ...(view.lockedMagnitude
+      ? { amountText: a.amountText === "" ? b.amountText : a.amountText }
+      : {}),
+  }
+  return Object.keys(shared).length === 0 ? draft : mirrorSlot(draft, shared)
+}
+
+// On a type whose two sides are saved apart, the second side starts as a copy of the first
+// wherever the two usually agree: a trade happens inside one account, and a transfer moves
+// the same units of the same asset. It stops following once the two differ.
+export function followedBySecondSide(
+  type: TransactionTypeTag
+): readonly (keyof Pick<
+  EditorEntryDraft,
+  "accountId" | "assetId" | "amountText"
+>)[] {
+  if (type === "asset_trade") return ["accountId"]
+  if (type === "asset_balance_transfer") return ["assetId", "amountText"]
+  return []
+}
+
+// What a type change carries over has to fit the new type's fields: a currency field
+// cannot hold a share, and a transfer cannot start with one account on both sides.
+export function fittedToType(
+  view: EditorTypeView,
+  draft: EditorDraft,
+  isCurrency: (assetId: number) => boolean
+): EditorDraft {
+  let fitted = withSharedSlots(view, draft)
+  for (const slot of view.slots) {
+    const assetId = fitted.slots[slot.key].assetId
+    if (slot.currencyOnly && assetId !== null && !isCurrency(assetId)) {
+      fitted = view.sharedAsset
+        ? mirrorSlot(fitted, { assetId: null })
+        : setSlot(fitted, slot.key, { assetId: null })
+    }
+  }
+  const [first, second] = view.slots
+  if (
+    first !== undefined &&
+    second !== undefined &&
+    hasRule(view.config, "differentAccounts") &&
+    fitted.slots[first.key].accountId === fitted.slots[second.key].accountId
+  ) {
+    fitted = setSlot(fitted, second.key, { accountId: null })
+  }
+  return fitted
+}
+
 export interface ImpliedRateView {
   readonly label: string
-  readonly value: number | null
-  readonly note: string
+  readonly value: number
+  readonly note: string | null
+}
+
+function perNote(
+  numerator: string | null,
+  denominator: string | null
+): string | null {
+  if (numerator === null || denominator === null) return null
+  return ratePer(numerator, denominator)
 }
 
 export function impliedRateView(
   view: EditorTypeView,
   draft: EditorDraft,
-  assetName: (assetId: number | null) => string
+  assetName: (assetId: number | null) => string | null
 ): ImpliedRateView | null {
   if (!view.showsUnitPrice) return null
   const unitSlots = view.slots.filter(
@@ -134,68 +185,36 @@ export function impliedRateView(
   const [given, received] = unitSlots
 
   if (given !== undefined && cash !== undefined) {
+    const value = impliedUnitPrice(
+      magnitudeOf(draft.slots[given.key]),
+      magnitudeOf(draft.slots[cash.key])
+    )
+    if (value === null) return null
     return {
-      label: "Implied unit price",
-      value: impliedUnitPrice(
-        magnitudeOf(draft.slots[given.key]),
-        magnitudeOf(draft.slots[cash.key])
+      label: UNIT_PRICE_LABEL,
+      value,
+      note: perNote(
+        assetName(draft.slots[cash.key].assetId),
+        assetName(draft.slots[given.key].assetId)
       ),
-      note: `${assetName(draft.slots[cash.key].assetId)} per ${assetName(
-        draft.slots[given.key].assetId
-      )}`,
     }
   }
 
   if (given !== undefined && received !== undefined) {
+    const value = impliedUnitPrice(
+      magnitudeOf(draft.slots[received.key]),
+      magnitudeOf(draft.slots[given.key])
+    )
+    if (value === null) return null
     return {
-      label: "Implied rate",
-      value: impliedUnitPrice(
-        magnitudeOf(draft.slots[received.key]),
-        magnitudeOf(draft.slots[given.key])
+      label: RATE_LABEL,
+      value,
+      note: perNote(
+        assetName(draft.slots[given.key].assetId),
+        assetName(draft.slots[received.key].assetId)
       ),
-      note: `${assetName(draft.slots[given.key].assetId)} per ${assetName(
-        draft.slots[received.key].assetId
-      )}`,
     }
   }
 
   return null
-}
-
-export interface DraftEntryLine {
-  readonly key: string
-  readonly assetId: number | null
-  readonly accountId: string | null
-  readonly amount: number | null
-  readonly label: string
-}
-
-function feeAmount(fee: { amountText: string }): number | null {
-  const magnitude = magnitudeOf(fee)
-  return magnitude === null ? null : -magnitude
-}
-
-export function draftEntryLines(
-  view: EditorTypeView,
-  draft: EditorDraft
-): readonly DraftEntryLine[] {
-  const lines: DraftEntryLine[] = view.slots.map((slot) => ({
-    key: slot.shape.field,
-    assetId: draft.slots[slot.key].assetId,
-    accountId: draft.slots[slot.key].accountId,
-    amount: signedAmountOf(slot.shape, draft.slots[slot.key]) ?? null,
-    label: slot.shape.label,
-  }))
-
-  for (const fee of draft.fees) {
-    lines.push({
-      key: fee.key,
-      assetId: fee.assetId,
-      accountId: fee.accountId,
-      amount: feeAmount(fee),
-      label: "Fee",
-    })
-  }
-
-  return lines
 }

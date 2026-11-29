@@ -30,7 +30,7 @@ describe("retryAfterCopy", () => {
       data: "Too Many Requests! Wait for 45s",
       headers: { "retry-after": "45" },
     })
-    expect(retryAfterCopy(error)).toBe("Try again in 45s.")
+    expect(retryAfterCopy(error)).toBe("Try again in 45 seconds.")
   })
 
   it("renders a same-day reset as a time, never as an ISO timestamp", () => {
@@ -38,7 +38,7 @@ describe("retryAfterCopy", () => {
       now: new Date("2026-07-30T20:15:00Z"),
       timeZone: "UTC",
     })
-    expect(copy).toBe("Resets at 22:00.")
+    expect(copy).toBe("Try again after 22:00.")
     expect(copy).not.toMatch(ISO_PATTERN)
   })
 
@@ -47,7 +47,7 @@ describe("retryAfterCopy", () => {
       now: new Date("2026-07-30T20:15:00Z"),
       timeZone: "UTC",
     })
-    expect(copy).toBe("Resets at 1 Aug · 06:30.")
+    expect(copy).toBe("Try again after 1 Aug · 06:30.")
     expect(copy).not.toMatch(ISO_PATTERN)
   })
 
@@ -56,7 +56,7 @@ describe("retryAfterCopy", () => {
       now: new Date("2026-07-30T23:30:00Z"),
       timeZone: "Pacific/Auckland",
     })
-    expect(copy).toBe("Resets at 12:30.")
+    expect(copy).toBe("Try again after 12:30.")
   })
 
   it("says nothing when the reset timestamp cannot be read", () => {

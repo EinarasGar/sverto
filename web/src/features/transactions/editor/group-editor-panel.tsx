@@ -1,40 +1,34 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Button } from "@ui-sdk/react/button"
 
-import { useShellWidth } from "@/components/layout/breakpoints"
-import { PanelBoundary } from "@/components/layout/route-boundaries"
-import { focusRing, HIT_TARGET } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
 import { getErrorMessage, normalizeError } from "@/lib/errors"
 import type { UserId } from "@/lib/query"
-import { cn } from "@/lib/utils"
+import { PanelBoundary } from "@/components/layout/route-boundaries"
+import { ConfirmDialog } from "@/components/primitives"
+import { LoadingState } from "@/components/states"
 
 import type { LedgerGroupRow } from "../api"
 import { useUpdateTransactionGroup } from "../api"
 
-import { formatEditorDate } from "./date-input"
-import type { EditorPanelParts } from "./editor-panel"
-import { TextField } from "./fields"
-import { firstControl, firstInvalidControl } from "./focus"
 import {
   CANCEL,
-  DATE_HINT,
+  DISCARD_BODY,
+  DISCARD_CONFIRM,
+  DISCARD_TITLE,
+  SAVE_SHORTCUTS,
+} from "./copy"
+import { dateFieldValue } from "./date-input"
+import type { EditorPanelParts } from "./editor-panel"
+import { useSaveKeys } from "./editor-panel"
+import { DateField, TextField } from "./fields"
+import { FocusFirstControl } from "./editor-parts"
+import { firstControl, firstInvalidControl } from "./focus"
+import {
   DATE_LABEL,
-  DATE_PLACEHOLDER,
-  DESCRIPTION_HINT,
   DESCRIPTION_LABEL,
-  DESCRIPTION_PLACEHOLDER,
-  GROUP_EDITOR_EYEBROW,
-  GROUP_EDITOR_INTRO,
-  GROUP_EDITOR_MEMBERS_LABEL,
+  GROUP_DESCRIPTION_MAX,
   GROUP_EDITOR_TITLE,
-  GROUP_UNSAVED_BODY,
-  GROUP_UNSAVED_DISCARD,
-  GROUP_UNSAVED_KEEP,
-  GROUP_UNSAVED_TITLE,
-  groupMembersHeldNote,
-  groupRejectedSummary,
   SAVE_GROUP,
-  SAVING_GROUP,
 } from "./group-copy"
 import type { GroupEditorDraft } from "./group-draft"
 import {
@@ -44,23 +38,24 @@ import {
   isGroupEditorDraftDirty,
   withGroupDate,
 } from "./group-draft"
-import {
-  GroupCategoryField,
-  GroupCategoryFieldSkeleton,
-  GroupMemberLine,
-} from "./group-parts"
+import { GroupCategoryField } from "./group-parts"
 import {
   groupUpdatedToast,
   groupUpdateUndoFailedToast,
   groupUpdateUndoneToast,
 } from "./group-toasts"
-import { EDITOR_SHEET_WIDTH } from "./layout"
 import { serverErrors } from "./validation"
 
-const CHILD_ERROR_NOTE =
-  "Saving a group re-checks every transaction inside it, and Sverto names the first field it refuses without saying which transaction it belongs to. Nothing here edits those transactions, so this is about data they already carried."
+const LOADING_CATEGORIES = "Loading categories"
 
-const KNOWN_FIELDS = new Set(["description", "date", "category_id"])
+const FIELD_OF: Readonly<Record<string, "description" | "date" | "category">> =
+  { description: "description", date: "date", category_id: "category" }
+
+const EMPTY_DRAFT: GroupEditorDraft = {
+  description: "",
+  date: null,
+  categoryId: null,
+}
 
 export interface GroupEditorProps {
   userId: UserId
@@ -68,9 +63,6 @@ export interface GroupEditorProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSaved?: (group: LedgerGroupRow) => void
-  onOpenChild?: (transactionId: string) => void
-  now?: Date
-  resetKey?: string
 }
 
 export function useGroupEditorPanel({
@@ -79,105 +71,88 @@ export function useGroupEditorPanel({
   open,
   onOpenChange,
   onSaved,
-  onOpenChild,
-  now,
-  resetKey,
 }: GroupEditorProps): EditorPanelParts {
-  const width = useShellWidth()
-  const shellWidth = EDITOR_SHEET_WIDTH[width] || undefined
-  const clock = useMemo(() => now ?? new Date(), [now])
-  const formId = useId()
   const formRef = useRef<HTMLFormElement | null>(null)
+  const saveRef = useRef<HTMLButtonElement | null>(null)
 
-  const seedKey = `${String(resetKey)}:${group?.groupId ?? "none"}:${String(open)}`
+  const seedKey = `${group?.groupId ?? "none"}:${String(open)}`
   const [instance, setInstance] = useState(seedKey)
   const [draft, setDraft] = useState<GroupEditorDraft>(() =>
-    group === null
-      ? { description: "", dateText: "", date: null, categoryId: null }
-      : groupEditorDraft(group)
+    group === null ? EMPTY_DRAFT : groupEditorDraft(group)
   )
   const [submitted, setSubmitted] = useState(false)
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
   const [rejections, setRejections] = useState(0)
+  const [saving, setSaving] = useState(false)
   const [staleServerError, setStaleServerError] = useState(false)
 
   const update = useUpdateTransactionGroup(userId)
 
   if (seedKey !== instance) {
     setInstance(seedKey)
-    setDraft(
-      group === null
-        ? { description: "", dateText: "", date: null, categoryId: null }
-        : groupEditorDraft(group)
-    )
+    setDraft(group === null ? EMPTY_DRAFT : groupEditorDraft(group))
     setSubmitted(false)
-    setConfirmingDiscard(false)
+    setDiscarding(false)
     setRejections(0)
     setStaleServerError(true)
   }
 
-  const errors = groupEditorErrors(draft)
-  const shown = submitted ? errors : {}
-  const dirty = group !== null && isGroupEditorDraftDirty(group, draft)
-
+  const clientErrors = useMemo(() => groupEditorErrors(draft), [draft])
   const server = useMemo(
     () => serverErrors(staleServerError ? null : update.error),
     [staleServerError, update.error]
   )
 
-  const banner = useMemo(() => {
-    const orphans = Object.entries(server.fieldErrors)
-      .filter(([field]) => !KNOWN_FIELDS.has(field))
-      .flatMap(([, messages]) => messages)
-    const messages = [...server.formErrors, ...orphans]
-    if (messages.length === 0) return null
-    return orphans.length === 0
-      ? messages.join(" ")
-      : `${messages.join(" ")} ${CHILD_ERROR_NOTE}`
-  }, [server])
+  const { shown, alert } = useMemo(() => {
+    const fields: Partial<Record<"description" | "date" | "category", string>> =
+      submitted ? { ...clientErrors } : {}
+    const messages = [...server.formErrors]
+    for (const [path, pathMessages] of Object.entries(server.fieldErrors)) {
+      const field = FIELD_OF[path]
+      if (field === undefined) messages.push(...pathMessages)
+      else fields[field] ??= pathMessages.join(" ")
+    }
+    return { shown: fields, alert: [...new Set(messages)].join(" ") }
+  }, [submitted, clientErrors, server])
 
-  const summary =
-    submitted && Object.keys(errors).length > 0
-      ? groupRejectedSummary(Object.keys(errors).length)
-      : null
+  const dirty = group !== null && isGroupEditorDraftDirty(group, draft)
 
   const closeSheet = () => {
     setSubmitted(false)
-    setConfirmingDiscard(false)
+    setDiscarding(false)
     onOpenChange(false)
   }
 
   const requestClose = () => {
-    if (dirty && !confirmingDiscard) {
-      setConfirmingDiscard(true)
+    if (dirty) {
+      setDiscarding(true)
       return
     }
     closeSheet()
   }
 
-  const submit = () => {
+  const submit = (): Promise<void> | undefined => {
     setSubmitted(true)
     setStaleServerError(false)
-    if (group === null) return
+    if (group === null) return undefined
+    const nativeOk = formRef.current?.reportValidity() ?? true
     const next = editedGroup(group, draft)
-    if (next === null) {
+    if (next === null || !nativeOk) {
       setRejections((count) => count + 1)
-      return
+      return undefined
     }
 
-    update.mutate(
-      { group: next },
-      {
-        onSuccess: () => {
+    setSaving(true)
+    return update
+      .mutateAsync({ group: next })
+      .then(
+        () => {
           groupUpdatedToast({
-            description: next.description,
             onUndo: () => {
               update.mutate(
                 { group: group.raw },
                 {
-                  onSuccess: () => {
-                    groupUpdateUndoneToast(group.raw.description)
-                  },
+                  onSuccess: groupUpdateUndoneToast,
                   onError: (error) => {
                     groupUpdateUndoFailedToast(
                       getErrorMessage(normalizeError(error))
@@ -190,194 +165,110 @@ export function useGroupEditorPanel({
           onSaved?.(group)
           closeSheet()
         },
-      }
-    )
+        () => {
+          setRejections((count) => count + 1)
+        }
+      )
+      .finally(() => {
+        setSaving(false)
+      })
   }
 
-  /**
-   * The invalid controls only carry `aria-invalid` after the render the rejection triggers,
-   * so the first thing to fix is put under the cursor from an effect rather than from submit.
-   */
+  const requestSave = () => {
+    if (discarding || saving) return
+    saveRef.current?.click()
+  }
+
+  const onFormKeyDown = useSaveKeys(open, requestSave)
+
   useEffect(() => {
     if (rejections === 0) return
     const target = firstInvalidControl(formRef.current)
     if (target === null) return
     target.focus()
-    target.scrollIntoView?.({ block: "center" })
+    target.scrollIntoView({ block: "center" })
   }, [rejections])
 
-  const parsedLabel = draft.date === null ? null : formatEditorDate(draft.date)
-  const children = group?.children ?? []
-
   return {
-    eyebrow: GROUP_EDITOR_EYEBROW,
     title: GROUP_EDITOR_TITLE,
-    width: shellWidth,
     requestClose,
     initialFocus: () => firstControl(formRef.current),
-    headerActions: (
-      <button
-        type="button"
-        aria-label="Close"
-        onClick={requestClose}
-        className={cn(
-          "text-[14px] leading-none text-ink-3 outline-none",
-          HIT_TARGET,
-          focusRing.chip
-        )}
-      >
-        ✕
-      </button>
-    ),
-    footer: confirmingDiscard ? (
-      <>
-        <span className="flex-1 text-[11.5px] leading-[1.4] text-pretty text-ink-2">
-          <strong className="font-semibold text-ink">
-            {GROUP_UNSAVED_TITLE}
-          </strong>{" "}
-          {GROUP_UNSAVED_BODY}
-        </span>
-        <Button
-          variant="outline"
-          onClick={closeSheet}
-          className="h-auto rounded-button border-negative px-[14px] py-[9px] text-[12px] leading-none font-semibold text-negative"
-        >
-          {GROUP_UNSAVED_DISCARD}
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            setConfirmingDiscard(false)
-          }}
-          className="h-auto rounded-sm px-3 py-[9px] text-[12.5px] leading-none font-semibold text-ink-2"
-        >
-          {GROUP_UNSAVED_KEEP}
-        </Button>
-      </>
-    ) : (
+    headerActions: null,
+    footer: (
       <>
         <Button
-          type="submit"
-          form={formId}
-          disabled={update.isPending || group === null}
-          className={cn(
-            "h-auto font-semibold",
-            width === "phone"
-              ? "flex-1 rounded-md py-[13px] text-[13px] leading-none"
-              : "rounded-button px-[15px] py-[9px] text-[12.5px] leading-none"
-          )}
+          ref={saveRef}
+          data-variant="solid"
+          aria-keyshortcuts={SAVE_SHORTCUTS}
+          disabled={group === null}
+          onClick={submit}
         >
-          {update.isPending ? SAVING_GROUP : SAVE_GROUP}
+          {SAVE_GROUP}
         </Button>
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          onClick={requestClose}
-          className="h-auto rounded-sm px-3 py-[9px] text-[12.5px] leading-none font-semibold text-ink-2"
-        >
-          {CANCEL}
-        </Button>
+        <Button onClick={requestClose}>{CANCEL}</Button>
       </>
     ),
     body: (
-      <div data-slot="group-editor-body" className="flex flex-col">
+      <>
         <form
-          id={formId}
           ref={formRef}
-          noValidate
           data-slot="group-editor-form"
           onSubmit={(event) => {
             event.preventDefault()
-            if (confirmingDiscard) return
-            submit()
           }}
-          className="flex flex-col gap-4 px-4 pt-4 pb-5 sm:px-6 sm:pt-5"
+          onKeyDown={onFormKeyDown}
         >
-          {banner === null && summary === null ? null : (
-            <div
-              data-slot="group-editor-form-error"
-              role="alert"
-              className="rounded-md border border-negative px-[13px] py-[11px] text-[12px] leading-[1.6] text-pretty text-ink-2"
-            >
-              {[summary, banner].filter((part) => part !== null).join(" ")}
-            </div>
-          )}
-
-          <p
-            data-slot="group-editor-intro"
-            className="rounded-md bg-brand-dim px-[13px] py-[11px] text-[11.5px] leading-[1.5] text-pretty text-ink-2"
-          >
-            {GROUP_EDITOR_INTRO}
-          </p>
-
-          <TextField
-            label={DESCRIPTION_LABEL}
-            hint={DESCRIPTION_HINT}
-            placeholder={DESCRIPTION_PLACEHOLDER}
-            value={draft.description}
-            errors={shown.description === undefined ? [] : [shown.description]}
-            onChange={(description) => {
-              setDraft((previous) => ({ ...previous, description }))
-            }}
-          />
-
-          <TextField
-            label={DATE_LABEL}
-            placeholder={DATE_PLACEHOLDER}
-            value={draft.dateText}
-            hint={DATE_HINT}
-            {...(parsedLabel === null ? {} : { labelHint: parsedLabel })}
-            errors={shown.date === undefined ? [] : [shown.date]}
-            onChange={(dateText) => {
-              setDraft((previous) => withGroupDate(previous, dateText, clock))
-            }}
-          />
-
-          <PanelBoundary pending={<GroupCategoryFieldSkeleton />}>
-            <GroupCategoryField
-              userId={userId}
-              value={draft.categoryId}
-              errors={shown.category === undefined ? [] : [shown.category]}
-              onChange={(categoryId) => {
-                setDraft((previous) => ({ ...previous, categoryId }))
+          <FocusFirstControl scope={formRef} />
+          <div data-slot="field-group">
+            {alert === "" ? null : (
+              <p role="alert" data-slot="field-error">
+                {alert}
+              </p>
+            )}
+            <TextField
+              label={DESCRIPTION_LABEL}
+              value={draft.description}
+              maxLength={GROUP_DESCRIPTION_MAX}
+              errors={
+                shown.description === undefined ? [] : [shown.description]
+              }
+              onChange={(description) => {
+                setDraft((previous) => ({ ...previous, description }))
               }}
             />
-          </PanelBoundary>
-        </form>
-
-        <section
-          data-slot="group-editor-members"
-          className="border-t border-border px-4 pt-4 pb-5 sm:px-6"
-        >
-          <p className="text-[9.5px] leading-none font-semibold tracking-[0.11em] text-ink-3 uppercase">
-            {GROUP_EDITOR_MEMBERS_LABEL}
-          </p>
-          <ul className="mt-2">
-            {children.map((child) => (
-              <GroupMemberLine
-                key={child.rowId}
-                row={child}
-                {...(onOpenChild === undefined
-                  ? {}
-                  : {
-                      onOpen: () => {
-                        onOpenChild(child.transactionId)
-                      },
-                    })}
+            <DateField
+              label={DATE_LABEL}
+              value={dateFieldValue(draft.date)}
+              {...(shown.date === undefined ? {} : { error: shown.date })}
+              onValueChange={(value) => {
+                setDraft((previous) =>
+                  withGroupDate(previous, value, new Date())
+                )
+              }}
+            />
+            <PanelBoundary
+              pending={<LoadingState label={LOADING_CATEGORIES} />}
+            >
+              <GroupCategoryField
+                userId={userId}
+                value={draft.categoryId}
+                errors={shown.category === undefined ? [] : [shown.category]}
+                onChange={(categoryId) => {
+                  setDraft((previous) => ({ ...previous, categoryId }))
+                }}
               />
-            ))}
-          </ul>
-          <p
-            data-slot="group-editor-members-note"
-            className="mt-3 text-[11px] leading-[1.5] text-pretty text-ink-3"
-          >
-            {groupMembersHeldNote(children.length)}
-          </p>
-        </section>
-      </div>
+            </PanelBoundary>
+          </div>
+        </form>
+        <ConfirmDialog
+          open={discarding}
+          onOpenChange={setDiscarding}
+          title={DISCARD_TITLE}
+          description={DISCARD_BODY}
+          confirmLabel={DISCARD_CONFIRM}
+          onConfirm={closeSheet}
+        />
+      </>
     ),
   }
 }
-
-export const GROUP_EDITOR_SHEET_CLASS =
-  "[&_[data-slot=adaptive-sheet-body]]:p-0"

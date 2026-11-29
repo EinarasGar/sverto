@@ -8,7 +8,7 @@ import type {
   VisibilityPlan,
   VisibilitySubject,
 } from "../api"
-import { isGroupRow, planVisibility, refusedCount } from "../api"
+import { isGroupRow, planVisibility } from "../api"
 
 export interface SelectionTargets {
   readonly rows: readonly LedgerRow[]
@@ -29,10 +29,8 @@ export function visibilitySubjects(
   )
 }
 
-/**
- * Selected rows are resolved against the rows currently on screen, so a filter change can
- * never leave a count that names rows the user cannot see.
- */
+// Resolved against the rows on screen, so a filter change never leaves a count naming rows
+// the user cannot see.
 export function selectionTargets(
   rows: readonly LedgerRow[],
   selected: ReadonlySet<string>
@@ -63,21 +61,10 @@ export interface SelectionAction {
   readonly intent: VisibilityIntent
   readonly plan: VisibilityPlan
   readonly isBlocked: boolean
-  readonly note: string | null
 }
 
 export interface SelectionActions {
   readonly review: SelectionAction
-  readonly hide: SelectionAction
-}
-
-function partialNote(plan: VisibilityPlan): string | null {
-  const refusal = plan.refusals[0]
-  if (refusal === undefined) return null
-  if (plan.writes.length === 0) return refusal.reason
-  const refused = refusedCount(plan)
-  const rows = refused === 1 ? "row" : "rows"
-  return `${String(refused)} selected ${rows} will not change: ${refusal.reason}`
 }
 
 function action(label: string, plan: VisibilityPlan): SelectionAction {
@@ -86,19 +73,15 @@ function action(label: string, plan: VisibilityPlan): SelectionAction {
     intent: plan.intent,
     plan,
     isBlocked: plan.writes.length === 0,
-    note: partialNote(plan),
   }
 }
 
 export function selectionActions(targets: SelectionTargets): SelectionActions {
-  const subjects = targets.subjects
-  const hide = planVisibility(subjects, "hide")
-  const unhide = planVisibility(subjects, "unhide")
-  const preferUnhide = hide.writes.length === 0 && unhide.writes.length > 0
-
   return {
-    review: action("Mark reviewed", planVisibility(subjects, "markReviewed")),
-    hide: preferUnhide ? action("Unhide", unhide) : action("Hide", hide),
+    review: action(
+      "Mark reviewed",
+      planVisibility(targets.subjects, "markReviewed")
+    ),
   }
 }
 

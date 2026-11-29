@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
   IdentifiableConversationResponse,
@@ -6,10 +6,13 @@ import type {
 } from "@/api"
 import { AIConversationsApiFactory } from "@/api"
 import { api } from "@/lib/api"
+import type { NormalizedError } from "@/lib/errors"
 import {
   apiQueryOptions,
+  mutationKeys,
   queryKeys,
   STALE_TIMES,
+  withNormalizedErrors,
   type ConversationId,
   type UserId,
 } from "@/lib/query"
@@ -70,16 +73,11 @@ export function conversationMessagesQueryOptions(
 export interface UsageWindow {
   readonly label: string
   readonly usedShare: number | null
-  /** Epoch MILLISECONDS, or null when the server sent an unparseable stamp. */
-  readonly resetAt: number | null
 }
 
 export interface UsageView {
   readonly windows: readonly UsageWindow[]
-  readonly peakShare: number | null
 }
-
-export { aiUsageQueryOptions }
 
 export function useConversations(userId: UserId) {
   return useQuery(conversationsQueryOptions(userId))
@@ -90,6 +88,31 @@ export function useConversationMessages(
   conversationId: ConversationId | null
 ) {
   return useQuery(conversationMessagesQueryOptions(userId, conversationId))
+}
+
+export function useDeleteConversation(userId: UserId) {
+  const queryClient = useQueryClient()
+  const listKey = queryKeys.user(userId).ai.conversations.list()
+
+  return useMutation<void, NormalizedError, ConversationId>({
+    mutationKey: mutationKeys.user(userId).ai(),
+    meta: { errorContext: "This chat could not be deleted" },
+    mutationFn: (conversationId) =>
+      withNormalizedErrors(async () => {
+        await api(AIConversationsApiFactory).deleteConversation(
+          userId,
+          conversationId
+        )
+      }),
+    onSuccess: (_data, conversationId) => {
+      queryClient.setQueryData<readonly ConversationSummary[]>(
+        listKey,
+        (previous) =>
+          previous?.filter((conversation) => conversation.id !== conversationId)
+      )
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: listKey }),
+  })
 }
 
 export function useAiUsage(userId: UserId) {
@@ -135,20 +158,14 @@ function toConversationSummary(
 }
 
 function toUsageView(view: AiUsageView): UsageView {
-  const windows: UsageWindow[] = view.windows.map((window) => {
-    const used = window.input.used + window.output.used
-    const limit = window.input.limit + window.output.limit
-    return {
-      label: window.label.toLocaleLowerCase(),
-      usedShare: limit > 0 ? used / limit : null,
-      resetAt: window.resetAt,
-    }
-  })
-  const shares = windows
-    .map((window) => window.usedShare)
-    .filter((share): share is number => share !== null)
   return {
-    windows,
-    peakShare: shares.length === 0 ? null : Math.max(...shares),
+    windows: view.windows.map((window) => {
+      const used = window.input.used + window.output.used
+      const limit = window.input.limit + window.output.limit
+      return {
+        label: window.label,
+        usedShare: limit > 0 ? used / limit : null,
+      }
+    }),
   }
 }

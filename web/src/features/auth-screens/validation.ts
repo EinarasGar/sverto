@@ -1,12 +1,10 @@
 import { normalizeError, toFormErrors } from "@/lib/errors"
 
-import {
-  CREDENTIALS_REQUIRED,
-  PASSWORD_MISMATCH,
-  PASSWORD_TOO_SHORT,
-} from "./copy"
+const MIN_PASSWORD_LENGTH = 8
 
-export const MIN_PASSWORD_LENGTH = 8
+const CREDENTIALS_REQUIRED = "Enter a username and a password."
+const PASSWORD_TOO_SHORT = "Use at least 8 characters."
+const PASSWORD_MISMATCH = "The two passwords do not match."
 
 export interface CredentialDraft {
   username: string

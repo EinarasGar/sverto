@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { TEST_USER_ID } from "@/auth/test-harness"
+
 import { RECEIPT_POLICY } from "./policy"
 
 const uploadFile = vi.fn()
@@ -12,8 +14,6 @@ vi.mock("./api/upload-file", async (importOriginal) => ({
 
 const { isUploadInFlight, UPLOAD_PHASES, useUploadQueue } =
   await import("./use-upload-queue")
-
-const TEST_USER_ID = "00000000-0000-0000-0000-000000000000"
 
 function fileOf(name: string, type = "image/png", size = 1024): File {
   const file = new File(["receipt"], name, { type })
@@ -104,7 +104,9 @@ describe("useUploadQueue", () => {
       expect(result.current.items).toHaveLength(1)
     })
     expect(result.current.items[0]?.phase).toBe(UPLOAD_PHASES.rejected)
-    expect(result.current.items[0]?.reason).toContain("text/csv")
+    expect(result.current.items[0]?.reason).toContain(
+      "Not a supported file type"
+    )
     expect(uploadFile).not.toHaveBeenCalled()
     expect(result.current.failedCount).toBe(1)
   })
@@ -145,7 +147,7 @@ describe("useUploadQueue", () => {
         new Promise((_resolve, reject) => {
           observed = init.signal
           init.signal.addEventListener("abort", () => {
-            reject({ kind: "canceled", message: "Upload canceled." })
+            reject({ kind: "canceled", message: "Upload cancelled." })
           })
         })
     )

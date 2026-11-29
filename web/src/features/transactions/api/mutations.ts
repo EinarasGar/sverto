@@ -162,11 +162,6 @@ function applyPlanToCache(
   )
 }
 
-/**
- * Every visibility write in the app goes through `applyIntent`, so the tri-state can only ever
- * move along a transition the plan allows; there is no parameter through which a caller could
- * name a target visibility directly.
- */
 export function useApplyVisibility(userId: UserId) {
   const queryClient = useQueryClient()
 
@@ -217,10 +212,7 @@ export function useApplyVisibility(userId: UserId) {
 }
 
 export interface GroupTransactionsVariables {
-  /**
-   * Minted by the caller, not the server. `apply` runs once per cached query and has to
-   * paint the same provisional row into all of them, so the id cannot be generated here.
-   */
+  // Minted by the caller: `apply` runs once per cached query and must paint the same id.
   readonly provisionalGroupId: TransactionGroupId
   readonly categoryId: CategoryId
   readonly date: number
@@ -255,6 +247,8 @@ function provisionalGroupItem(
   }
 }
 
+// Every group write reports its own failure (a form alert, the picker, or a toast), so the
+// app-wide error toast stays out of it.
 export function useGroupTransactions(userId: UserId) {
   const queryClient = useQueryClient()
 
@@ -275,17 +269,13 @@ export function useGroupTransactions(userId: UserId) {
       apply: (previous, variables) =>
         collapseIntoGroupInCache(previous, provisionalGroupItem(variables)),
       invalidate: derivedFigures(userId),
+      meta: { suppressGlobalError: true },
     })
   )
 }
 
 export interface UpdateTransactionGroupVariables {
-  /**
-   * The whole group as it should end up, membership included. The server treats
-   * `transactions` as the complete set and deletes any current member missing from it, so
-   * every caller — one adding members, one editing only the description — sends the children
-   * back with it.
-   */
+  // The complete membership: the server deletes any current member missing from it.
   readonly group: GroupTransactionItem
 }
 
@@ -318,11 +308,10 @@ export function useUpdateTransactionGroup(userId: UserId) {
       apply: (previous, variables) =>
         updateGroupInCache(previous, variables.group),
       invalidate: derivedFigures(userId),
+      meta: { suppressGlobalError: true },
     })
   )
 }
-
-export type AddToGroupVariables = UpdateTransactionGroupVariables
 
 export const useAddToGroup = useUpdateTransactionGroup
 
@@ -331,11 +320,8 @@ export interface RemoveFromGroupVariables {
   readonly transaction: RequiredIdentifiableTransaction
 }
 
-/**
- * `PUT /transactions/individual/{id}` is the move-out: it rewrites the transaction from the
- * body and then clears its group id, so the body has to be the transaction exactly as it
- * already is or the round trip would edit it on the way out.
- */
+// The PUT rewrites the transaction from the body and clears its group, so the body must be
+// the transaction exactly as it is or the move-out would also edit it.
 export function useRemoveFromGroup(userId: UserId) {
   const queryClient = useQueryClient()
 
@@ -364,6 +350,7 @@ export function useRemoveFromGroup(userId: UserId) {
           transaction: variables.transaction,
         }),
       invalidate: derivedFigures(userId),
+      meta: { suppressGlobalError: true },
     })
   )
 }

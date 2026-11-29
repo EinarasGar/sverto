@@ -87,14 +87,10 @@ export function useAiFeaturesGate(userId: UserId): AiFeaturesGate {
   const dialog = (
     <AiFeaturesDialog
       open={isAsking}
-      isTurningOn={turnOn.isPending}
       error={turnOn.error}
-      onTurnOn={() => {
-        turnOn.mutate(true, {
-          onSuccess: () => {
-            settle("proceed")
-          },
-        })
+      onTurnOn={() => turnOn.mutateAsync(true)}
+      onTurnedOn={() => {
+        settle("proceed")
       }}
       onDecline={() => {
         turnOn.reset()

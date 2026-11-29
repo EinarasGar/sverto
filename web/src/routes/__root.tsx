@@ -1,4 +1,3 @@
-import { lazy, Suspense } from "react"
 import type { QueryClient } from "@tanstack/react-query"
 import { createRootRouteWithContext, Outlet } from "@tanstack/react-router"
 
@@ -16,12 +15,6 @@ export interface AppRouterContext {
   auth: AuthSession
 }
 
-const Devtools = import.meta.env.DEV
-  ? lazy(async () => ({
-      default: (await import("@/components/layout/devtools")).Devtools,
-    }))
-  : () => null
-
 function RootLayout() {
   return (
     <>
@@ -29,9 +22,6 @@ function RootLayout() {
       <ApiErrorToaster />
       <Outlet />
       <CommandPalette />
-      <Suspense fallback={null}>
-        <Devtools />
-      </Suspense>
     </>
   )
 }

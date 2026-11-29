@@ -1,9 +1,19 @@
 import { Link } from "@tanstack/react-router"
 
-import { StatusChip, Truncate } from "@/components/primitives"
-
 import type { AccountConnector } from "./api"
 import { connectorNote } from "./presentation"
+
+function sentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`
+}
+
+function connectionWords(connector: AccountConnector): string {
+  const note = connectorNote(connector)
+  const words = sentence(`${note.charAt(0).toLowerCase()}${note.slice(1)}`)
+  const error = connector.lastSyncError?.trim() ?? ""
+  const failed = connector.status === "error" || connector.lastSyncFailed
+  return failed && error !== "" ? `${words} ${sentence(error)}` : words
+}
 
 export function AccountConnection({
   connector,
@@ -11,30 +21,17 @@ export function AccountConnection({
   connector: AccountConnector
 }) {
   return (
-    <div
-      data-slot="account-connection"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border border-border bg-surface px-[18px] py-[13px]"
-    >
-      <StatusChip status={connector.statusWord} />
-      <Truncate
-        text={connectorNote(connector)}
-        className="min-w-0 flex-1 text-[11.5px] leading-[1.4] text-ink-3"
-      />
-      <span className="flex-none text-[11.5px] leading-[1.4] text-ink-3">
-        {connector.writesPostDirectly
-          ? "Trusted writes on — imports post directly"
-          : "Trusted writes off — imports arrive for review"}
-      </span>
+    <p data-slot="account-connection">
+      Bank connection: {connectionWords(connector)}{" "}
+      {connector.writesPostDirectly
+        ? "Synced transactions post directly."
+        : "Synced transactions wait for review."}{" "}
       <Link
         to="/settings"
-        search={{
-          section: "connections",
-          connection: connector.connectionId,
-        }}
-        className="flex-none text-[11.5px] leading-none font-semibold text-brand"
+        search={{ section: "connections", connection: connector.connectionId }}
       >
-        Manage
+        View connection
       </Link>
-    </div>
+    </p>
   )
 }

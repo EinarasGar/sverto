@@ -1,24 +1,33 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState, type MouseEvent } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { Button } from "@ui-sdk/react/button"
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@ui-sdk/react/dialog"
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
+import {
+  PasswordInput,
+  PasswordInputControl,
+  PasswordInputToggle,
+} from "@ui-sdk/react/password-input"
+import {
+  ChartCandlestickIcon,
+  ChevronRightIcon,
+  EyeIcon,
+  EyeOffIcon,
+  LandmarkIcon,
+  type LucideIcon,
+} from "lucide-react"
 
 import { useUserId } from "@/auth"
 import { countOf } from "@/lib/format"
-import { PanelBoundary } from "@/components/layout/route-boundaries"
-import { StatusChip } from "@/components/primitives"
-import { EmptyState } from "@/components/states/empty-state"
-import { Button, buttonVariants } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { PageHeader, Row, Stack, toast } from "@/components/primitives"
 
-import type { ConnectionSummary, ProviderCatalogueEntry } from "./api"
+import type { ProviderCatalogueEntry } from "./api"
 import {
   PROVIDER_CATALOGUE,
   useCompleteOauthSession,
@@ -26,50 +35,16 @@ import {
   useCreateConnection,
   useStartOauthSession,
 } from "./api"
-import {
-  SettingsBlock,
-  SettingsBlocks,
-  SettingsCard,
-  SettingsCards,
-  SettingsList,
-  SettingsListRow,
-} from "./blocks"
-import {
-  CONNECT_KEY_CONSEQUENCE,
-  CONNECT_OAUTH_CONSEQUENCE,
-  CONNECTIONS_READ_ONLY,
-} from "./copy"
-import { boundCountLabel, syncedLabel } from "./presentation"
 import { EnableBankingDialog } from "./enable-banking-dialog"
-import { SettingsCardsSkeleton, SettingsListSkeleton } from "./skeletons"
-
-function connectionCountLabel(count: number): string {
-  return countOf(count, "connection")
-}
-
-const PENDING_OAUTH_KEY = "sverto.pendingOauth"
-
-interface PendingOauth {
-  connectionId: string
-  sessionId: string
-  state: string
-}
-
-export function stashPendingOauth(pending: PendingOauth): void {
-  localStorage.setItem(PENDING_OAUTH_KEY, JSON.stringify(pending))
-}
-
-function takePendingOauth(state: string): PendingOauth | null {
-  const raw = localStorage.getItem(PENDING_OAUTH_KEY)
-  if (raw === null) return null
-  localStorage.removeItem(PENDING_OAUTH_KEY)
-  try {
-    const parsed = JSON.parse(raw) as PendingOauth
-    return parsed.state === state ? parsed : null
-  } catch {
-    return null
-  }
-}
+import { takePendingOauth } from "./pending-oauth"
+import {
+  connectionBadgeVariant,
+  connectionStatusLabel,
+  lastSyncLabel,
+} from "./presentation"
+import { SettingsBoundary } from "./settings-boundary"
+import { SettingsGroup } from "./settings-group"
+import { useDialogTarget } from "./use-dialog-target"
 
 function OauthCompletion() {
   const userId = useUserId()
@@ -80,11 +55,11 @@ function OauthCompletion() {
     oauthError?: string
   }
   const complete = useCompleteOauthSession(userId)
-  const [done, setDone] = useState(false)
+  const done = useRef(false)
 
   useEffect(() => {
     if (
-      done ||
+      done.current ||
       complete.isPending ||
       search.oauthState === undefined ||
       search.oauthCode === undefined
@@ -93,7 +68,7 @@ function OauthCompletion() {
     }
     const pending = takePendingOauth(search.oauthState)
     if (pending === null) return
-    setDone(true)
+    done.current = true
     complete.mutate(
       {
         connectionId: pending.connectionId,
@@ -110,7 +85,6 @@ function OauthCompletion() {
     )
   }, [
     complete,
-    done,
     navigate,
     search.oauthCode,
     search.oauthError,
@@ -132,220 +106,222 @@ function ApiKeyDialog({
   const create = useCreateConnection(useUserId())
   const [key, setKey] = useState("")
 
+  const connect = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    if (key.trim() === "") return undefined
+    return create
+      .mutateAsync({ providerKind: provider.kind, credential: key.trim() })
+      .then(() => {
+        setKey("")
+        onOpenChange(false)
+        toast.add({ type: "success", title: `${provider.name} connected` })
+      })
+      .catch(() => undefined)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Connect {provider.name}</DialogTitle>
-          <DialogDescription>{CONNECT_KEY_CONSEQUENCE}</DialogDescription>
-        </DialogHeader>
-        <Field>
-          <FieldLabel htmlFor="provider-api-key">API key</FieldLabel>
-          <Input
-            id="provider-api-key"
-            type="password"
-            autoComplete="off"
-            value={key}
-            onChange={(event) => {
-              setKey(event.target.value)
-            }}
-          />
-          <FieldDescription>
-            Nothing is imported until you bind a provider account to one of
-            yours on the next screen.
-          </FieldDescription>
-        </Field>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              onOpenChange(false)
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            disabled={key.trim() === "" || create.isPending}
-            onClick={() => {
-              create.mutate(
-                { providerKind: provider.kind, credential: key.trim() },
-                {
-                  onSuccess: () => {
-                    setKey("")
-                    onOpenChange(false)
-                  },
-                }
-              )
-            }}
-          >
-            {create.isPending ? "Connecting…" : "Connect"}
-          </Button>
-        </DialogFooter>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      dismissible={!create.isPending}
+    >
+      <DialogBackdrop />
+      <DialogContent>
+        <DialogTitle>Connect {provider.name}</DialogTitle>
+        <Stack
+          render={
+            <form
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault()
+              }}
+            />
+          }
+        >
+          <Field disabled={create.isPending}>
+            <FieldLabel>API key</FieldLabel>
+            <PasswordInput
+              value={key}
+              onValueChange={setKey}
+              autoComplete="off"
+            >
+              <PasswordInputControl />
+              <PasswordInputToggle aria-label="Show API key">
+                {(state) => (state.visible ? <EyeOffIcon /> : <EyeIcon />)}
+              </PasswordInputToggle>
+            </PasswordInput>
+            <FieldDescription>A read-only key is enough.</FieldDescription>
+          </Field>
+          <Row justify="end" wrap>
+            <DialogClose disabled={create.isPending}>Cancel</DialogClose>
+            <Button
+              type="submit"
+              data-variant="solid"
+              disabled={key.trim() === ""}
+              onClick={connect}
+            >
+              Connect
+            </Button>
+          </Row>
+        </Stack>
       </DialogContent>
     </Dialog>
   )
 }
 
-function ProviderCard({
-  provider,
-  count,
-}: {
-  provider: ProviderCatalogueEntry
-  count: number
-}) {
+const PROVIDER_ICONS: Readonly<Record<string, LucideIcon>> = {
+  truelayer: LandmarkIcon,
+  enablebanking: LandmarkIcon,
+  trading212: ChartCandlestickIcon,
+}
+
+function ProviderIcon({ kind }: { kind: string }) {
+  const Icon = PROVIDER_ICONS[kind] ?? LandmarkIcon
+  return <Icon aria-hidden />
+}
+
+function ProviderRows() {
   const userId = useUserId()
   const create = useCreateConnection(userId)
   const startOauth = useStartOauthSession(userId)
-  const [keyDialogOpen, setKeyDialogOpen] = useState(false)
-  const [bankingDialogOpen, setBankingDialogOpen] = useState(false)
-  const pending = create.isPending || startOauth.isPending
+  const keyDialog = useDialogTarget<ProviderCatalogueEntry>()
+  const bankingDialog = useDialogTarget<ProviderCatalogueEntry>()
 
-  function connect() {
+  const connect = (provider: ProviderCatalogueEntry) => {
     if (provider.credential === "apiKey") {
-      setKeyDialogOpen(true)
-      return
+      keyDialog.show(provider)
+      return undefined
     }
     if (provider.kind === "enablebanking") {
-      setBankingDialogOpen(true)
-      return
+      bankingDialog.show(provider)
+      return undefined
     }
-    create.mutate(
-      { providerKind: provider.kind },
-      {
-        onSuccess: (connectionId) => {
-          startOauth.mutate(
-            { connectionId },
-            {
-              onSuccess: ({ authUrl }) => {
-                window.location.assign(authUrl)
-              },
-            }
-          )
-        },
-      }
-    )
+    return create
+      .mutateAsync({ providerKind: provider.kind })
+      .then((connectionId) => startOauth.mutateAsync({ connectionId }))
+      .then(({ authUrl }) => {
+        window.location.assign(authUrl)
+      })
+      .catch(() => undefined)
   }
 
   return (
     <>
-      <SettingsCard
-        mark={provider.mark}
-        name={provider.name}
-        tagline={provider.tagline}
-        description={`${provider.description} ${
-          provider.credential === "oauth"
-            ? CONNECT_OAUTH_CONSEQUENCE
-            : CONNECT_KEY_CONSEQUENCE
-        }`}
-        action={
-          <Button
-            variant={provider.credential === "oauth" ? "default" : "outline"}
-            disabled={pending}
-            onClick={connect}
-          >
-            {pending ? "Starting…" : provider.connectLabel}
-          </Button>
-        }
-        note={connectionCountLabel(count)}
-      />
-      {provider.credential === "apiKey" ? (
+      <ul data-slot="item-rows">
+        {PROVIDER_CATALOGUE.map((provider) => (
+          <li key={provider.kind}>
+            <div data-slot="item">
+              <div data-slot="item-media" data-variant="icon">
+                <ProviderIcon kind={provider.kind} />
+              </div>
+              <div data-slot="item-content">
+                <div data-slot="item-title">{provider.name}</div>
+                <p data-slot="item-description">{provider.tagline}</p>
+              </div>
+              <div data-slot="item-actions">
+                <Button data-size="sm" onClick={() => connect(provider)}>
+                  Connect
+                  <span data-slot="visually-hidden"> {provider.name}</span>
+                </Button>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {keyDialog.target === null ? null : (
         <ApiKeyDialog
-          provider={provider}
-          open={keyDialogOpen}
-          onOpenChange={setKeyDialogOpen}
+          key={`key-${keyDialog.version}`}
+          provider={keyDialog.target}
+          open={keyDialog.open}
+          onOpenChange={keyDialog.setOpen}
         />
-      ) : null}
-      {provider.kind === "enablebanking" ? (
+      )}
+      {bankingDialog.target === null ? null : (
         <EnableBankingDialog
-          provider={provider}
-          open={bankingDialogOpen}
-          onOpenChange={setBankingDialogOpen}
+          key={`bank-${bankingDialog.version}`}
+          provider={bankingDialog.target}
+          open={bankingDialog.open}
+          onOpenChange={bankingDialog.setOpen}
         />
-      ) : null}
+      )}
     </>
   )
 }
 
-function ConnectionRow({ connection }: { connection: ConnectionSummary }) {
-  const parts = [
-    connection.providerLabel,
-    boundCountLabel(connection.boundCount, null),
-    syncedLabel(connection.lastSyncAt),
-  ]
-
-  return (
-    <SettingsListRow
-      label={connection.providerLabel}
-      chip={<StatusChip status={connection.statusWord} />}
-      consequence={parts.join(" · ")}
-      control={
-        <Link
-          to="/settings"
-          search={{
-            section: "connections",
-            connection: connection.connectionId,
-          }}
-          className={buttonVariants({ variant: "outline" })}
-        >
-          Manage
-        </Link>
-      }
-    />
-  )
-}
-
-function ProvidersBlock() {
+function YourConnections() {
   const connections = useConnectionsSuspense(useUserId())
-  return (
-    <SettingsCards>
-      {PROVIDER_CATALOGUE.map((provider) => (
-        <ProviderCard
-          key={provider.kind}
-          provider={provider}
-          count={connections.countByProvider[provider.kind] ?? 0}
-        />
-      ))}
-    </SettingsCards>
-  )
-}
-
-function ConnectionsBlock() {
-  const connections = useConnectionsSuspense(useUserId())
-
-  if (connections.count === 0) {
-    return (
-      <EmptyState
-        headline="No connections yet"
-        body="Connect a provider above and Sverto starts reading it. Until a provider account is bound to one of yours, nothing is imported."
-        footnote={CONNECTIONS_READ_ONLY}
-      />
-    )
-  }
+  if (connections.count === 0) return null
 
   return (
-    <SettingsList footnote={CONNECTIONS_READ_ONLY}>
-      {connections.connections.map((connection) => (
-        <ConnectionRow key={connection.connectionId} connection={connection} />
-      ))}
-    </SettingsList>
+    <SettingsGroup
+      title="Your connections"
+      note={countOf(connections.count, "connection")}
+    >
+      <div data-slot="settings-card">
+        <ul data-slot="item-rows">
+          {connections.connections.map((connection) => (
+            <li key={connection.connectionId}>
+              <Link
+                to="/settings"
+                search={{
+                  section: "connections",
+                  connection: connection.connectionId,
+                }}
+                data-slot="item"
+              >
+                <div data-slot="item-media" data-variant="icon">
+                  <ProviderIcon kind={connection.providerKind} />
+                </div>
+                <div data-slot="item-content">
+                  <div data-slot="item-title">
+                    {connection.providerLabel}
+                    <span data-slot="visually-hidden">, </span>
+                    <span
+                      data-slot="badge"
+                      data-variant={connectionBadgeVariant(connection.status)}
+                    >
+                      {connectionStatusLabel(connection.status)}
+                    </span>
+                  </div>
+                  <p data-slot="item-description">
+                    <span data-slot="visually-hidden">, </span>
+                    {countOf(connection.boundCount, "linked account")}
+                    {" · "}
+                    {lastSyncLabel(connection.lastSyncAt)}
+                  </p>
+                </div>
+                <div data-slot="item-actions">
+                  <ChevronRightIcon className="size-4" aria-hidden />
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </SettingsGroup>
   )
 }
 
 export function ConnectionsSection() {
   return (
-    <SettingsBlocks>
+    <Stack gap={8}>
+      <PageHeader title="Connections" />
       <OauthCompletion />
-      <SettingsBlock title="Providers">
-        <PanelBoundary pending={<SettingsCardsSkeleton />}>
-          <ProvidersBlock />
-        </PanelBoundary>
-      </SettingsBlock>
-
-      <SettingsBlock title="Your connections">
-        <PanelBoundary pending={<SettingsListSkeleton />}>
-          <ConnectionsBlock />
-        </PanelBoundary>
-      </SettingsBlock>
-    </SettingsBlocks>
+      <SettingsBoundary
+        loading="Loading connections"
+        failed="Your connections could not be loaded"
+        headingLevel={2}
+      >
+        <YourConnections />
+      </SettingsBoundary>
+      <SettingsGroup
+        title="Add a connection"
+        note="Sync transactions from a bank or broker into your accounts"
+      >
+        <div data-slot="settings-card">
+          <ProviderRows />
+        </div>
+      </SettingsGroup>
+    </Stack>
   )
 }

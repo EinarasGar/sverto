@@ -8,7 +8,7 @@ import type { PortfolioRange } from "@/lib/query"
 import { apiQueryOptions, queryKeys, STALE_TIMES } from "@/lib/query"
 
 export interface HistoryPoint {
-  /** Epoch MILLISECONDS. The API sends unix seconds; normalised once, here. */
+  // Epoch milliseconds; the API sends unix seconds.
   timestamp: number
   value: number
 }
@@ -20,9 +20,7 @@ export interface HistorySeries {
   last: number | null
   min: number | null
   max: number | null
-  /** `last − first`. The hero delta; there is no dedicated endpoint for it. */
   change: number | null
-  /** Fraction, not percent. `null` when the window opens at zero. */
   changeRatio: number | null
   isEmpty: boolean
 }
@@ -174,10 +172,6 @@ export function accountPortfolioHistoryQueryOptions({
     },
     meta: { errorContext: "Account history could not be loaded" },
   })
-}
-
-export function useAccountPortfolioHistory(params: AccountHistoryQueryParams) {
-  return useQuery(accountPortfolioHistoryQueryOptions(params))
 }
 
 export function useAccountPortfolioHistorySuspense(

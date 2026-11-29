@@ -6,12 +6,12 @@ import type { Property } from "./api"
 export interface PropertyLoan {
   accountId: string
   account: AccountSummary | null
-  balance: number
+  balance: number | null
 }
 
 export interface PropertyFigures {
   value: number | null
-  loanBalance: number
+  loanBalance: number | null
   equity: number | null
   loanToValue: number | null
   loans: PropertyLoan[]
@@ -24,19 +24,29 @@ export function propertyFigures(
 ): PropertyFigures {
   const own = wholeHoldings.byAccountId[property.accountId]
   const value = own === undefined || own.ratelessCount > 0 ? null : own.value
-  const loans = property.loanAccountIds.map((accountId): PropertyLoan => ({
-    accountId,
-    account: accounts.byId[accountId] ?? null,
-    balance: wholeHoldings.byAccountId[accountId]?.value ?? 0,
-  }))
-  const loanBalance = loans.reduce((sum, loan) => sum + loan.balance, 0)
+  const loans = property.loanAccountIds.map((accountId): PropertyLoan => {
+    const entry = wholeHoldings.byAccountId[accountId]
+    return {
+      accountId,
+      account: accounts.byId[accountId] ?? null,
+      balance:
+        entry === undefined ? 0 : entry.ratelessCount > 0 ? null : entry.value,
+    }
+  })
+  const loanBalance = loans.reduce<number | null>(
+    (sum, loan) =>
+      sum === null || loan.balance === null ? null : sum + loan.balance,
+    0
+  )
 
   return {
     value,
     loanBalance,
-    equity: value === null ? null : value + loanBalance,
+    equity: value === null || loanBalance === null ? null : value + loanBalance,
     loanToValue:
-      value === null || value <= 0 ? null : Math.abs(loanBalance) / value,
+      value === null || loanBalance === null || value <= 0
+        ? null
+        : Math.abs(loanBalance) / value,
     loans,
   }
 }

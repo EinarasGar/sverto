@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { AIConversationsApiFactory } from "@/api"
 import { api } from "@/lib/api"
@@ -11,9 +11,11 @@ import {
   type ConversationId,
 } from "@/lib/query"
 
-import { INTERRUPTED } from "../copy"
 import { buildTranscript, transcriptTail } from "./history"
-import { useConversationMessages } from "./queries"
+import {
+  conversationMessagesQueryOptions,
+  useConversationMessages,
+} from "./queries"
 import { streamChatTurn, type ChatTurnRequest } from "./stream"
 import {
   applyChatEvent,
@@ -29,29 +31,43 @@ export interface ChatAttachment {
 }
 
 export interface MyraChat {
-  readonly conversationId: ConversationId | null
   readonly turns: readonly ChatTurn[]
   readonly isStreaming: boolean
   readonly isLoadingHistory: boolean
   readonly historyFailed: boolean
   readonly rateLimit: NormalizedRateLimitedError | null
-  readonly canRetry: boolean
+  // Resolves false when the message was refused and taken back out of the thread.
   send: (
     message: string,
-    askedFrom?: string | null,
     attachments?: readonly ChatAttachment[]
-  ) => Promise<void>
-  respond: (toolCallIds: readonly string[], approved: boolean) => Promise<void>
-  retry: () => Promise<void>
+  ) => Promise<boolean>
+  respond: (
+    toolCallIds: readonly string[],
+    approved: boolean
+  ) => Promise<unknown>
+  retry: () => Promise<unknown>
   stop: () => void
-  startNewChat: () => void
-  openConversation: (conversationId: ConversationId) => void
-  dismissRateLimit: () => void
+  reset: () => void
+  refetchHistory: () => void
 }
 
 interface TranscriptState {
-  readonly hydratedFor: string | null
+  readonly conversationId: ConversationId | null
+  readonly hydrated: boolean
+  // A chat created by the first message, until the address names it.
+  readonly awaitingAddress: boolean
   readonly turns: readonly ChatTurn[]
+}
+
+function emptyTranscript(
+  conversationId: ConversationId | null
+): TranscriptState {
+  return {
+    conversationId,
+    hydrated: conversationId === null,
+    awaitingAddress: false,
+    turns: [],
+  }
 }
 
 let turnCounter = 0
@@ -59,6 +75,17 @@ let turnCounter = 0
 function nextTurnId(prefix: string): string {
   turnCounter += 1
   return `${prefix}-${String(turnCounter)}`
+}
+
+function fetchMessages(
+  queryClient: QueryClient,
+  userId: string,
+  conversationId: ConversationId
+) {
+  return queryClient.fetchQuery({
+    ...conversationMessagesQueryOptions(userId, conversationId),
+    staleTime: 0,
+  })
 }
 
 function hydrate(
@@ -71,34 +98,53 @@ function hydrate(
     : restored
 }
 
-export function useMyraChat(userId: string): MyraChat {
+export function useMyraChat(
+  userId: string,
+  conversationId: ConversationId | null,
+  onConversationCreated: (conversationId: ConversationId) => void
+): MyraChat {
   const queryClient = useQueryClient()
-  const [conversationId, setConversationId] = useState<ConversationId | null>(
-    null
+  const [transcript, setTranscript] = useState<TranscriptState>(() =>
+    emptyTranscript(conversationId)
   )
-  const [transcript, setTranscript] = useState<TranscriptState>({
-    hydratedFor: null,
-    turns: [],
-  })
   const [isStreaming, setIsStreaming] = useState(false)
   const [rateLimit, setRateLimit] = useState<NormalizedRateLimitedError | null>(
     null
   )
   const abortRef = useRef<AbortController | null>(null)
+  const streamingFor = useRef<ConversationId | null>(null)
 
   const history = useConversationMessages(userId, conversationId)
   const historyData = history.data
 
-  if (
-    conversationId !== null &&
-    transcript.hydratedFor !== conversationId &&
-    historyData !== undefined
+  if (transcript.conversationId !== conversationId) {
+    if (!(transcript.awaitingAddress && conversationId === null)) {
+      setTranscript(emptyTranscript(conversationId))
+      setRateLimit(null)
+    }
+  } else if (transcript.awaitingAddress) {
+    setTranscript((previous) => ({ ...previous, awaitingAddress: false }))
+  } else if (
+    !transcript.hydrated &&
+    historyData !== undefined &&
+    // A chat left mid-answer is refetched on return; the copy in the cache is short.
+    !history.isFetching
   ) {
-    setTranscript({
-      hydratedFor: conversationId,
+    setTranscript((previous) => ({
+      ...previous,
+      hydrated: true,
       turns: hydrate(historyData),
-    })
+    }))
   }
+
+  useEffect(() => {
+    if (
+      streamingFor.current !== null &&
+      streamingFor.current !== conversationId
+    ) {
+      abortRef.current?.abort()
+    }
+  }, [conversationId])
 
   const turns = transcript.turns
 
@@ -126,41 +172,93 @@ export function useMyraChat(userId: string): MyraChat {
     [setTurns]
   )
 
-  const invalidateAfterTurn = useCallback(() => {
-    const keys = queryKeys.user(userId)
-    for (const key of [
-      keys.transactions.all(),
-      keys.portfolio.all(),
-      keys.accounts.all(),
-      keys.assets.all(),
-      keys.ai.conversations.all(),
-    ]) {
-      void queryClient.invalidateQueries({ queryKey: key })
-    }
-  }, [queryClient, userId])
+  const invalidateAfterTurn = useCallback(
+    (messagesAreFresh: boolean) => {
+      const keys = queryKeys.user(userId)
+      for (const key of [
+        keys.transactions.all(),
+        keys.portfolio.all(),
+        keys.accounts.all(),
+        keys.assets.all(),
+        messagesAreFresh
+          ? keys.ai.conversations.list()
+          : keys.ai.conversations.all(),
+        keys.ai.usage(),
+      ]) {
+        void queryClient.invalidateQueries({ queryKey: key })
+      }
+    },
+    [queryClient, userId]
+  )
 
+  // The live stream can lose text when the server sends faster than it is read, so a
+  // finished answer is replaced by the stored one, which is whole.
+  const adoptStoredAnswer = useCallback(
+    async (id: ConversationId): Promise<boolean> => {
+      let messages: Awaited<ReturnType<typeof fetchMessages>>
+      try {
+        messages = await fetchMessages(queryClient, userId, id)
+      } catch {
+        return false
+      }
+      const tail = transcriptTail(messages)
+      if (tail.interrupted && !tail.awaitingApproval) return true
+      const stored = buildTranscript(messages)
+      const answer = stored[stored.length - 1]
+      setTranscript((previous) => {
+        const live = previous.turns[previous.turns.length - 1]
+        if (
+          previous.conversationId !== id ||
+          previous.turns.length !== stored.length ||
+          answer?.role !== "assistant" ||
+          live?.role !== "assistant" ||
+          live.parts.some((part) => part.kind === "error")
+        ) {
+          return previous
+        }
+        return {
+          ...previous,
+          turns: [...previous.turns.slice(0, -1), { ...answer, id: live.id }],
+        }
+      })
+      return true
+    },
+    [queryClient, userId]
+  )
+
+  const activeId = transcript.conversationId
   const ensureConversation = useCallback(async (): Promise<ConversationId> => {
-    if (conversationId !== null) return conversationId
+    if (activeId !== null) return activeId
     const created = await withNormalizedErrors(async () => {
       const response = await api(AIConversationsApiFactory).createConversation(
         userId
       )
       return response.data.id
     })
-    setTranscript((previous) => ({ ...previous, hydratedFor: created }))
-    setConversationId(created)
+    setTranscript((previous) => ({
+      ...previous,
+      conversationId: created,
+      hydrated: true,
+      awaitingAddress: true,
+    }))
+    onConversationCreated(created)
     return created
-  }, [conversationId, userId])
+  }, [activeId, onConversationCreated, userId])
 
   const run = useCallback(
-    async (request: ChatTurnRequest, optimisticTurns: number) => {
+    async (
+      request: ChatTurnRequest,
+      optimisticTurns: number
+    ): Promise<boolean> => {
       const controller = new AbortController()
       abortRef.current = controller
       setIsStreaming(true)
       setRateLimit(null)
+      let messagesAreFresh = false
 
       try {
         const id = await ensureConversation()
+        streamingFor.current = id
         await streamChatTurn({
           userId,
           conversationId: id,
@@ -170,6 +268,9 @@ export function useMyraChat(userId: string): MyraChat {
             patchLastTurn((parts) => applyChatEvent(parts, event, Date.now()))
           },
         })
+        if (!controller.signal.aborted) {
+          messagesAreFresh = await adoptStoredAnswer(id)
+        }
       } catch (error) {
         const normalized = normalizeError(error)
         if (isAiFeaturesDisabled(normalized)) {
@@ -186,12 +287,7 @@ export function useMyraChat(userId: string): MyraChat {
           } else {
             patchLastTurn((parts) => [
               ...parts,
-              {
-                kind: "error",
-                message: normalized.message,
-                resetAt: null,
-                retryable: true,
-              },
+              { kind: "error", error: normalized, retryable: true },
             ])
           }
           throw normalized
@@ -205,6 +301,7 @@ export function useMyraChat(userId: string): MyraChat {
         ) {
           setRateLimit(normalized)
           setTurns((previous) => previous.slice(0, -optimisticTurns))
+          return false
         } else if (normalized.kind === "rateLimited") {
           setRateLimit(normalized)
           patchLastTurn(failRunningTools)
@@ -215,8 +312,7 @@ export function useMyraChat(userId: string): MyraChat {
             ...failRunningTools(parts),
             {
               kind: "error",
-              message: normalized.message,
-              resetAt: null,
+              error: normalized,
               retryable: normalized.kind !== "validation",
             },
           ])
@@ -225,42 +321,48 @@ export function useMyraChat(userId: string): MyraChat {
         patchLastTurn(failRunningTools)
         setIsStreaming(false)
         abortRef.current = null
-        invalidateAfterTurn()
+        streamingFor.current = null
+        invalidateAfterTurn(messagesAreFresh)
       }
+      return true
     },
-    [ensureConversation, invalidateAfterTurn, patchLastTurn, setTurns, userId]
+    [
+      adoptStoredAnswer,
+      ensureConversation,
+      invalidateAfterTurn,
+      patchLastTurn,
+      setTurns,
+      userId,
+    ]
   )
 
   const send = useCallback(
-    (
-      message: string,
-      askedFrom: string | null = null,
-      attachments: readonly ChatAttachment[] = []
-    ) => {
+    (message: string, attachments: readonly ChatAttachment[] = []) => {
       const text = message.trim()
       if ((text === "" && attachments.length === 0) || isStreaming) {
-        return Promise.resolve()
+        return Promise.resolve(true)
       }
       const at = Date.now()
-      const label =
-        text === ""
-          ? attachments.map((attachment) => attachment.name).join(", ")
-          : text
       setTurns((previous) => [
         ...previous,
         {
           id: nextTurnId("user"),
           role: "user",
-          parts: [{ kind: "text", text: label }],
+          parts: [
+            ...attachments.map((attachment): ChatPart => ({
+              kind: "file",
+              fileId: attachment.fileId,
+              name: attachment.name,
+            })),
+            ...(text === "" ? [] : [{ kind: "text" as const, text }]),
+          ],
           at,
-          askedFrom,
         },
         {
           id: nextTurnId("assistant"),
           role: "assistant",
           parts: [],
           at,
-          askedFrom: null,
         },
       ])
       return run(
@@ -303,7 +405,7 @@ export function useMyraChat(userId: string): MyraChat {
   )
 
   const retry = useCallback(() => {
-    if (isStreaming || conversationId === null) return Promise.resolve()
+    if (isStreaming || activeId === null) return Promise.resolve()
     setTurns((previous) => {
       const last = previous[previous.length - 1]
       if (last?.role === "assistant") {
@@ -319,68 +421,47 @@ export function useMyraChat(userId: string): MyraChat {
           role: "assistant",
           parts: [],
           at: Date.now(),
-          askedFrom: null,
         },
       ]
     })
     return run({ kind: "retry" }, 0)
-  }, [conversationId, isStreaming, run, setTurns])
+  }, [activeId, isStreaming, run, setTurns])
 
   const stop = useCallback(() => {
     abortRef.current?.abort()
   }, [])
 
-  const startNewChat = useCallback(() => {
+  const reset = useCallback(() => {
     abortRef.current?.abort()
-    setConversationId(null)
-    setTranscript({ hydratedFor: null, turns: [] })
+    setTranscript(emptyTranscript(null))
     setRateLimit(null)
   }, [])
 
-  const openConversation = useCallback((next: ConversationId) => {
-    abortRef.current?.abort()
-    setConversationId(next)
-    setTranscript({ hydratedFor: null, turns: [] })
-    setRateLimit(null)
-  }, [])
+  const { refetch: refetchMessages } = history
+  const refetchHistory = useCallback(() => {
+    void refetchMessages()
+  }, [refetchMessages])
 
-  const dismissRateLimit = useCallback(() => {
-    setRateLimit(null)
-  }, [])
-
-  const lastTurn = turns[turns.length - 1]
-  const canRetry =
-    !isStreaming &&
-    conversationId !== null &&
-    lastTurn?.role === "assistant" &&
-    lastTurn.parts.some((part) => part.kind === "error" && part.retryable)
+  const awaitingHistory = conversationId !== null && !transcript.hydrated
 
   return {
-    conversationId,
     turns,
     isStreaming,
-    isLoadingHistory: conversationId !== null && history.isPending,
-    historyFailed: history.isError,
+    isLoadingHistory: awaitingHistory && !history.isError,
+    historyFailed: awaitingHistory && history.isError,
     rateLimit,
-    canRetry,
     send,
     respond,
     retry,
     stop,
-    startNewChat,
-    openConversation,
-    dismissRateLimit,
+    reset,
+    refetchHistory,
   }
 }
 
 function withInterruptionNote(turns: readonly ChatTurn[]): readonly ChatTurn[] {
   const last = turns[turns.length - 1]
-  const note: ChatPart = {
-    kind: "error",
-    message: INTERRUPTED,
-    resetAt: null,
-    retryable: true,
-  }
+  const note: ChatPart = { kind: "error", error: null, retryable: true }
   if (last?.role === "assistant") {
     return [...turns.slice(0, -1), { ...last, parts: [...last.parts, note] }]
   }
@@ -391,7 +472,6 @@ function withInterruptionNote(turns: readonly ChatTurn[]): readonly ChatTurn[] {
       role: "assistant",
       parts: [note],
       at: Date.now(),
-      askedFrom: null,
     },
   ]
 }

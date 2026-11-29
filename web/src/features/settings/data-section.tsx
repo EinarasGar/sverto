@@ -1,116 +1,122 @@
-import { useUserId } from "@/auth"
+import { Button } from "@ui-sdk/react/button"
+import { DownloadIcon, FileTextIcon } from "lucide-react"
+
 import type { ExportFormat, IdentifiableExport } from "@/api"
-import { Button } from "@/components/ui/button"
-import { MetaChip } from "@/components/primitives"
+import { useUserId } from "@/auth"
+import { formatDateTimeStamp } from "@/lib/format"
+import { PageHeader, Stack, toast } from "@/components/primitives"
+import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { formatBytes } from "@/features/uploads"
-import { formatDateStamp } from "@/lib/format"
 
-import {
-  SettingsBlock,
-  SettingsBlocks,
-  SettingsList,
-  SettingsListRow,
-} from "./blocks"
-import { useCreateExport, useExportDownload, useExports } from "./api/exports"
+import { useCreateExport, useExportDownload, useExports } from "./api"
+import { SettingsGroup } from "./settings-group"
 
-const EMPTY_EXPORTS_COPY = "No exports yet."
+const FORMATS: readonly ExportFormat[] = ["csv", "beancount"]
 
 function formatLabel(format: ExportFormat): string {
   return format === "csv" ? "CSV" : "Beancount"
 }
 
-function ExportActions() {
-  const userId = useUserId()
-  const createExport = useCreateExport(userId)
-
-  return (
-    <div className="flex flex-wrap items-center gap-[10px]">
-      <Button
-        variant="outline"
-        disabled={createExport.isPending}
-        onClick={() => {
-          createExport.mutate({ format: "csv" })
-        }}
-      >
-        Export CSV
-      </Button>
-      <Button
-        variant="outline"
-        disabled={createExport.isPending}
-        onClick={() => {
-          createExport.mutate({ format: "beancount" })
-        }}
-      >
-        Export Beancount
-      </Button>
-    </div>
-  )
+function createdLabel(row: IdentifiableExport): string {
+  return formatDateTimeStamp(row.created_at, { year: "always" })
 }
 
-function ExportRow({
-  userId,
-  row,
-}: {
-  userId: string
-  row: IdentifiableExport
-}) {
-  const download = useExportDownload(userId)
-
-  return (
-    <SettingsListRow
-      label={formatLabel(row.format)}
-      chip={<MetaChip tone="brand">{formatLabel(row.format)}</MetaChip>}
-      consequence={`${formatDateStamp(row.created_at, {
-        year: "always",
-      })} · ${formatBytes(row.size_bytes)}`}
-      control={
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={() => {
-            void download(row)
-          }}
-        >
-          Download
-        </Button>
-      }
-    />
-  )
-}
-
-function PreviousExports() {
+function ExportsTable() {
   const userId = useUserId()
   const exports = useExports(userId)
+  const download = useExportDownload(userId)
 
-  const rows = exports.data ?? []
-
-  if (rows.length === 0) {
+  if (exports.isPending) return <LoadingState label="Loading exports" />
+  if (exports.isError) {
     return (
-      <SettingsList>
-        <SettingsListRow label={EMPTY_EXPORTS_COPY} />
-      </SettingsList>
+      <ErrorState
+        headline="Your exports could not be loaded"
+        headingLevel="none"
+        actions={[
+          {
+            label: "Try again",
+            onClick: () => {
+              void exports.refetch()
+            },
+          },
+        ]}
+      />
     )
+  }
+  if (exports.data.length === 0) {
+    return <EmptyState headline="No exports yet" headingLevel="none" />
   }
 
   return (
-    <SettingsList>
-      {rows.map((row) => (
-        <ExportRow key={row.id} userId={userId} row={row} />
+    <ul data-slot="item-rows">
+      {exports.data.map((row) => (
+        <li key={row.id}>
+          <div data-slot="item">
+            <div data-slot="item-media" data-variant="icon">
+              <FileTextIcon aria-hidden />
+            </div>
+            <div data-slot="item-content">
+              <div data-slot="item-title">{formatLabel(row.format)}</div>
+              <p data-slot="item-description">
+                {createdLabel(row)} · {formatBytes(row.size_bytes)}
+              </p>
+            </div>
+            <div data-slot="item-actions">
+              <Button
+                data-size="sm"
+                onClick={() => download.mutateAsync(row).catch(() => undefined)}
+              >
+                <DownloadIcon aria-hidden />
+                Download
+                <span data-slot="visually-hidden">
+                  {" "}
+                  {formatLabel(row.format)} export from {createdLabel(row)}
+                </span>
+              </Button>
+            </div>
+          </div>
+        </li>
       ))}
-    </SettingsList>
+    </ul>
   )
 }
 
 export function DataSection() {
-  return (
-    <SettingsBlocks>
-      <SettingsBlock title="Export">
-        <ExportActions />
-      </SettingsBlock>
+  const createExport = useCreateExport(useUserId())
 
-      <SettingsBlock title="Previous exports">
-        <PreviousExports />
-      </SettingsBlock>
-    </SettingsBlocks>
+  return (
+    <Stack gap={8}>
+      <PageHeader title="Data" />
+      <SettingsGroup
+        title="Exports"
+        note="A copy of your transactions as a file"
+        action={FORMATS.map((format) => (
+          <Button
+            key={format}
+            data-size="sm"
+            disabled={
+              createExport.isPending && createExport.variables.format !== format
+            }
+            onClick={() =>
+              createExport
+                .mutateAsync({ format })
+                .then(() => {
+                  toast.add({
+                    type: "success",
+                    title: `${formatLabel(format)} export created`,
+                  })
+                })
+                .catch(() => undefined)
+            }
+          >
+            Export {formatLabel(format)}
+          </Button>
+        ))}
+      >
+        <div data-slot="settings-card">
+          <ExportsTable />
+        </div>
+      </SettingsGroup>
+    </Stack>
   )
 }

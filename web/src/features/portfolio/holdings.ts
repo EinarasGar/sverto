@@ -5,7 +5,6 @@ import type {
   FoldedHoldings,
   PortfolioOverviewView,
 } from "@/features/portfolio/api"
-import { countOf } from "@/lib/format"
 import { accountTypeTaxonomy } from "@/lib/domain/accounts"
 import type { AccountRef, AssetRef } from "@/lib/domain/refs"
 import {
@@ -26,7 +25,7 @@ export interface HoldingAccountRow {
   position: AssetPosition | null
 }
 
-export interface PropertyRowPart {
+interface PropertyRowPart {
   propertyId: string
   kind: PropertyKind
   assetValue: number
@@ -39,17 +38,13 @@ export interface PortfolioHoldingRow {
   asset: AssetRef | null
   label: string
   subLabel: string | null
-  ticker: string
   isCash: boolean
   units: number | null
-  value: number
-  /** Against `holdingsShareBasis`, never net worth. Negative for a balance you owe. */
-  share: number
+  // Null as soon as one holding in the row has no rate: a partial sum would read as the whole.
+  value: number | null
   ratelessCount: number
   accounts: HoldingAccountRow[]
-  /** `null` for cash and for anything the overview has no cost basis for. */
   lifetime: AssetHolding | null
-  /** Set on a property's equity row, which links to the property instead of expanding. */
   property: PropertyRowPart | null
 }
 
@@ -61,39 +56,27 @@ export interface LiabilityRow {
   value: number
 }
 
-function subLabelOf(asset: AssetRef | null, accountCount: number): string {
-  const account = countOf(accountCount, "account")
-  if (asset === null) return account
+function subLabelOf(asset: AssetRef | null): string | null {
+  if (asset === null) return null
   const name = assetDisplayName(asset)
-  if (name === readableAssetLabel(asset)) return account
-  return `${name} · ${account}`
+  return name === readableAssetLabel(asset) ? null : name
 }
 
-/**
- * Net worth is the wrong denominator for a share: an overdrawn account's negative cash
- * shrinks it below the assets it sits beside, which is how a single holding reaches 104%
- * of the "portfolio". `AllocationBar` already draws its legend against the positive
- * segments, so measuring both against the same basis is what keeps the legend and the
- * table agreeing.
- */
-export function holdingsShareBasis(rows: readonly { value: number }[]): number {
-  return rows.reduce(
-    (total, row) => (row.value > 0 ? total + row.value : total),
-    0
-  )
+function byValueDesc(
+  a: { value: number | null },
+  b: { value: number | null }
+): number {
+  if (a.value === null) return b.value === null ? 0 : 1
+  if (b.value === null) return -1
+  return b.value - a.value
 }
 
-/**
- * Holdings carry cash and rateless rows; the overview carries cost basis and gains
- * and drops cash entirely. Rows come from holdings so nothing a user owns is missing,
- * and the lifetime half is attached where the overview has one.
- */
+// Holdings carry cash and rateless rows the overview drops, so rows come from holdings
+// and the overview's lifetime figures are attached where it has them.
 export function buildHoldingRows(
   folded: FoldedHoldings,
   overview: PortfolioOverviewView
 ): PortfolioHoldingRow[] {
-  const total = holdingsShareBasis([...folded.assets, ...folded.properties])
-
   const assetRows = folded.assets.map((entry): PortfolioHoldingRow => {
     const asset = entry.asset
     const physical = isPhysicalAssetType(asset?.assetTypeId)
@@ -104,8 +87,7 @@ export function buildHoldingRows(
       ])
     )
 
-    const accounts: HoldingAccountRow[] = [...entry.holdings]
-      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+    const accounts: HoldingAccountRow[] = entry.holdings
       .map((holding) => ({
         key: `${String(entry.assetId)}:${holding.accountId}`,
         accountId: holding.accountId,
@@ -118,6 +100,7 @@ export function buildHoldingRows(
         value: holding.value,
         position: positionsByAccount.get(holding.accountId) ?? null,
       }))
+      .sort(byValueDesc)
 
     return {
       key: String(entry.assetId),
@@ -127,13 +110,10 @@ export function buildHoldingRows(
         asset === null
           ? `Asset ${String(entry.assetId)}`
           : readableAssetLabel(asset),
-      subLabel: subLabelOf(asset, entry.accountCount),
-      ticker:
-        asset === null ? String(entry.assetId) : readableAssetLabel(asset),
+      subLabel: subLabelOf(asset),
       isCash: asset !== null && isCurrencyAsset(asset),
       units: physical ? null : entry.units,
-      value: entry.value,
-      share: total === 0 ? 0 : entry.value / total,
+      value: entry.ratelessCount > 0 ? null : entry.value,
       ratelessCount: entry.ratelessCount,
       accounts,
       lifetime: overview.assetsById[entry.assetId] ?? null,
@@ -147,11 +127,9 @@ export function buildHoldingRows(
     asset: entry.asset,
     label: entry.property.name,
     subLabel: null,
-    ticker: entry.property.name,
     isCash: false,
     units: null,
-    value: entry.value,
-    share: total === 0 ? 0 : entry.value / total,
+    value: entry.ratelessCount > 0 ? null : entry.value,
     ratelessCount: entry.ratelessCount,
     accounts: [],
     lifetime: null,
@@ -163,10 +141,10 @@ export function buildHoldingRows(
     },
   }))
 
-  return [...assetRows, ...propertyRows].sort((a, b) => b.value - a.value)
+  return [...assetRows, ...propertyRows].sort(byValueDesc)
 }
 
-export function buildLiabilityRows(folded: FoldedHoldings): LiabilityRow[] {
+function buildLiabilityRows(folded: FoldedHoldings): LiabilityRow[] {
   return folded.liabilities.map((entry) => {
     const typeId = entry.account?.accountTypeId ?? null
     return {
@@ -184,21 +162,28 @@ export function buildLiabilityRows(folded: FoldedHoldings): LiabilityRow[] {
   })
 }
 
+export function hasLifetimeGain(row: PortfolioHoldingRow): boolean {
+  return !row.isCash && row.property === null && row.lifetime !== null
+}
+
+// Money prints in pence, and a total must foot to the rows printed above it. Rounded by
+// Intl, as Figure rounds; toFixed rounds 1678.195 the other way.
+const PENCE = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  useGrouping: false,
+})
+
+export function printedMoney(value: number): number {
+  return Number(PENCE.format(value))
+}
+
 export interface HoldingsSummary {
   rows: PortfolioHoldingRow[]
   liabilities: LiabilityRow[]
   holdingsTotal: number
   liabilitiesTotal: number
-  /** Denominator of every share in the table and every slice in the composition bar. */
-  shareBasis: number
-  /** A share column that cannot total 100%, because something here is owed. */
-  hasNegativeRow: boolean
   totalGains: number | null
-  assetCount: number
-  accountCount: number
-  ratelessCount: number
-  cashValue: number
-  pricedValue: number
 }
 
 export function summariseHoldings(
@@ -207,47 +192,18 @@ export function summariseHoldings(
 ): HoldingsSummary {
   const rows = buildHoldingRows(folded, overview)
   const liabilities = buildLiabilityRows(folded)
-  const accountIds = new Set<string>()
-  let cashValue = 0
-  let ratelessCount = 0
-  for (const row of rows) {
-    for (const account of row.accounts) accountIds.add(account.accountId)
-    if (row.isCash) cashValue += row.value
-    ratelessCount += row.ratelessCount
-  }
+  const gainRows = rows.filter(hasLifetimeGain)
+  const sum = (values: readonly number[]) =>
+    values.reduce((total, value) => total + printedMoney(value), 0)
 
   return {
     rows,
     liabilities,
-    holdingsTotal: folded.holdingsTotal,
-    liabilitiesTotal: folded.liabilitiesTotal,
-    shareBasis: holdingsShareBasis(rows),
-    hasNegativeRow: rows.some((row) => row.value < 0),
-    totalGains: rows.some((row) => row.lifetime !== null)
-      ? overview.totals.totalGains
-      : null,
-    assetCount: rows.length,
-    accountCount: accountIds.size,
-    ratelessCount,
-    cashValue,
-    pricedValue: overview.totals.marketValue,
-  }
-}
-
-export interface LotSummary {
-  lotCount: number
-  heldSince: number | null
-  averageUnitCost: number | null
-  realisedGains: number
-  totalFees: number
-}
-
-export function lotSummaryOf(holding: AssetHolding): LotSummary {
-  return {
-    lotCount: holding.lots.length,
-    heldSince: holding.heldSince,
-    averageUnitCost: holding.averageUnitCost,
-    realisedGains: holding.realisedGains,
-    totalFees: holding.totalFees,
+    holdingsTotal: sum(rows.map((row) => row.value ?? 0)),
+    liabilitiesTotal: sum(liabilities.map((row) => row.value)),
+    totalGains:
+      gainRows.length === 0
+        ? null
+        : sum(gainRows.map((row) => row.lifetime?.totalGains ?? 0)),
   }
 }

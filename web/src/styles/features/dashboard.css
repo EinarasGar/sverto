@@ -1,0 +1,32 @@
+@reference "../base.css";
+
+@layer components {
+  /* Home's two columns: the accounts keep a width their names fit in, and the ledger
+     takes the rest. */
+  [data-slot="dashboard-columns"] {
+    @apply grid items-start gap-6 xl:grid-cols-[--spacing(96)_minmax(0,1fr)];
+
+    & > * {
+      @apply min-w-0;
+    }
+  }
+
+  /* No button in this header: it keeps the height of the one beside it, so the two tables
+     start level. */
+  [data-slot="dashboard-accounts"] [data-slot="section-header"] {
+    @apply min-h-7;
+  }
+
+  /* The account takes the width the change does not need. */
+  [data-slot="dashboard-accounts"]
+    [data-slot="data-table-row"]
+    > th[scope="row"] {
+    @apply w-full;
+  }
+
+  /* Beside the accounts, the description keeps half of the ledger's width, so its
+     second line stays on one line. */
+  [data-slot="dashboard-recent"] [data-slot="ledger-table"] th[scope="row"] {
+    @apply xl:w-1/2;
+  }
+}

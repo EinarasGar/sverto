@@ -12,11 +12,9 @@ import { apiQueryOptions, queryKeys, STALE_TIMES } from "@/lib/query"
 
 const CURRENCY_PAGE_SIZE = 500
 
-/**
- * Not `reference.assets.search(...)`: this serves a sorted `AssetRef[]`, while
- * `assetSearchInfiniteQueryOptions` serves `{ pages, pageParams }` from that key family
- * for any argument the picker passes.
- */
+// Not `reference.assets.search(...)`: this serves a sorted `AssetRef[]`, while
+// `assetSearchInfiniteQueryOptions` serves `{ pages, pageParams }` from that key family
+// for any argument the picker passes.
 const CURRENCY_ASSETS_KEY = [
   ...queryKeys.reference.assets.all(),
   "currencies",

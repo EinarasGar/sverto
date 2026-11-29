@@ -39,9 +39,10 @@ export function applyChatEvent(
         ...parts,
         {
           kind: "error",
-          message: event.error.message,
-          resetAt: event.details?.reset_at ?? null,
-          retryable: event.error.kind !== "validation",
+          error: event.error,
+          retryable:
+            event.error.kind !== "validation" &&
+            event.details?.kind !== "fatal",
         },
       ]
     case "done":
@@ -131,6 +132,14 @@ function promoteToProposal(
   name: string,
   args: unknown
 ): readonly ChatPart[] {
+  // After a partial answer the server asks again for every proposal still waiting.
+  if (
+    parts.some(
+      (part) => part.kind === "proposal" && part.toolCallId === toolCallId
+    )
+  ) {
+    return parts
+  }
   const proposal: ProposalPart = {
     kind: "proposal",
     toolCallId,

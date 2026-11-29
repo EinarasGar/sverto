@@ -6,23 +6,18 @@ import { UsersApiFactory } from "@/api"
 import { authMeQueryKey, useAuth, useAuthMe, useUserId } from "@/auth"
 import { api } from "@/lib/api"
 import type { AssetRef } from "@/lib/domain/refs"
-import { AuthShell } from "@/components/layout/auth-shell"
-import { ErrorStateFor } from "@/components/layout/error-states"
 import { CURRENT_ONBOARDING_VERSION } from "@/components/layout/onboarding"
-import { LoadingState, SkeletonRows } from "@/components/states/loading-state"
+import { LoadingState } from "@/components/states"
 import { useSetAiFeatures } from "@/features/ai-features"
-import { BRAND_FOOT } from "@/features/auth-screens"
+import { AuthShell } from "@/features/auth-screens"
 
 import { AiFeaturesStep } from "./ai-features-step"
 import { BaseCurrencyStep } from "./base-currency-step"
-import { CURRENCY_SAVED_NOTE } from "./copy"
 import type { StartPath } from "./start-paths"
 import { StartStep } from "./start-step"
-import { StepTracker } from "./step-tracker"
 import {
-  buildTracker,
   resumeStep,
-  stepLabel,
+  StepMovedContext,
   stepsAfterVersion,
   type OnboardingStep,
 } from "./steps"
@@ -42,9 +37,17 @@ export function OnboardingWizard() {
       baseCurrency === null ? 0 : (me.data?.onboarding_version ?? 0)
     )
   )
-  const [step, setStep] = useState<OnboardingStep>(() =>
-    baseCurrency === null ? "welcome" : resumeStep(steps)
-  )
+  const [position, setPosition] = useState<{
+    step: OnboardingStep
+    moved: boolean
+  }>(() => ({
+    step: baseCurrency === null ? "welcome" : resumeStep(steps),
+    moved: false,
+  }))
+  const { step } = position
+  const moveTo = (next: OnboardingStep) => {
+    setPosition({ step: next, moved: true })
+  }
 
   const refreshIdentity = () =>
     queryClient.invalidateQueries({ queryKey: authMeQueryKey })
@@ -66,7 +69,7 @@ export function OnboardingWizard() {
       finish.mutate(() => navigate({ to: "/" }))
       return
     }
-    setStep(next)
+    moveTo(next)
   }
 
   const saveBaseCurrency = useMutation({
@@ -88,102 +91,66 @@ export function OnboardingWizard() {
     transaction: () => navigate({ to: "/transactions" }),
     bank: () =>
       navigate({ to: "/settings", search: { section: "connections" } }),
-    receipt: () =>
-      navigate({ to: "/transactions", search: { mode: "review" } }),
   }
 
-  const tracker = buildTracker(steps, step, baseCurrency)
-  const eyebrow = stepLabel(steps, step)
+  const finishTo = (go: Destination) =>
+    finish.mutateAsync(go).catch(() => undefined)
+
   const previousStep = steps[steps.indexOf(step) - 1]
-  const back =
+  const onBack =
     previousStep === undefined
-      ? {}
-      : {
-          onBack: () => {
-            setStep(previousStep)
-          },
+      ? undefined
+      : () => {
+          moveTo(previousStep)
         }
 
   return (
-    <AuthShell aside={<StepTracker steps={tracker} />} brandFoot={BRAND_FOOT}>
-      {saveBaseCurrency.isError ? (
-        <div className="mb-[18px]">
-          <ErrorStateFor
-            error={saveBaseCurrency.error}
-            onRetry={() => saveBaseCurrency.reset()}
+    <AuthShell>
+      <StepMovedContext value={position.moved}>
+        {step === "welcome" ? (
+          <WelcomeStep
+            onContinue={() => {
+              advanceFrom("welcome")
+            }}
           />
-        </div>
-      ) : null}
-      {saveAiFeatures.isError ? (
-        <div className="mb-[18px]">
-          <ErrorStateFor
-            error={saveAiFeatures.error}
-            onRetry={() => saveAiFeatures.reset()}
+        ) : null}
+
+        {step === "currency" ? (
+          <Suspense fallback={<LoadingState label="Loading currencies" />}>
+            <BaseCurrencyStep
+              onConfirm={(asset) =>
+                saveBaseCurrency.mutateAsync(asset).catch(() => undefined)
+              }
+              isSubmitting={saveBaseCurrency.isPending}
+              onBack={onBack}
+            />
+          </Suspense>
+        ) : null}
+
+        {step === "ai" ? (
+          <AiFeaturesStep
+            onChoose={(enabled) =>
+              saveAiFeatures
+                .mutateAsync(enabled)
+                .then(() => {
+                  advanceFrom("ai")
+                })
+                .catch(() => undefined)
+            }
+            isSubmitting={saveAiFeatures.isPending || finish.isPending}
+            onBack={onBack}
           />
-        </div>
-      ) : null}
-      {finish.isError ? (
-        <div className="mb-[18px]">
-          <ErrorStateFor error={finish.error} onRetry={() => finish.reset()} />
-        </div>
-      ) : null}
+        ) : null}
 
-      {previousStep === "currency" && baseCurrency ? (
-        <p className="mb-[18px] text-[11.5px] leading-[1.5] text-pretty text-ink-3">
-          {`${baseCurrency} · ${CURRENCY_SAVED_NOTE}`}
-        </p>
-      ) : null}
-
-      {step === "welcome" ? (
-        <WelcomeStep
-          eyebrow={eyebrow}
-          onContinue={() => {
-            advanceFrom("welcome")
-          }}
-        />
-      ) : null}
-
-      {step === "currency" ? (
-        <Suspense
-          fallback={
-            <LoadingState label="Loading currencies">
-              <SkeletonRows count={5} height={40} />
-            </LoadingState>
-          }
-        >
-          <BaseCurrencyStep
-            eyebrow={eyebrow}
-            onConfirm={(asset) => saveBaseCurrency.mutate(asset)}
-            isSubmitting={saveBaseCurrency.isPending}
-            {...back}
+        {step === "start" ? (
+          <StartStep
+            onChoose={(id) => finishTo(goTo[id])}
+            onSkip={() => finishTo(() => navigate({ to: "/" }))}
+            isSubmitting={finish.isPending}
+            onBack={onBack}
           />
-        </Suspense>
-      ) : null}
-
-      {step === "ai" ? (
-        <AiFeaturesStep
-          eyebrow={eyebrow}
-          onChoose={(enabled) => {
-            saveAiFeatures.mutate(enabled, {
-              onSuccess: () => {
-                advanceFrom("ai")
-              },
-            })
-          }}
-          isSubmitting={saveAiFeatures.isPending || finish.isPending}
-          {...back}
-        />
-      ) : null}
-
-      {step === "start" ? (
-        <StartStep
-          eyebrow={eyebrow}
-          onChoose={(id) => finish.mutate(goTo[id])}
-          onSkip={() => finish.mutate(() => navigate({ to: "/" }))}
-          isSubmitting={finish.isPending}
-          {...back}
-        />
-      ) : null}
+        ) : null}
+      </StepMovedContext>
     </AuthShell>
   )
 }

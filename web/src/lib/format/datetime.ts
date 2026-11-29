@@ -1,5 +1,6 @@
 import { EM_DASH } from "./chars"
 import { DEFAULT_LOCALE } from "./locale"
+import { countOf } from "./plural"
 
 export type DateInput = Date | string | number | null | undefined
 
@@ -115,4 +116,36 @@ export function formatDayLabel(
     }).format(date)
   }
   return formatDateStamp(date, options)
+}
+
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+// A date-only value ("2026-11-28") counts in calendar days, so today's valuation reads
+// "today" rather than the hours since midnight UTC.
+export function formatTimeAgo(
+  date: Date | string,
+  now: Date = new Date()
+): string {
+  const dayOnly = typeof date === "string" && DATE_ONLY.test(date)
+  const at = dayOnly ? new Date(`${date}T00:00:00`) : toDate(date)
+  if (!at) return EM_DASH
+  if (!dayOnly) {
+    const elapsed = now.getTime() - at.getTime()
+    if (elapsed < MINUTE_MS) return "just now"
+    if (elapsed < HOUR_MS) {
+      return `${countOf(Math.floor(elapsed / MINUTE_MS), "minute")} ago`
+    }
+    if (elapsed < 24 * HOUR_MS) {
+      return `${countOf(Math.floor(elapsed / HOUR_MS), "hour")} ago`
+    }
+  }
+  const days = Math.max(0, dayDifference(at, now))
+  if (days === 0) return "today"
+  if (days === 1) return "yesterday"
+  if (days < 60) return `${countOf(days, "day")} ago`
+  const months = Math.round(days / 30)
+  if (months < 24) return `${countOf(months, "month")} ago`
+  return `${countOf(Math.round(days / 365), "year")} ago`
 }

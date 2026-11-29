@@ -1,0 +1,165 @@
+@reference "../base.css";
+
+@layer components {
+  /* A currency row in the picker: the code in a fixed column so the names line up. */
+  [data-slot="currency-code"] {
+    @apply w-10 shrink-0 font-medium tabular-nums;
+  }
+
+  [data-slot="currency-name"] {
+    @apply truncate text-muted-foreground;
+  }
+}
+
+@layer components {
+  /* The icon picker, as shadcn's combobox-in-a-popover demo builds one: a trigger shaped
+     like SelectTrigger, and a PopoverContent with "p-0" holding a Command. The Command's
+     list is set out as a grid of icon cells; a cell takes shadcn's Calendar day
+     ("aspect-square ... rounded-lg", chosen "bg-primary text-primary-foreground"). */
+  [data-slot="popover-trigger"][data-kind="icon-picker"] {
+    @apply flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40;
+  }
+
+  [data-slot="icon-picker-value"] {
+    @apply flex min-w-0 items-center gap-2 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground;
+  }
+
+  [data-slot="popover-content"][data-kind="icon-picker"] {
+    @apply z-50 flex w-(--anchor-width) min-w-72 origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover p-0 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
+
+    & [data-slot="command"] {
+      @apply rounded-none!;
+    }
+
+    & [data-slot="command-list"] {
+      @apply max-h-60 p-1;
+    }
+
+    & [data-slot="command-list"],
+    & [data-slot="command-group"] {
+      @apply grid grid-cols-[repeat(auto-fill,minmax(--spacing(8),1fr))] gap-1;
+    }
+
+    & [data-slot="command-group"] {
+      @apply col-span-full p-0;
+    }
+
+    & [data-slot="command-group-label"] {
+      @apply col-span-full px-1;
+    }
+
+    & [data-slot="command-item"] {
+      @apply aspect-square justify-center rounded-lg! p-0;
+
+      &[data-current] {
+        @apply bg-primary text-primary-foreground;
+      }
+    }
+  }
+
+  [data-slot="icon-picker-hint"] {
+    @apply border-t px-3 py-2 text-xs text-muted-foreground;
+  }
+}
+
+@layer components {
+  /* A group of cards under one heading: CardTitle's type for the heading, CardDescription's
+     for the note beside it, the action at the far end. */
+  [data-slot="settings-group"] {
+    @apply flex flex-col gap-4;
+  }
+
+  [data-slot="settings-group-header"] {
+    @apply flex flex-wrap items-center gap-x-3 gap-y-1;
+
+    & > h2 {
+      @apply font-heading text-base leading-snug font-medium;
+    }
+  }
+
+  [data-slot="settings-group-note"] {
+    @apply text-sm text-muted-foreground;
+  }
+
+  [data-slot="settings-group-action"] {
+    @apply ml-auto;
+  }
+
+  /* A card with no title of its own (its group's heading names it): shadcn Card's box,
+     and CardFooter ("border-t bg-muted/50 p-4") for a closing note. */
+  [data-slot="settings-card"] {
+    @apply overflow-hidden rounded-xl bg-card text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)];
+
+    &[data-padded] {
+      @apply p-(--card-spacing);
+    }
+  }
+
+  [data-slot="settings-card-footer"] {
+    @apply border-t bg-muted/50 px-(--card-spacing) py-3 text-muted-foreground;
+  }
+
+  /* The base currency list: a Command set into the card, its list scrolling at a fixed
+     height. */
+  [data-slot="settings-card"][data-kind="currency-list"] {
+    & [data-slot="command"] {
+      @apply rounded-none! bg-transparent;
+    }
+
+    & [data-slot="command-list"] {
+      @apply max-h-80;
+    }
+
+    & [data-slot="command-item"] > [data-slot="badge"] {
+      @apply ml-auto;
+    }
+  }
+
+  /* A type's card: its category count beside the name in CardDescription's type. */
+  [data-slot="section-title-note"] {
+    @apply ml-2 text-sm font-normal text-muted-foreground;
+  }
+
+  /* A type's categories as shadcn Badges in a wrapping row: outline for the provided ones,
+     secondary for yours. "Add" is an outline badge with the dashed border shadcn's Tasks
+     filters use. */
+  [data-slot="category-chips"] {
+    @apply flex flex-wrap gap-2;
+
+    & [data-slot="badge"] {
+      @apply h-7 gap-1.5 px-2.5 [&>svg]:size-3.5! [&>svg]:text-muted-foreground;
+    }
+
+    & button[data-slot="badge"] {
+      @apply transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50;
+
+      &[data-dashed] {
+        @apply border-dashed;
+      }
+    }
+  }
+
+  /* The name (edit) and the cross (delete) inside one of your badges. */
+  [data-slot="chip-action"] {
+    @apply rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>svg]:size-3 [&>svg]:text-muted-foreground hover:[&>svg]:text-destructive;
+  }
+}
+
+@layer components {
+  /* Myra's usage: one block per limit window, its two meters side by side from "sm". */
+  [data-slot="usage-windows"] {
+    @apply grid gap-5;
+  }
+
+  [data-slot="usage-window-title"] {
+    @apply flex items-baseline gap-2 pb-2 font-medium;
+  }
+
+  [data-slot="usage-window-note"] {
+    @apply font-normal text-muted-foreground;
+  }
+
+  [data-slot="usage-meters"] {
+    @apply grid gap-x-10 gap-y-4 sm:grid-cols-2;
+  }
+}

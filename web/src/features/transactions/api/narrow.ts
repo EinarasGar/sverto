@@ -11,12 +11,8 @@ export function isGroupItem(
   return item.item_type === "group"
 }
 
-/**
- * `api.ts` is `@ts-nocheck`ed, so `IndividualTransactionItem` silently loses the
- * transaction union it declares it extends. This is the one place that reconstructs it,
- * behind a runtime check on the type tag, rather than the six scattered
- * `as unknown as` casts web_old needed.
- */
+// `api.ts` is `@ts-nocheck`ed, so `IndividualTransactionItem` loses the transaction union it
+// extends; this rebuilds it behind a runtime check on the type tag.
 export function asTransaction(
   item: CombinedTransactionItem
 ): RequiredIdentifiableTransaction | null {

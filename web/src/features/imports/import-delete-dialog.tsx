@@ -1,94 +1,62 @@
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import { toast } from "@/components/ui/toast"
+import { ConfirmDialog } from "@/components/primitives"
+import { toast } from "@/components/primitives/toast"
 import type { ImportSessionId, UserId } from "@/lib/query"
 
 import { useDeleteImportSession } from "./api"
+
+function bankLinkSentence(pendingBankLinks: number): string | null {
+  if (pendingBankLinks === 0) return null
+  if (pendingBankLinks === 1) {
+    return "Removes the bank account link waiting for it."
+  }
+  return `Removes the ${String(pendingBankLinks)} bank account links waiting for it.`
+}
 
 export function ImportDeleteDialog({
   userId,
   sessionId,
   lost,
   pendingBankLinks,
+  completed,
   open,
   onOpenChange,
   onDeleted,
 }: {
   userId: UserId
   sessionId: ImportSessionId
-  lost: string
+  lost: string | null
   pendingBankLinks: number
+  completed: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   onDeleted: () => void
 }) {
-  const remove = useDeleteImportSession(userId)
+  const removeAsync = useDeleteImportSession(userId).mutateAsync
+  const description = [
+    lost,
+    bankLinkSentence(pendingBankLinks),
+    completed ? "Transactions it applied stay in your ledger." : null,
+    "This cannot be undone.",
+  ]
+    .filter((sentence) => sentence !== null)
+    .join(" ")
 
   return (
-    <AlertDialog
+    <ConfirmDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!remove.isPending) onOpenChange(next)
-      }}
-    >
-      <AlertDialogContent className="rounded-sheet border border-border-strong bg-surface sm:max-w-md">
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-[14px] leading-[1.3] font-semibold">
-            Delete this import?
-          </AlertDialogTitle>
-        </AlertDialogHeader>
-        <div className="rounded-panel border border-negative-dim bg-surface px-[18px] pt-4 pb-[17px]">
-          <AlertDialogDescription className="text-[11.5px] leading-[1.6] text-pretty text-ink-2 sm:text-left">
-            {lost}
-            {pendingBankLinks === 0
-              ? null
-              : pendingBankLinks === 1
-                ? " The bank account link waiting for it is removed too."
-                : ` The ${String(pendingBankLinks)} bank account links waiting for it are removed too.`}
-          </AlertDialogDescription>
-          <p className="mt-[7px] text-[11.5px] leading-[1.6] text-pretty text-ink-3 sm:text-left">
-            Nothing in your ledger changes, including transactions this import
-            already applied.
-          </p>
-        </div>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={remove.isPending}>
-            Keep import
-          </AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            disabled={remove.isPending}
-            onClick={() => {
-              remove.mutate(
-                { sessionId },
-                {
-                  onSuccess: () => {
-                    toast.add({
-                      type: "success",
-                      timeout: 6000,
-                      title: "Import deleted",
-                    })
-                    onDeleted()
-                  },
-                  onSettled: () => {
-                    onOpenChange(false)
-                  },
-                }
-              )
-            }}
-          >
-            {remove.isPending ? "Deleting…" : "Delete import"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      onOpenChange={onOpenChange}
+      title="Delete this import?"
+      description={description}
+      confirmLabel="Delete import"
+      onConfirm={() =>
+        removeAsync({ sessionId }).then(
+          () => {
+            toast.add({ type: "success", title: "Import deleted" })
+            onDeleted()
+          },
+          () => undefined
+        )
+      }
+    />
   )
 }

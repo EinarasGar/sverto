@@ -5,7 +5,6 @@ import type {
   GetPortfolioOverview,
 } from "@/api"
 import type {
-  HistorySeries,
   HoldingsView,
   PortfolioOverviewView,
 } from "@/features/portfolio/api"
@@ -42,7 +41,7 @@ const ASSETS = [
   { asset_id: BTC, asset_type: 7, name: "Bitcoin", ticker: "BTC" },
 ]
 
-export const closedLot: AssetPortfolioPosition = {
+const closedLot: AssetPortfolioPosition = {
   add_date: "2025-11-08T00:00:00Z",
   add_price: 88.2,
   quantity_added: 10,
@@ -58,7 +57,7 @@ export const closedLot: AssetPortfolioPosition = {
   amount_left: 0,
 }
 
-export const openLot: AssetPortfolioPosition = {
+const openLot: AssetPortfolioPosition = {
   add_date: "2026-01-24T00:00:00Z",
   add_price: 92.1,
   quantity_added: 14,
@@ -151,7 +150,7 @@ const ibkrBtc: AssetPortfolio = {
   market_value: 28098,
 }
 
-export const overviewResponse: GetPortfolioOverview = {
+const overviewResponse: GetPortfolioOverview = {
   portfolios: {
     cash_portfolios: [
       {
@@ -182,27 +181,7 @@ export function holdingsFixture(): HoldingsView {
   return buildHoldingsView(holdingsResponse)
 }
 
-export const MORTGAGE = "dddddddd-0000-0000-0000-000000000000"
-
-/** A mortgage's negative cash pulls net worth below the assets beside it. */
-export function leveragedHoldingsFixture(): HoldingsView {
-  return buildHoldingsView({
-    ...holdingsResponse,
-    holdings: [
-      ...holdingsResponse.holdings,
-      { account_id: MORTGAGE, asset_id: GBP, units: -30000, value: -30000 },
-    ],
-    lookup_tables: {
-      accounts: [
-        ...ACCOUNTS,
-        { account_id: MORTGAGE, account_type: 1, name: "Halifax Mortgage" },
-      ],
-      assets: ASSETS,
-    },
-  })
-}
-
-export const HOUSE_ACCOUNT = "eeeeeeee-0000-0000-0000-000000000000"
+const HOUSE_ACCOUNT = "eeeeeeee-0000-0000-0000-000000000000"
 export const LINKED_MORTGAGE = "ffffffff-0000-0000-0000-000000000000"
 export const CREDIT_CARD = "abababab-0000-0000-0000-000000000000"
 export const HOUSE = 11
@@ -277,52 +256,4 @@ export function assetOverviewFixture(): PortfolioOverviewView {
     },
     { kind: "asset", assetId: VWRP }
   )
-}
-
-export function emptyHoldingsFixture(): HoldingsView {
-  return buildHoldingsView({
-    holdings: [],
-    lookup_tables: { accounts: [], assets: [] },
-  })
-}
-
-export function emptyOverviewFixture(): PortfolioOverviewView {
-  return buildPortfolioOverviewView(
-    {
-      portfolios: { cash_portfolios: [], asset_portfolios: [] },
-      lookup_tables: { accounts: [], assets: [] },
-    },
-    { kind: "portfolio" }
-  )
-}
-
-export function emptyHistoryFixture(): HistorySeries {
-  return {
-    range: "1m",
-    points: [],
-    first: null,
-    last: null,
-    min: null,
-    max: null,
-    change: null,
-    changeRatio: null,
-    isEmpty: true,
-  }
-}
-
-export function historyFixture(): HistorySeries {
-  return {
-    range: "1m",
-    points: [
-      { timestamp: 1_782_000_000_000, value: 34000 },
-      { timestamp: 1_784_000_000_000, value: 36189.2 },
-    ],
-    first: 34000,
-    last: 36189.2,
-    min: 34000,
-    max: 36189.2,
-    change: 2189.2,
-    changeRatio: 0.0644,
-    isEmpty: false,
-  }
 }

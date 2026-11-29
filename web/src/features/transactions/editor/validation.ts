@@ -1,19 +1,48 @@
 import type { TransactionInput } from "@/api"
 import type { TransactionTypeTag } from "@/lib/domain/transaction-types"
 import { validateTransactionInputOfType } from "@/lib/domain/transaction-types"
-import { toFormErrors } from "@/lib/errors"
+import { normalizeError, toFormErrors } from "@/lib/errors"
 
 import { buildCandidate } from "./candidate"
 import type { EditorDraft } from "./draft"
 import { isBlankAmount, magnitudeOf, signedAmountOf } from "./draft"
 import type { EditorTypeView } from "./layout"
 
-export const MISSING_ACCOUNT = "Pick an account."
-export const MISSING_ASSET = "Pick an asset."
+export const MISSING_ACCOUNT = "Choose an account."
+export const MISSING_ASSET = "Choose an asset."
+export const MISSING_CURRENCY = "Choose a currency."
 export const MISSING_AMOUNT = "Enter an amount."
-export const UNREADABLE_AMOUNT = "That is not a number."
-export const MISSING_CATEGORY = "Pick a category."
-export const MISSING_DATE = "Pick a date."
+export const UNREADABLE_AMOUNT = "Enter a number."
+export const ZERO_AMOUNT = "Enter more than zero."
+export const MISSING_CATEGORY = "Choose a category."
+export const MISSING_DATE = "Enter a date."
+export const DESCRIPTION_TOO_LONG =
+  "Keep the description to 500 characters or fewer."
+
+// The raw strings mirror the server's validation, so both sides are rewritten here.
+const DISPLAY_BY_ENDING: readonly (readonly [string, string])[] = [
+  ["must reference different accounts.", "Choose two different accounts."],
+  ["must reference the same account.", "Both sides must use the same account."],
+  ["must reference the same asset.", "Both sides must use the same currency."],
+  ["must have equal magnitude.", "Both sides must be the same amount."],
+  ["Must be a positive value.", ZERO_AMOUNT],
+  ["Must be a negative value.", ZERO_AMOUNT],
+  ["Must not be zero.", ZERO_AMOUNT],
+  ["Must be between 1 and 500 characters.", DESCRIPTION_TOO_LONG],
+]
+
+function displayMessage(message: string): string {
+  const match = DISPLAY_BY_ENDING.find(([ending]) => message.endsWith(ending))
+  return match === undefined ? message : match[1]
+}
+
+function displayErrors(errors: EditorFieldErrors): EditorFieldErrors {
+  const shown: Record<string, string[]> = {}
+  for (const [field, messages] of Object.entries(errors)) {
+    for (const message of messages) add(shown, field, displayMessage(message))
+  }
+  return shown
+}
 
 export type EditorFieldErrors = Readonly<Record<string, readonly string[]>>
 
@@ -34,10 +63,7 @@ function add(
   else if (!bucket.includes(message)) bucket.push(message)
 }
 
-/**
- * Runs ahead of the schema so an untouched control says "Pick an account." rather than
- * the type error a missing value would otherwise produce.
- */
+// Runs ahead of the schema so an untouched control gets a sentence, not a type error.
 export function missingFieldErrors(
   view: EditorTypeView,
   draft: EditorDraft
@@ -57,8 +83,16 @@ export function missingFieldErrors(
     const field = slot.shape.field
     if (entry.accountId === null)
       add(errors, `${field}.account_id`, MISSING_ACCOUNT)
-    if (entry.assetId === null) add(errors, `${field}.asset_id`, MISSING_ASSET)
-    if (signedAmountOf(slot.shape, entry) === undefined) {
+    if (entry.assetId === null) {
+      add(
+        errors,
+        `${field}.asset_id`,
+        slot.currencyOnly ? MISSING_CURRENCY : MISSING_ASSET
+      )
+    }
+    if (magnitudeOf(entry) === 0) {
+      add(errors, `${field}.amount`, ZERO_AMOUNT)
+    } else if (signedAmountOf(slot.shape, entry) === undefined) {
       add(
         errors,
         `${field}.amount`,
@@ -72,13 +106,18 @@ export function missingFieldErrors(
       add(errors, `fees[${String(index)}].account_id`, MISSING_ACCOUNT)
     }
     if (fee.assetId === null) {
-      add(errors, `fees[${String(index)}].asset_id`, MISSING_ASSET)
+      add(errors, `fees[${String(index)}].asset_id`, MISSING_CURRENCY)
     }
-    if (magnitudeOf(fee) === null) {
+    const magnitude = magnitudeOf(fee)
+    if (magnitude === null || magnitude === 0) {
       add(
         errors,
         `fees[${String(index)}].amount`,
-        isBlankAmount(fee) ? MISSING_AMOUNT : UNREADABLE_AMOUNT
+        magnitude === 0
+          ? ZERO_AMOUNT
+          : isBlankAmount(fee)
+            ? MISSING_AMOUNT
+            : UNREADABLE_AMOUNT
       )
     }
   })
@@ -109,7 +148,12 @@ export function validateDraft(
     }
   }
 
-  return { ok: false, value: null, fieldErrors, formErrors: [] }
+  return {
+    ok: false,
+    value: null,
+    fieldErrors: displayErrors(fieldErrors),
+    formErrors: [],
+  }
 }
 
 export interface ServerErrors {
@@ -118,13 +162,11 @@ export interface ServerErrors {
 }
 
 export const SHAPE_REJECTED =
-  "Sverto refused this transaction and cannot say which field is wrong. Nothing was saved. Check the amounts, accounts and assets, then try again."
+  "This transaction was rejected. Check the amounts, accounts and assets, then save again."
 
-/**
- * Server field paths are the same strings the client schema produces, so they attach to
- * the same inputs. The two form-level cases — a `body`/`transaction` blob and a
- * ValidationError with no field errors at all — become a banner instead of vanishing.
- */
+// Server field paths are the client schema's paths, so they attach to the same controls.
+// The rule messages are matched on the raw text: the shared mapper would replace them
+// with a generic sentence because they name wire fields.
 export function serverErrors(error: unknown): ServerErrors {
   if (error === null || error === undefined) {
     return { fieldErrors: {}, formErrors: [] }
@@ -132,42 +174,60 @@ export function serverErrors(error: unknown): ServerErrors {
   const form = toFormErrors(error, {
     fieldMessages: { transaction: SHAPE_REJECTED },
   })
-  return { fieldErrors: form.fieldErrors, formErrors: form.formErrors }
+  const normalized = normalizeError(error)
+  if (normalized.kind !== "validation") {
+    return { fieldErrors: {}, formErrors: form.formErrors }
+  }
+
+  const fieldErrors: Record<string, string[]> = {}
+  for (const [field, messages] of Object.entries(form.fieldErrors)) {
+    const raws = normalized.fieldErrors
+      .filter((entry) => entry.field === field)
+      .map((entry) => entry.message.trim())
+    const known = raws.filter((raw) => displayMessage(raw) !== raw)
+    for (const message of known.length > 0 ? known : messages) {
+      add(fieldErrors, field, displayMessage(message))
+    }
+  }
+
+  return { fieldErrors, formErrors: form.formErrors.map(displayMessage) }
 }
 
-export interface PartitionedServerErrors {
+export interface PartitionedErrors {
   readonly fieldErrors: EditorFieldErrors
   readonly messages: readonly string[]
 }
 
-export interface RenderedFields {
-  readonly roots: readonly string[]
-  readonly feeCount: number
+export function renderedFieldPaths(
+  view: EditorTypeView,
+  feeCount: number
+): readonly string[] {
+  const paths = ["date"]
+  if (view.showsCategory) paths.push("category_id")
+  if (view.showsDescription) paths.push("description")
+  if (view.showsOriginAsset) paths.push("origin_asset_id")
+  for (const slot of view.slots) {
+    const field = slot.shape.field
+    paths.push(`${field}.account_id`, `${field}.asset_id`, `${field}.amount`)
+  }
+  for (let index = 0; index < feeCount; index += 1) {
+    const fee = `fees[${String(index)}]`
+    paths.push(`${fee}.account_id`, `${fee}.asset_id`, `${fee}.amount`)
+  }
+  return paths
 }
 
-const FEE_PATH = /^fees\[(\d+)]/
-
-function isAttachable(field: string, rendered: RenderedFields): boolean {
-  const fee = FEE_PATH.exec(field)
-  if (fee !== null) return Number(fee[1]) < rendered.feeCount
-  const root = field.split(/[.[]/)[0] ?? field
-  return root !== "fees" && rendered.roots.includes(root)
-}
-
-/**
- * The server can name a field the current type does not put on screen, and a message with
- * nowhere to attach used to vanish — the save then looked like it did nothing at all.
- * Anything unattachable is promoted to the form-level banner instead.
- */
-export function orphanServerErrors(
+// An error whose field has no control on screen goes to the form alert, so a refused
+// save never looks like it did nothing.
+export function partitionErrors(
   fieldErrors: EditorFieldErrors,
-  rendered: RenderedFields
-): PartitionedServerErrors {
+  rendered: readonly string[]
+): PartitionedErrors {
   const attached: Record<string, string[]> = {}
   const messages: string[] = []
 
   for (const [field, fieldMessages] of Object.entries(fieldErrors)) {
-    if (isAttachable(field, rendered)) {
+    if (rendered.includes(field)) {
       attached[field] = [...fieldMessages]
       continue
     }

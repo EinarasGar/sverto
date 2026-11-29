@@ -13,8 +13,6 @@ import { moneyText, parseMoney } from "./money"
 
 export type EditorSlotKey = "primary" | "counter"
 
-export const EDITOR_SLOT_KEYS = ["primary", "counter"] as const
-
 export type EditorFlow = "out" | "in"
 
 export interface EditorSlotShape {
@@ -46,7 +44,6 @@ export interface EditorFeeDraft {
 export interface EditorDraft {
   readonly type: TransactionTypeTag | null
   readonly date: number | null
-  readonly dateText: string
   readonly slots: Readonly<Record<EditorSlotKey, EditorEntryDraft>>
   readonly categoryId: number | null
   readonly description: string
@@ -62,10 +59,6 @@ export const EMPTY_ENTRY_DRAFT: EditorEntryDraft = {
   entryId: null,
 }
 
-/**
- * The draft keeps the characters typed, not a number: "42." and "0.0" are states a user
- * passes through, and rounding them into a number and back would edit the field under them.
- */
 export function magnitudeOf(input: { amountText: string }): number | null {
   const value = parseMoney(input.amountText)
   return value === null ? null : Math.abs(value)
@@ -146,13 +139,11 @@ function retarget(
 
 export function emptyDraft(input: {
   date: number
-  dateText: string
   type?: TransactionTypeTag | null
 }): EditorDraft {
   const draft: EditorDraft = {
     type: null,
     date: input.date,
-    dateText: input.dateText,
     slots: { primary: EMPTY_ENTRY_DRAFT, counter: EMPTY_ENTRY_DRAFT },
     categoryId: null,
     description: "",
@@ -163,11 +154,8 @@ export function emptyDraft(input: {
   return type === null ? draft : withType(draft, type)
 }
 
-/**
- * Switching type never discards a value: both slots survive in the draft even while the
- * new type renders only one of them, so switching back restores what was typed. Only the
- * entry ids are dropped — they identify rows of the shape being left behind.
- */
+// Both slots survive a type change so switching back restores them; entry ids do not,
+// since they name rows of the old shape.
 export function withType(
   draft: EditorDraft,
   type: TransactionTypeTag
@@ -209,10 +197,6 @@ export function mirrorSlot(
   }
 }
 
-/**
- * Everything that identifies *this* transaction goes; everything that describes the run
- * of them — type, accounts, assets, date — stays, because that is what "add another" means.
- */
 export function clearedForNext(draft: EditorDraft): EditorDraft {
   return {
     ...draft,
@@ -259,8 +243,7 @@ function originAssetIdOf(
 }
 
 export function draftFromTransaction(
-  transaction: RequiredIdentifiableTransaction,
-  dateText: string
+  transaction: RequiredIdentifiableTransaction
 ): EditorDraft {
   const slots: Record<EditorSlotKey, EditorEntryDraft> = {
     primary: EMPTY_ENTRY_DRAFT,
@@ -289,7 +272,6 @@ export function draftFromTransaction(
   return {
     type: transaction.type,
     date: transaction.date,
-    dateText,
     slots,
     categoryId: categoryIdOf(transaction),
     description: descriptionOf(transaction),

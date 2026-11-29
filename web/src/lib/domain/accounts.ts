@@ -1,12 +1,5 @@
-/**
- * EDITORIAL TAXONOMY — NOT A SERVER CONCEPT.
- *
- * The backend has no account class, no is-liability flag and exactly one seeded
- * `account_liquidity_type` ("Liquid"), so neither the four asset-class groups nor
- * the "liquid today" figure can come from the API.
- * This module is the single source of truth for that mapping. Change it here and
- * every screen changes with it; never re-derive a class in a screen.
- */
+// Editorial taxonomy, not a server concept: the backend has no account class or
+// liability flag. Never re-derive a class in a screen.
 
 export type AccountClass =
   "cash" | "investments" | "property" | "other" | "liabilities"
@@ -27,11 +20,6 @@ export const ACCOUNT_CLASS_LABELS: Record<AccountClass, string> = {
   liabilities: "Liabilities",
 }
 
-/**
- * Where an account type we have never seen lands. The twelve seeded types all map
- * to one of the four designed groups; "other" only ever appears if the backend
- * adds another, which is exactly when a visible group beats a silent guess.
- */
 export const UNCLASSIFIED_ACCOUNT_CLASS: AccountClass = "other"
 
 export interface AccountTypeRef {
@@ -43,11 +31,9 @@ export interface AccountTypeTaxonomy {
   id: number
   name: string
   accountClass: AccountClass
-  /** Spendable today. Deliberately independent of `accountClass` so the two can diverge. */
   liquid: boolean
 }
 
-/** `GET /api/accounts/types`, seeded by `20260328000000_seed_reference_data.sql:23-35` and `20261121000000_add_properties.sql`. */
 export const SEEDED_ACCOUNT_TYPES: readonly AccountTypeTaxonomy[] = [
   { id: 1, name: "Current", accountClass: "cash", liquid: true },
   { id: 2, name: "Savings", accountClass: "cash", liquid: true },
@@ -85,10 +71,8 @@ function normaliseTypeName(name: string): string {
   return name.trim().toLowerCase()
 }
 
-/**
- * Name first so a re-seeded id cannot silently reclassify an account; id second so
- * a renamed type still resolves.
- */
+// Name first so a re-seeded id cannot silently reclassify an account; id second so
+// a renamed type still resolves.
 export function accountTypeTaxonomy(
   type: AccountTypeRef | null | undefined
 ): AccountTypeTaxonomy | null {
@@ -98,12 +82,6 @@ export function accountTypeTaxonomy(
     if (byName) return byName
   }
   return BY_ID.get(type.id) ?? null
-}
-
-export function isKnownAccountType(
-  type: AccountTypeRef | null | undefined
-): boolean {
-  return accountTypeTaxonomy(type) !== null
 }
 
 export function classifyAccountType(
@@ -122,12 +100,6 @@ export function isLiabilityClass(accountClass: AccountClass): boolean {
   return accountClass === "liabilities"
 }
 
-export function isLiabilityAccountType(
-  type: AccountTypeRef | null | undefined
-): boolean {
-  return isLiabilityClass(classifyAccountType(type))
-}
-
 export function accountClassRank(accountClass: AccountClass): number {
   const rank = ACCOUNT_CLASS_ORDER.indexOf(accountClass)
   return rank === -1 ? ACCOUNT_CLASS_ORDER.length : rank
@@ -140,7 +112,7 @@ export function compareAccountClasses(
   return accountClassRank(a) - accountClassRank(b)
 }
 
-/** `account.ownership_share` is a fraction, `0 < share <= 1` (initial.sql:150,156). */
+// `ownership_share` is a fraction, 0 < share <= 1.
 const FULL_OWNERSHIP_SHARE = 1
 
 export function isJointAccount(ownershipShare: number): boolean {
@@ -149,7 +121,6 @@ export function isJointAccount(ownershipShare: number): boolean {
   )
 }
 
-/** Feed to `<Figure kind="percent">`, which owns the rounding. */
 export function ownershipSharePercent(ownershipShare: number): number {
   return ownershipShare * 100
 }

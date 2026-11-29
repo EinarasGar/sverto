@@ -1,23 +1,16 @@
 export const STATUS_WORDS = {
-  active: { label: "Active", tone: "text-positive", dot: "bg-positive" },
-  pending: { label: "Pending", tone: "text-attention", dot: "bg-attention" },
-  needsAttention: {
-    label: "Needs attention",
-    tone: "text-negative",
-    dot: "bg-negative",
-  },
-  paused: { label: "Paused", tone: "text-ghost", dot: "bg-ghost" },
-  notLinked: { label: "Not linked", tone: "text-ghost", dot: "bg-ghost" },
-  unreviewed: { label: "Unreviewed", tone: "text-ghost", dot: "bg-ghost" },
+  active: "Active",
+  pending: "Pending",
+  needsAttention: "Needs attention",
+  paused: "Paused",
+  revoked: "Revoked",
+  neverSynced: "Never synced",
+  notLinked: "Not linked",
+  unreviewed: "Unreviewed",
 } as const
 
 export type StatusWord = keyof typeof STATUS_WORDS
 
-export const META_CHIP_TONES = {
-  ghost: "text-ghost",
-  brand: "text-brand",
-  ink: "text-ink-2",
-  attention: "text-attention",
-} as const
-
-export type MetaChipTone = keyof typeof META_CHIP_TONES
+export function syncedLabel(stamp: string): string {
+  return `Synced ${stamp}`
+}

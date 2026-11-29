@@ -4,8 +4,7 @@ import {
   DESTINATIONS,
   destinationFor,
   isDestinationActive,
-  RAIL_NAV,
-  TAB_NAV,
+  navBadgeText,
   titleForPathname,
 } from "./navigation"
 
@@ -27,6 +26,7 @@ describe("navigation model", () => {
     expect(destinationFor("/")?.id).toBe("dashboard")
     expect(destinationFor("/transactions")?.id).toBe("transactions")
     expect(destinationFor("/settings/categories")?.id).toBe("settings")
+    expect(destinationFor("/properties/abc")?.id).toBe("accounts")
     expect(destinationFor("/nope")).toBeUndefined()
   })
 
@@ -35,16 +35,8 @@ describe("navigation model", () => {
     expect(titleForPathname("/nope")).toBe("Sverto")
   })
 
-  it("puts the review badge on the ledger rail item and the review tab", () => {
-    expect(
-      RAIL_NAV.filter((item) => item.badge).map((item) => item.id)
-    ).toEqual(["transactions"])
-    expect(TAB_NAV.map((item) => item.id)).toEqual([
-      "dashboard",
-      "transactions",
-      "review",
-      "portfolio",
-      "myra",
-    ])
+  it("caps the badge text", () => {
+    expect(navBadgeText(4)).toBe("4")
+    expect(navBadgeText(120)).toBe("99+")
   })
 })

@@ -23,6 +23,7 @@ import type {
   ImportSessionStatus,
   ImportUnstageableGroup,
 } from "@/api"
+import { TEST_USER_ID } from "@/auth/test-harness"
 
 const endpoints = vi.hoisted(() => ({
   listImportSessions: vi.fn(),
@@ -66,7 +67,13 @@ vi.mock("@/features/uploads/api/upload-file", async (importOriginal) => ({
   uploadFile,
 }))
 
-const { renderImports, TEST_USER_ID } = await import("./test-harness")
+const { renderImports } = await import("./test-harness")
+
+function fileInput(): HTMLInputElement {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')
+  if (input === null) throw new Error("no file input")
+  return input
+}
 
 const CREATED_AT = "2026-10-19T14:32:00Z"
 
@@ -232,25 +239,19 @@ describe("the imports list", () => {
     const user = userEvent.setup()
     const { router } = renderImports("/imports")
 
-    const [headerAction] = await screen.findAllByRole("button", {
-      name: "New import",
-    })
-    await user.click(headerAction as HTMLElement)
+    await user.click(await screen.findByRole("button", { name: "New import" }))
 
-    expect(await screen.findByText("Add the files to import")).toBeVisible()
+    expect(await screen.findByText("Drop statements here")).toBeVisible()
     expect(endpoints.createImportSession).toHaveBeenCalledWith(TEST_USER_ID)
     expect(router.state.location.pathname).toBe("/imports/s-new")
-    expect(screen.getByText("Waiting for files")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Choose files" })).toBeVisible()
   })
 
   it("asks to turn on AI features before starting an import", async () => {
     const user = userEvent.setup()
     renderImports("/imports", { aiFeaturesEnabled: false })
 
-    const [headerAction] = await screen.findAllByRole("button", {
-      name: "New import",
-    })
-    await user.click(headerAction as HTMLElement)
+    await user.click(await screen.findByRole("button", { name: "New import" }))
 
     expect(await screen.findByRole("alertdialog")).toBeVisible()
     expect(endpoints.createImportSession).not.toHaveBeenCalled()
@@ -310,9 +311,7 @@ describe("an import session", () => {
     renderImports("/imports/s-1")
 
     expect(
-      await screen.findByText(
-        /They are read day first, so 03\/11 is 3 November/
-      )
+      await screen.findByText("Dates read day first: 03/11 is 3 November.")
     ).toBeVisible()
     await user.click(
       await screen.findByRole("button", {
@@ -340,14 +339,11 @@ describe("an import session", () => {
     endpoints.getImportSession.mockResolvedValue({ data: failed })
     renderImports("/imports/s-1")
 
-    const row = await screen.findByText(
-      "Your AI usage limit was reached. Retry later."
-    )
-    await user.click(
-      within(row.parentElement as HTMLElement).getByRole("button", {
-        name: "Retry categorizing",
-      })
-    )
+    expect(await screen.findByText("Categorising failed")).toBeVisible()
+    expect(
+      screen.getByText("Your AI usage limit was reached. Retry later.")
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Retry categorising" }))
 
     expect(endpoints.retryClassification).toHaveBeenCalledWith(
       TEST_USER_ID,
@@ -392,7 +388,7 @@ describe("an import session", () => {
   it("attaches an uploaded file to the import", async () => {
     uploadFile.mockResolvedValue("f-new")
     endpoints.attachFiles.mockResolvedValue({ data: [attached("f-new")] })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
     renderImports("/imports/s-1")
 
     await screen.findByText("statement.csv")
@@ -400,7 +396,7 @@ describe("an import session", () => {
       data: detail("parsing", [attached("f-1"), attached("f-new")]),
     })
     await user.upload(
-      screen.getByLabelText("Choose files"),
+      fileInput(),
       new File(["date,amount"], "new.csv", { type: "text/csv" })
     )
 
@@ -413,12 +409,12 @@ describe("an import session", () => {
   it("uploads a statement the browser cannot name a type for", async () => {
     uploadFile.mockResolvedValue("f-new")
     endpoints.attachFiles.mockResolvedValue({ data: [attached("f-new")] })
-    const user = userEvent.setup()
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
     renderImports("/imports/s-1")
 
     await screen.findByText("statement.csv")
     const statement = new File(["OFXHEADER:100"], "statement.ofx", { type: "" })
-    await user.upload(screen.getByLabelText("Choose files"), statement)
+    await user.upload(fileInput(), statement)
 
     await waitFor(() => {
       expect(uploadFile).toHaveBeenCalledWith(
@@ -437,7 +433,7 @@ describe("an import session", () => {
     )
     const dialog = await screen.findByRole("alertdialog")
     expect(dialog).toHaveTextContent(
-      "The import and the files uploaded to it are deleted."
+      "Its uploaded files are deleted too. This cannot be undone."
     )
     expect(dialog).not.toHaveTextContent(/link/)
     expect(endpoints.deleteImportSession).not.toHaveBeenCalled()
@@ -509,7 +505,7 @@ describe("an import session", () => {
     renderImports("/imports/s-1")
 
     expect(await screen.findByText("Which account is “Current”?")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Link" }))
+    await user.click(screen.getByRole("button", { name: "Link account" }))
 
     await waitFor(() => {
       expect(endpoints.answerAsk).toHaveBeenCalledTimes(2)
@@ -543,7 +539,9 @@ describe("an import session", () => {
       .mockRejectedValueOnce(notOpen())
     renderImports("/imports/s-1")
 
-    await user.click(await screen.findByRole("button", { name: "Link" }))
+    await user.click(
+      await screen.findByRole("button", { name: "Link account" })
+    )
 
     await waitFor(() => {
       expect(endpoints.answerAsk).toHaveBeenCalledTimes(2)
@@ -564,7 +562,7 @@ describe("an import session", () => {
     renderImports("/imports/s-1")
 
     await user.click(
-      await screen.findByRole("button", { name: "Don’t import" })
+      await screen.findByRole("button", { name: "Leave account out" })
     )
 
     await waitFor(() => {
@@ -626,18 +624,22 @@ describe("an import session", () => {
     renderImports("/imports/s-1")
 
     expect(await screen.findByText("Which asset is “SPX500”?")).toBeVisible()
-    expect(screen.getByRole("button", { name: "Link" })).toBeDisabled()
-    await user.click(
-      screen.getByRole("button", { name: "Leave this asset out" })
+    expect(screen.getByRole("button", { name: "Link asset" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
     )
+    await user.click(screen.getByRole("button", { name: "Leave asset out" }))
 
     expect(endpoints.answerAsk).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole("alertdialog")
     expect(
-      await screen.findByText(
-        "2 rows of this import move “SPX500”. 1 row moves nothing else and will not be imported. On the other 1 row, what was paid for it or received from it is recorded as a transfer. Balances stated for it are not checked, and this answer can’t be changed afterwards."
+      await within(dialog).findByText(
+        "2 rows of this import move “SPX500”. 1 row moves nothing else and will not be imported. On the other 1 row, what was paid for it or received from it is recorded as a transfer. Balances stated for it are not checked, and this answer cannot be changed afterwards."
       )
     ).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Leave it out" }))
+    await user.click(
+      within(dialog).getByRole("button", { name: "Leave asset out" })
+    )
 
     await waitFor(() => {
       expect(endpoints.answerAsk).toHaveBeenCalledWith(
@@ -724,6 +726,7 @@ describe("an import session", () => {
       data: [waiting("f-1", "SWIFT Transfer"), waiting("f-2", "Card payment")],
     })
     renderImports("/imports/s-1")
+    await user.click(await screen.findByRole("button", { name: /^2 rows/ }))
     expect(await screen.findByText("SWIFT Transfer")).toBeVisible()
 
     endpoints.getImportSession.mockResolvedValue({
@@ -791,7 +794,6 @@ describe("an import session", () => {
   }
 
   it("lists what the import would write and lets a row be skipped", async () => {
-    giveElementsHeight(480)
     const classified = classifiedDetail()
     classified.counts = { ...classified.counts, add: 1, unstageable: 1 }
     endpoints.getImportSession.mockResolvedValue({ data: classified })
@@ -816,16 +818,18 @@ describe("an import session", () => {
       screen.getByText("Withholding tax without a dividend.")
     ).toBeVisible()
     await userEvent.click(
-      screen.getByRole("button", { name: /^Skip Tesco on 1 Feb/ })
+      screen.getByRole("button", { name: /^Choices for Tesco on 1 Feb/ })
     )
-    expect(endpoints.setItemsVerb).toHaveBeenCalledWith(TEST_USER_ID, "s-1", {
-      item_ids: ["row-1"],
-      verb: "skip",
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Skip" }))
+    await waitFor(() => {
+      expect(endpoints.setItemsVerb).toHaveBeenCalledWith(TEST_USER_ID, "s-1", {
+        item_ids: ["row-1"],
+        verb: "skip",
+      })
     })
   })
 
   it("applying sends the proposal that was reviewed", async () => {
-    giveElementsHeight(480)
     const ready = classifiedDetail()
     ready.session.status = "proposal_ready"
     endpoints.getImportSession.mockResolvedValue({ data: ready })
@@ -837,15 +841,41 @@ describe("an import session", () => {
     })
     renderImports("/imports/s-1")
 
-    expect(
-      await screen.findByText(
-        "Applying adds 1 transaction; 1 row already in your ledger."
-      )
-    ).toBeVisible()
     await userEvent.click(
-      screen.getByRole("button", { name: "Apply to ledger" })
+      await screen.findByRole("button", { name: "Add 1 transaction" })
     )
-    await userEvent.click(await screen.findByRole("button", { name: "Apply" }))
+
+    await waitFor(() => {
+      expect(endpoints.applyImportSession).toHaveBeenCalledWith(
+        TEST_USER_ID,
+        "s-1",
+        { fingerprint: "fp-1" }
+      )
+    })
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+  })
+
+  it("an import that deletes from the ledger asks before it is applied", async () => {
+    const ready = classifiedDetail()
+    ready.session.status = "proposal_ready"
+    endpoints.getImportSession.mockResolvedValue({ data: ready })
+    endpoints.listItems.mockResolvedValue({
+      data: {
+        ...itemsPage([tescoRow(), tescoRow({ id: "row-2", verb: "delete" })]),
+        fingerprint: "fp-1",
+      },
+    })
+    renderImports("/imports/s-1")
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Apply 2 changes" })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    expect(dialog).toHaveTextContent("Adds 1 transaction, deletes 1.")
+    expect(endpoints.applyImportSession).not.toHaveBeenCalled()
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Apply import" })
+    )
 
     expect(endpoints.applyImportSession).toHaveBeenCalledWith(
       TEST_USER_ID,
@@ -855,7 +885,6 @@ describe("an import session", () => {
   })
 
   it("starting balances wait for a decision, one by one or all at once", async () => {
-    giveElementsHeight(480)
     const ready = classifiedDetail()
     ready.session.status = "proposal_ready"
     endpoints.getImportSession.mockResolvedValue({ data: ready })
@@ -872,27 +901,29 @@ describe("an import session", () => {
     renderImports("/imports/s-1")
 
     expect(
-      await screen.findByText("Decide the starting balances first.")
+      await screen.findByRole("button", { name: "Decide 2 starting balances" })
     ).toBeVisible()
     expect(
-      screen.getByRole("button", { name: "Apply to ledger" })
-    ).toBeDisabled()
+      screen.queryByRole("button", { name: /^Add 3 transactions/ })
+    ).not.toBeInTheDocument()
     const starts = within(
-      screen.getByRole("list", { name: "Starting balances" })
+      screen.getByRole("table", { name: "Starting balances" })
     )
-    expect(starts.getAllByRole("listitem")).toHaveLength(2)
+    expect(starts.getAllByRole("rowheader")).toHaveLength(2)
 
-    await userEvent.click(screen.getByRole("button", { name: "Add all" }))
+    await userEvent.click(
+      screen.getByRole("button", { name: "Add all starting balances" })
+    )
     expect(endpoints.setItemsVerb).toHaveBeenCalledWith(TEST_USER_ID, "s-1", {
       item_ids: ["start-1", "start-2"],
       verb: "add",
     })
 
-    const [leaveOutFirst] = starts.getAllByRole("button", {
-      name: /^Leave out the starting balance/,
+    const [skipFirst] = starts.getAllByRole("button", {
+      name: /^Skip the starting balance/,
     })
-    if (leaveOutFirst === undefined) throw new Error("no Leave out button")
-    await userEvent.click(leaveOutFirst)
+    if (skipFirst === undefined) throw new Error("no Skip button")
+    await userEvent.click(skipFirst)
     expect(endpoints.setItemsVerb).toHaveBeenLastCalledWith(
       TEST_USER_ID,
       "s-1",
@@ -900,8 +931,7 @@ describe("an import session", () => {
     )
   })
 
-  it("a transfer joined from two rows can be kept apart", async () => {
-    giveElementsHeight(480)
+  it("a transfer joined from two rows can be imported separately", async () => {
     const ready = classifiedDetail()
     ready.session.status = "proposal_ready"
     endpoints.getImportSession.mockResolvedValue({ data: ready })
@@ -916,23 +946,35 @@ describe("an import session", () => {
     })
     renderImports("/imports/s-1")
 
-    const [keepApart, ...others] = await screen.findAllByRole("button", {
-      name: /^Keep apart /,
+    const [joined, plain] = await screen.findAllByRole("button", {
+      name: /^Choices for Tesco/,
     })
-    if (keepApart === undefined) throw new Error("no Keep apart button")
-    expect(others).toHaveLength(0)
-    expect(screen.getByText(/^Moved between your accounts/)).toBeVisible()
+    if (joined === undefined || plain === undefined) {
+      throw new Error("no row choices")
+    }
+    expect(screen.getByText(/Joined transfer/)).toBeVisible()
 
-    await userEvent.click(keepApart)
-    expect(endpoints.setItemsVerb).toHaveBeenLastCalledWith(
-      TEST_USER_ID,
-      "s-1",
-      { item_ids: ["joined-1"], verb: "apart" }
+    await userEvent.click(plain)
+    expect(await screen.findByRole("menuitem", { name: "Skip" })).toBeVisible()
+    expect(
+      screen.queryByRole("menuitem", { name: "Import separately" })
+    ).not.toBeInTheDocument()
+    await userEvent.keyboard("{Escape}")
+
+    await userEvent.click(joined)
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Import separately" })
     )
+    await waitFor(() => {
+      expect(endpoints.setItemsVerb).toHaveBeenLastCalledWith(
+        TEST_USER_ID,
+        "s-1",
+        { item_ids: ["joined-1"], verb: "apart" }
+      )
+    })
   })
 
-  it("a possible duplicate links the chosen transaction or stays new", async () => {
-    giveElementsHeight(480)
+  it("a possible duplicate links the chosen transaction or is added as new", async () => {
     endpoints.getImportSession.mockResolvedValue({ data: classifiedDetail() })
     endpoints.listItems.mockResolvedValue({
       data: itemsPage([
@@ -957,8 +999,12 @@ describe("an import session", () => {
     })
     renderImports("/imports/s-1")
 
-    expect(await screen.findByText("Is this already recorded?")).toBeVisible()
-    await userEvent.click(screen.getByRole("button", { name: /^Same as / }))
+    expect(
+      await screen.findByRole("table", { name: "Possible duplicates" })
+    ).toBeVisible()
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Same transaction as Tesco stores/ })
+    )
     expect(endpoints.setItemsVerb).toHaveBeenCalledWith(TEST_USER_ID, "s-1", {
       item_ids: ["row-1"],
       verb: "skip",
@@ -966,7 +1012,7 @@ describe("an import session", () => {
     })
 
     await userEvent.click(
-      screen.getByRole("button", { name: "It's a new transaction" })
+      screen.getByRole("button", { name: /as a new transaction$/ })
     )
     expect(endpoints.setItemsVerb).toHaveBeenLastCalledWith(
       TEST_USER_ID,
@@ -976,7 +1022,6 @@ describe("an import session", () => {
   })
 
   it("shows each account as balanced or names the period that is off", async () => {
-    giveElementsHeight(480)
     endpoints.getImportSession.mockResolvedValue({ data: classifiedDetail() })
     const page = itemsPage([tescoRow()])
     endpoints.listItems.mockResolvedValue({
@@ -1024,12 +1069,10 @@ describe("an import session", () => {
     renderImports("/imports/s-1")
 
     expect(await screen.findByText("Balanced")).toBeVisible()
-    expect(screen.getByText(/^Off by -60/)).toBeVisible()
-    expect(screen.getByText(/7 Jan to 14 Jan: -60/)).toBeVisible()
+    expect(screen.getByText(/^Off by −60/)).toBeVisible()
+    expect(screen.getByText(/7 Jan to 14 Jan: −60/)).toBeVisible()
     expect(
-      screen.getByText(
-        "2 account balances couldn't be checked: the statements give nothing to compare with."
-      )
+      screen.getByText("2 account balances could not be checked.")
     ).toBeVisible()
   })
 
@@ -1040,7 +1083,6 @@ describe("an import session", () => {
   }
 
   it("asks for a balance no statement states and checks the number entered", async () => {
-    giveElementsHeight(480)
     const detail = classifiedDetail()
     detail.open_asks = [
       {
@@ -1065,13 +1107,11 @@ describe("an import session", () => {
     const field = await screen.findByRole("textbox", {
       name: "Balance of Savings in GBP at the end of 31 Jan",
     })
-    expect(screen.queryByText(/couldn't be checked/)).toBeNull()
-    expect(
-      screen.queryByRole("list", { name: "Questions about this import" })
-    ).toBeNull()
+    expect(screen.queryByText(/could not be checked/)).toBeNull()
+    expect(screen.queryByRole("list", { name: "Questions" })).toBeNull()
 
     await userEvent.type(field, "1 234.56")
-    await userEvent.click(screen.getByRole("button", { name: "Check" }))
+    await userEvent.click(screen.getByRole("button", { name: "Check balance" }))
     expect(endpoints.answerAsk).toHaveBeenCalledWith(
       TEST_USER_ID,
       "s-1",
@@ -1080,8 +1120,7 @@ describe("an import session", () => {
     )
   })
 
-  it("marks a ledger row the statement does not list for deletion and keeps it again", async () => {
-    giveElementsHeight(480)
+  it("marks a transaction the statement does not list for deletion and keeps it again", async () => {
     endpoints.getImportSession.mockResolvedValue({ data: classifiedDetail() })
     const page = (deleting: boolean) => ({
       ...itemsPage([tescoRow()]),
@@ -1135,7 +1174,7 @@ describe("an import session", () => {
 
     await userEvent.click(
       await screen.findByRole("button", {
-        name: "Delete 10 Jan groceries when the import is applied",
+        name: "Delete 10 Jan groceries on apply",
       })
     )
     expect(endpoints.answerAsk).toHaveBeenCalledWith(
@@ -1144,7 +1183,7 @@ describe("an import session", () => {
       "not_on_statement:tx-typed",
       { kind: "not_on_statement", choice: "delete" }
     )
-    expect(await screen.findByText("Deleted when you apply")).toBeVisible()
+    expect(await screen.findByText("Deleted on apply")).toBeVisible()
     await userEvent.click(
       screen.getByRole("button", { name: "Keep 10 Jan groceries" })
     )
@@ -1157,7 +1196,6 @@ describe("an import session", () => {
   })
 
   it("offers an adjustment for a difference nothing explains and names statements that disagree", async () => {
-    giveElementsHeight(480)
     endpoints.getImportSession.mockResolvedValue({ data: classifiedDetail() })
     const adjustment = tescoRow({
       id: "adjust-1",
@@ -1212,13 +1250,13 @@ describe("an import session", () => {
     renderImports("/imports/s-1")
 
     expect(
-      await screen.findByText("31 Jan: two statements disagree by 5")
+      await screen.findByText(/^31 Jan: two statements disagree by 5\./)
     ).toBeVisible()
     expect(
-      screen.getAllByRole("button", { name: /^Add an adjustment of / })
+      screen.getAllByRole("button", { name: /^Add adjustment of / })
     ).toHaveLength(1)
     await userEvent.click(
-      screen.getByRole("button", { name: "Add an adjustment of 60 on 31 Jan" })
+      screen.getByRole("button", { name: "Add adjustment of 60 on 31 Jan" })
     )
     expect(endpoints.setItemsVerb).toHaveBeenLastCalledWith(
       TEST_USER_ID,
@@ -1228,7 +1266,6 @@ describe("an import session", () => {
   })
 
   it("asks for the open possible duplicate first where it may settle a difference", async () => {
-    giveElementsHeight(480)
     endpoints.getImportSession.mockResolvedValue({ data: classifiedDetail() })
     endpoints.listItems.mockResolvedValue({
       data: {
@@ -1265,33 +1302,36 @@ describe("an import session", () => {
 
     expect(
       await screen.findByText(
-        "A possible duplicate on these dates is still open. Answer it first; it may settle this."
+        "Settle the possible duplicate on these dates first."
       )
     ).toBeVisible()
     expect(
-      screen.queryByRole("button", { name: /^Add an adjustment of / })
+      screen.queryByRole("button", { name: /^Add adjustment of / })
     ).toBeNull()
   })
 
-  it("a pinned row can only be pinned the other way or released", async () => {
-    giveElementsHeight(480)
+  it("a row you chose for can only be chosen the other way or released", async () => {
     endpoints.getImportSession.mockResolvedValue({ data: classifiedDetail() })
     endpoints.listItems.mockResolvedValue({
       data: itemsPage([tescoRow({ verb: "skip", verb_locked: true })]),
     })
     renderImports("/imports/s-1")
 
-    expect(await screen.findByRole("img", { name: "Pinned" })).toBeVisible()
-    expect(
-      screen.queryByRole("button", { name: /^Skip Tesco/ })
-    ).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /^Add Tesco/ })).toBeVisible()
+    expect(await screen.findByText("Your choice")).toBeVisible()
+    expect(screen.getByText("Skipped")).toBeVisible()
     await userEvent.click(
-      screen.getByRole("button", { name: /^Undo pin on Tesco on 1 Feb/ })
+      screen.getByRole("button", { name: /^Choices for Tesco on 1 Feb/ })
     )
-    expect(endpoints.setItemsVerb).toHaveBeenCalledWith(TEST_USER_ID, "s-1", {
-      item_ids: ["row-1"],
-      verb: "auto",
+    expect(await screen.findByRole("menuitem", { name: "Add" })).toBeVisible()
+    expect(
+      screen.queryByRole("menuitem", { name: "Skip" })
+    ).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("menuitem", { name: "Undo choice" }))
+    await waitFor(() => {
+      expect(endpoints.setItemsVerb).toHaveBeenCalledWith(TEST_USER_ID, "s-1", {
+        item_ids: ["row-1"],
+        verb: "auto",
+      })
     })
   })
 })

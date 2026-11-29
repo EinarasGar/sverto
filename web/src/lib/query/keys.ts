@@ -22,6 +22,15 @@ export interface CursorPageParams {
   query?: string
 }
 
+export interface CombinedTransactionsParams extends CursorPageParams {
+  accountIds?: readonly AccountId[] | undefined
+  assetId?: AssetId | undefined
+  categoryIds?: readonly number[] | undefined
+  types?: readonly string[] | undefined
+  dateFrom?: number | undefined
+  dateTo?: number | undefined
+}
+
 export interface OffsetPageParams {
   count: number
   query?: string
@@ -195,7 +204,7 @@ export const queryKeys = {
 
       transactions: {
         all: () => transactionsRoot,
-        combined: (params: CursorPageParams) =>
+        combined: (params: CombinedTransactionsParams) =>
           [...transactionsRoot, "combined", params] as const,
         individual: {
           all: () => [...transactionsRoot, "individual"] as const,

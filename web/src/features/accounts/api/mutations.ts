@@ -96,7 +96,14 @@ function listKey(userId: UserId) {
   return queryKeys.user(userId).accounts.list()
 }
 
-export function useCreateAccount(userId: UserId) {
+export interface AccountMutationOptions {
+  suppressGlobalError?: boolean
+}
+
+export function useCreateAccount(
+  userId: UserId,
+  { suppressGlobalError = false }: AccountMutationOptions = {}
+) {
   const queryClient = useQueryClient()
   return useMutation(
     optimisticMutationOptions<AccountId, CreateAccountVariables>({
@@ -122,12 +129,19 @@ export function useCreateAccount(userId: UserId) {
         },
       ],
       invalidate: accountInvalidations(userId),
-      meta: { errorContext: "The account could not be created" },
+      meta: {
+        errorContext: "The account could not be created",
+        suppressGlobalError,
+      },
     })
   )
 }
 
-export function useUpdateAccount(userId: UserId, accountId: AccountId | null) {
+export function useUpdateAccount(
+  userId: UserId,
+  accountId: AccountId | null,
+  { suppressGlobalError = false }: AccountMutationOptions = {}
+) {
   const queryClient = useQueryClient()
   const detailKey = queryKeys
     .user(userId)
@@ -191,7 +205,10 @@ export function useUpdateAccount(userId: UserId, accountId: AccountId | null) {
         },
       ],
       invalidate: accountInvalidations(userId),
-      meta: { errorContext: "The account could not be saved" },
+      meta: {
+        errorContext: "The account could not be saved",
+        suppressGlobalError,
+      },
     })
   )
 }
@@ -222,7 +239,13 @@ export function useDeleteAccount(userId: UserId) {
           },
         },
       ],
-      invalidate: accountInvalidations(userId),
+      // The page of the account being deactivated is still mounted while this settles;
+      // refetching its detail would ask for an account the server no longer returns.
+      invalidate: [
+        queryKeys.user(userId).accounts.list(),
+        queryKeys.user(userId).portfolio.all(),
+        queryKeys.user(userId).properties.all(),
+      ],
       meta: { errorContext: "The account could not be deactivated" },
     })
   )

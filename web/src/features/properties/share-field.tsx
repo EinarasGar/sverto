@@ -1,98 +1,63 @@
-import {
-  formatSharePercent,
-  parseSharePercent,
-} from "@/features/accounts/account-form"
-import {
-  formatSharePercentLabel,
-  SHARE_ALL_MINE,
-  SHARE_HALF,
-} from "@/features/accounts/copy"
-import { Button } from "@/components/ui/button"
+import { useMemo } from "react"
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-
-function shareConsequence(raw: string): string | null {
-  const { percent } = parseSharePercent(raw)
-  if (percent === null) return null
-  if (percent >= 100) return "It is all yours."
-  return `Your accounts list and net worth count ${formatSharePercentLabel(percent)} of it. The figures on its page stay whole.`
-}
+} from "@ui-sdk/react/field"
+import {
+  createNumberInputController,
+  NumberInput,
+  NumberInputControl,
+  NumberInputGroup,
+} from "@ui-sdk/react/number-input"
 
 export function ShareField({
-  id,
   value,
   error,
+  description,
   onChange,
 }: {
-  id: string
   value: string
   error: string | undefined
+  description?: string
   onChange: (value: string) => void
 }) {
-  const consequence = shareConsequence(value)
+  const controller = useMemo(() => createNumberInputController(), [])
 
   return (
-    <Field data-invalid={error !== undefined}>
-      <FieldLabel
-        className="text-[11.5px] leading-none font-semibold text-ink-2"
-        htmlFor={id}
+    <Field invalid={error === undefined ? undefined : true}>
+      <FieldLabel>Your share (%)</FieldLabel>
+      <NumberInput
+        controller={controller}
+        value={value === "" ? null : Number(value)}
+        min={0}
+        max={100}
+        step={0.0001}
+        largeStep={1}
+        onValueChange={(next) => {
+          onChange(next === null ? "" : String(next))
+        }}
       >
-        Your share
-      </FieldLabel>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-[124px]">
-          <Input
-            id={id}
-            className="pr-8 text-right font-mono tabular-nums"
-            inputMode="decimal"
-            autoComplete="off"
-            value={value}
-            {...(error === undefined ? {} : { "aria-invalid": true })}
-            onChange={(event) => {
-              onChange(event.target.value)
+        <NumberInputGroup>
+          {/* Committed values snap to `step`, so it stays fine enough for 33.3333%; the
+              plain arrows move by whole percents instead. */}
+          <NumberInputControl
+            onKeyDown={(event) => {
+              if (event.altKey || event.shiftKey || event.metaKey) return
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
+              event.preventDefault()
+              const options = { large: true, event: event.nativeEvent }
+              if (event.key === "ArrowUp") controller.increment(options)
+              else controller.decrement(options)
             }}
           />
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 right-[13px] flex items-center font-mono text-[12.5px] leading-none font-medium text-ink-3"
-          >
-            %
-          </span>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            onChange(formatSharePercent(1))
-          }}
-        >
-          {SHARE_ALL_MINE}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            onChange(formatSharePercent(0.5))
-          }}
-        >
-          {SHARE_HALF}
-        </Button>
-      </div>
-      {consequence === null ? null : (
-        <FieldDescription className="text-[11.5px] leading-[1.5] text-pretty text-ink-3">
-          {consequence}
-        </FieldDescription>
+        </NumberInputGroup>
+      </NumberInput>
+      {description === undefined ? null : (
+        <FieldDescription>{description}</FieldDescription>
       )}
-      {error === undefined ? null : (
-        <FieldError className="text-[11.5px] leading-[1.5]">{error}</FieldError>
-      )}
+      {error === undefined ? null : <FieldError match>{error}</FieldError>}
     </Field>
   )
 }

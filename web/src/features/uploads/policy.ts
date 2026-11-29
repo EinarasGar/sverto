@@ -31,7 +31,7 @@ export const IMPORT_POLICY: UploadPolicy = {
   mimeTypes: null,
   maxBytes: MAX_UPLOAD_BYTES,
   accept: undefined,
-  typesLabel: "CSV, Excel, PDF, OFX and other statement files",
+  typesLabel: "CSV, Excel, PDF, OFX or a photo of a statement",
 }
 
 export const REJECTION_REASONS = {
@@ -85,14 +85,14 @@ export function checkFile(file: File, policy: UploadPolicy): FileVerdict {
     return {
       ok: false,
       reason: REJECTION_REASONS.type,
-      why: `Sverto reads ${policy.typesLabel}. This one is ${file.type === "" ? "of an unknown type" : file.type}.`,
+      why: `Not a supported file type. Use ${policy.typesLabel}.`,
     }
   }
   if (file.size <= 0) {
     return {
       ok: false,
       reason: REJECTION_REASONS.empty,
-      why: "This file is empty, so there is nothing to read.",
+      why: "This file is empty.",
     }
   }
   if (file.size > policy.maxBytes) {
@@ -108,8 +108,4 @@ export function checkFile(file: File, policy: UploadPolicy): FileVerdict {
 export function declaredMimeType(file: File): string {
   const type = baseMimeType(file.type)
   return type === "" ? "application/octet-stream" : type
-}
-
-export function isImageType(mimeType: string): boolean {
-  return baseMimeType(mimeType).startsWith("image/")
 }

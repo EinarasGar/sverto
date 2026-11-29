@@ -1,0 +1,213 @@
+@reference "../base.css";
+
+@layer components {
+  /* The row above the table, as the toolbar of shadcn's Tasks example: "flex flex-1
+     items-center gap-2", with the search field held to the data-table demo's "max-w-sm". */
+  [data-slot="ledger-toolbar"] {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
+  [data-slot="ledger-search"] {
+    @apply w-full md:w-72;
+  }
+
+  /* The filters keep to the right of the search field, as the Tasks toolbar keeps its
+     second group at the far end ("justify-between"). */
+  [data-slot="ledger-filters"] {
+    @apply flex flex-wrap items-center gap-2 md:ml-auto;
+  }
+
+  /* The filters, shown under the toolbar while the Filters button is on: a bordered box
+     ("rounded-lg border bg-card", as the table's own) holding one field per filter. */
+  [data-slot="ledger-filter-panel"] {
+    @apply grid items-start gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5;
+  }
+
+  /* A from and a to date beside their calendar button, sharing the field's width. */
+  [data-slot="ledger-date-range"] {
+    @apply flex items-center gap-1.5 text-muted-foreground;
+
+    & > [data-slot="date-picker-input"] {
+      @apply min-w-0 flex-1;
+    }
+  }
+
+  /* The ledger keeps every column on screen: a long description, or the two accounts of a
+     transfer, wrap instead of pushing the amounts out of view. */
+  [data-slot="ledger-table"] :is(th[scope="row"], [data-column="account"]) {
+    @apply whitespace-normal;
+  }
+
+  /* At full width, beside four other columns, the description keeps a readable width;
+     the accounts of a transfer are what gives way. */
+  [data-slot="ledger-table"] th[scope="row"] {
+    @apply xl:min-w-48;
+  }
+
+  /* The icon that leads a row, as the Tasks example leads a status with its icon
+     ("size-4 text-muted-foreground"), beside the description's one or two lines. */
+  [data-slot="ledger-description"] {
+    @apply flex items-center gap-3;
+
+    & > [data-slot="stack"] {
+      @apply min-w-0;
+    }
+  }
+
+  /* An account: its mark, then its name, on one line. */
+  [data-slot="ledger-account"] {
+    @apply inline-flex items-center gap-2 whitespace-nowrap;
+  }
+
+  /* Avatar, size sm ("size-6", fallback "text-xs"). An account's mark takes one of six
+     steps of the theme's emerald, picked from its id, so the marks tell accounts apart
+     without bringing a second hue onto the page. */
+  [data-slot="ledger-account"] > [data-slot="avatar"] {
+    @apply size-6 after:hidden;
+
+    & > [data-slot="avatar-fallback"] {
+      @apply text-[0.625rem] font-medium;
+    }
+
+    &[data-tone="0"] > [data-slot="avatar-fallback"] {
+      @apply bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300;
+    }
+
+    &[data-tone="1"] > [data-slot="avatar-fallback"] {
+      @apply bg-emerald-200 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-200;
+    }
+
+    &[data-tone="2"] > [data-slot="avatar-fallback"] {
+      @apply bg-emerald-300 text-emerald-950 dark:bg-emerald-800 dark:text-emerald-100;
+    }
+
+    &[data-tone="3"] > [data-slot="avatar-fallback"] {
+      @apply bg-emerald-400 text-emerald-950 dark:bg-emerald-700 dark:text-white;
+    }
+
+    &[data-tone="4"] > [data-slot="avatar-fallback"] {
+      @apply bg-emerald-700 text-white dark:bg-emerald-600 dark:text-emerald-950;
+    }
+
+    &[data-tone="5"] > [data-slot="avatar-fallback"] {
+      @apply bg-emerald-900 text-emerald-100 dark:bg-emerald-500 dark:text-emerald-950;
+    }
+  }
+
+  /* The two accounts of a transfer: one line when there is room, the second account on
+     its own line, behind its arrow, when there is not. */
+  [data-slot="ledger-route"] {
+    @apply flex flex-wrap items-center gap-x-2 gap-y-1;
+  }
+
+  [data-slot="ledger-route-end"] {
+    @apply inline-flex items-center gap-2 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground;
+  }
+
+  /* The amount is what a ledger is read for, so it carries more weight than the rest of
+     its row, as dashboard-01 sets its figures. */
+  [data-slot="ledger-table"] td[data-column="amount"] {
+    @apply font-medium;
+
+    /* A move between the user's own accounts changes nothing they have, so its amount
+       steps back to regular weight as well as muted text. So does the other side of an
+       exchange, under the amount it was exchanged for. */
+    & :is([data-slot="cell-muted"], [data-slot="cell-note"]) {
+      @apply font-normal;
+    }
+  }
+
+  /* What leads a row: its icon, or a group's chevron. An unreviewed row carries a dot on
+     that mark's corner, so what still needs a look can be read down one column. */
+  [data-slot="ledger-lead"] {
+    @apply relative flex shrink-0 items-center;
+
+    &[data-unreviewed]::after {
+      @apply absolute -top-1 -right-1 size-1.5 rounded-full bg-foreground ring-2 ring-card content-[''];
+    }
+  }
+
+  /* The column that holds an unreviewed row's one-click review: as narrow as its button,
+     just before the amount, so amounts keep the table's right edge and line up with each
+     day's total. */
+  [data-slot="ledger-table"] [data-column="review"] {
+    @apply w-px text-right;
+  }
+
+  /* A group leads with the chevron that opens it, in the icon's place: a 24px button
+     pulled in by its own padding so its glyph sits where an icon would. */
+  [data-slot="ledger-lead"] > [data-slot="row-expander"] {
+    @apply -mx-1;
+  }
+
+  [data-slot="row-icon"] {
+    @apply flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4;
+  }
+
+  /* A day's heading is structure, not a transaction, so it is shorter and smaller than
+     the rows under it: TableFooter's tint ("bg-muted/50 font-medium") at a label's size
+     ("text-xs"). */
+  [data-slot="ledger-table"] [data-slot="data-table-band"] {
+    @apply bg-muted/50 font-medium hover:bg-muted/50;
+
+    & > th {
+      @apply h-8 text-xs;
+    }
+  }
+
+  /* Day totals read as secondary, in shadcn's muted text colour. */
+  [data-slot="ledger-band-totals"] {
+    @apply text-muted-foreground;
+  }
+
+  /* A group's own transactions sit under its name, indented past it. */
+  [data-slot="ledger-table"] [data-slot="data-table-row"][data-depth="1"] {
+    @apply bg-muted/30;
+
+    & > th[scope="row"] {
+      @apply pl-6;
+    }
+  }
+
+  /* The count and the Load more button under the table, as the Tasks example's footer:
+     "flex items-center justify-between px-2" with the count in muted text. */
+  [data-slot="ledger-footer"] {
+    @apply flex items-center justify-between gap-3 px-2 text-sm text-muted-foreground;
+  }
+}
+
+@layer components {
+  /* The bar that acts on the ticked rows floats over the foot of the table, so it is in
+     reach wherever the list is scrolled to. First in the DOM so it is a short Tab away
+     from the row checkboxes; shown after the table. */
+  [data-slot="ledger-bulk-actions"] {
+    @apply pointer-events-none sticky bottom-4 z-10 order-1 flex justify-center;
+
+    /* Menubar's box ("flex items-center gap-0.5 rounded-lg p-1") on Tooltip's surface
+       ("bg-foreground text-background"), the one shadcn uses for something that must be
+       seen over whatever is under it. It arrives as Popover content does. */
+    & > [data-slot="toolbar"] {
+      @apply pointer-events-auto flex h-auto max-w-full animate-in flex-wrap items-center gap-0.5 rounded-lg bg-foreground p-1 text-background shadow-lg duration-200 fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none;
+    }
+
+    /* Its actions are ghost Buttons, tinted for the inverted surface as Tooltip tints its
+       Kbd ("bg-background/10"). */
+    & [data-slot="toolbar-button"] {
+      @apply h-8 gap-1 rounded-[min(var(--radius-md),12px)] border-transparent bg-transparent px-2.5 text-sm text-background hover:bg-background/10 hover:text-background dark:border-transparent dark:bg-transparent dark:hover:bg-background/10;
+
+      /* The surface is the other theme's, so Delete takes the other theme's destructive:
+         red-400 is the dark token and red-600 the light one. */
+      &[data-variant="destructive"] {
+        @apply text-red-400 hover:bg-red-400/15 hover:text-red-400 dark:text-red-600 dark:hover:bg-red-600/10 dark:hover:text-red-600;
+      }
+
+      &[data-size="icon-sm"] {
+        @apply size-8 px-0;
+      }
+    }
+  }
+
+  [data-slot="ledger-bulk-count"] {
+    @apply px-2.5 text-sm font-medium tabular-nums;
+  }
+}

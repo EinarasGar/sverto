@@ -1,0 +1,33 @@
+---
+import BaseLayout from "../layouts/base-layout.astro"
+import { LandingFooter } from "../landing/landing-footer"
+import { LandingHeader } from "../landing/landing-header"
+import { ArrowLink, Wrap } from "../landing/ui"
+---
+
+<BaseLayout
+  title="Page not found | Sverto"
+  description="This page does not exist on sverto.com."
+  ogImage="/og-sverto.png"
+  ogImageAlt="Sverto, an open-source personal finance app"
+>
+  <meta slot="head" name="robots" content="noindex" />
+  <LandingHeader />
+  <main>
+    <section class="sheet close">
+      <Wrap className="doc">
+        <h1>No such page.</h1>
+        <p class="lede">
+          The address may have changed, or it never existed. These do:
+        </p>
+        <ul class="missing">
+          <li><ArrowLink href="/">What Sverto is</ArrowLink></li>
+          <li><ArrowLink href="/#pricing">What it costs</ArrowLink></li>
+          <li><ArrowLink href="/privacy/">Privacy policy</ArrowLink></li>
+          <li><ArrowLink href="/terms/">Terms of service</ArrowLink></li>
+        </ul>
+      </Wrap>
+    </section>
+  </main>
+  <LandingFooter />
+</BaseLayout>

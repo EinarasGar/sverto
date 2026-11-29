@@ -75,10 +75,6 @@ export function toFormErrors(
   return { fieldErrors, formErrors, hasUnmappableErrors }
 }
 
-export function hasFieldError(error: unknown, field: string): boolean {
-  return toFieldErrors(error)[field] !== undefined
-}
-
 function resolveMessage(
   field: string,
   interpreted: InterpretedMessage,

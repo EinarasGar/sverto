@@ -6,19 +6,13 @@ export {
 } from "./properties"
 
 export type {
-  AddPropertyValuationVariables,
   CreatePropertyVariables,
-  DeletePropertyValuationVariables,
-  EditPropertyValuationVariables,
   PropertyLoanVariables,
   SetPropertyPurchaseDateVariables,
   UpdatePropertyVariables,
 } from "./mutations"
 export {
-  useAddPropertyValuation,
   useCreateProperty,
-  useDeletePropertyValuation,
-  useEditPropertyValuation,
   useLinkPropertyLoan,
   useSetPropertyPurchaseDate,
   useUnlinkPropertyLoan,
@@ -26,5 +20,3 @@ export {
 } from "./mutations"
 
 export { propertyPurchaseQueryOptions } from "./purchase"
-
-export type { Valuation } from "./valuation-steps"

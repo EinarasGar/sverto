@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { comparablePins, togglePin } from "./pins"
 import { toProposalView } from "./proposals"
-import type { AnswerCard } from "./answers"
 import type { ProposalPart } from "./types"
 
 function proposal(name: string, args: unknown): ProposalPart {
@@ -23,7 +21,6 @@ describe("toProposalView", () => {
 
   it("names what will be written in the product's words", () => {
     expect(view.title).toBe("Record a transaction")
-    expect(view.typeLabel).toBe("Regular")
   })
 
   it("types each argument so ids can be resolved rather than printed raw", () => {
@@ -86,81 +83,5 @@ describe("toProposalView", () => {
         (field) => field.key === "date"
       )
     ).toBe(false)
-  })
-})
-
-function card(id: string, headline: AnswerCard["headline"]): AnswerCard {
-  return {
-    id,
-    tool: "aggregate_transactions",
-    label: "Totals by category",
-    headline,
-    headlineNote: "",
-    countLabel: null,
-    rows: [],
-    rowsLabel: null,
-    refinements: [],
-    ledger: null,
-    provenance: { tool: "aggregate_transactions", facts: [], at: 1 },
-    footnote: null,
-  }
-}
-
-describe("comparablePins", () => {
-  it("subtracts two money answers in the same currency", () => {
-    expect(
-      comparablePins([
-        card("a", { value: 100, kind: "money", currency: "GBP", signed: true }),
-        card("b", { value: 130, kind: "money", currency: "GBP", signed: true }),
-      ])
-    ).toEqual({ difference: 30, currency: "GBP" })
-  })
-
-  it("refuses to subtract across currencies", () => {
-    expect(
-      comparablePins([
-        card("a", { value: 100, kind: "money", currency: "GBP", signed: true }),
-        card("b", { value: 130, kind: "money", currency: "USD", signed: true }),
-      ]).difference
-    ).toBeNull()
-  })
-
-  it("refuses to subtract a count from a total", () => {
-    expect(
-      comparablePins([
-        card("a", { value: 100, kind: "money", currency: "GBP", signed: true }),
-        card("b", { value: 3, kind: "plain", signed: false }),
-      ]).difference
-    ).toBeNull()
-  })
-
-  it("refuses when either side has no figure at all", () => {
-    expect(
-      comparablePins([
-        card("a", {
-          value: null,
-          kind: "money",
-          currency: "GBP",
-          signed: true,
-        }),
-        card("b", { value: 3, kind: "money", currency: "GBP", signed: true }),
-      ]).difference
-    ).toBeNull()
-  })
-})
-
-describe("togglePin", () => {
-  it("keeps at most two pins, dropping the oldest", () => {
-    const a = card("a", null)
-    const b = card("b", null)
-    const c = card("c", null)
-    expect(
-      togglePin(togglePin(togglePin([], a), b), c).map((pin) => pin.id)
-    ).toEqual(["b", "c"])
-  })
-
-  it("unpins a card that is already pinned", () => {
-    const a = card("a", null)
-    expect(togglePin(togglePin([], a), a)).toEqual([])
   })
 })

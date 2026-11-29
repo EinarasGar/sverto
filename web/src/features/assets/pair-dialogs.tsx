@@ -1,38 +1,42 @@
-import { useMemo, useState } from "react"
-
-import { useUserId } from "@/auth"
-import type { AssetRef } from "@/lib/domain/refs"
-import { assetDisplayName, assetLabel } from "@/lib/domain/refs"
-import { Button } from "@/components/ui/button"
+import { useId, useMemo, useState } from "react"
+import { Button } from "@ui-sdk/react/button"
 import {
   Dialog,
+  DialogBackdrop,
+  DialogClose,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldError } from "@/components/ui/field"
+} from "@ui-sdk/react/dialog"
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
+
+import { useUserId } from "@/auth"
 import type { PickerOption } from "@/components/primitives"
-import { EntityPicker } from "@/components/primitives"
+import {
+  ConfirmDialog,
+  EntityPicker,
+  Row,
+  Stack,
+} from "@/components/primitives"
+import { normalizeError } from "@/lib/errors"
+import type { AssetRef } from "@/lib/domain/refs"
+import { assetDisplayName, assetLabel } from "@/lib/domain/refs"
 
-import { ConfirmDestructive } from "@/features/settings/confirm-dialog"
+import {
+  useAddAssetPair,
+  useAssetSearch,
+  useDeleteAssetPair,
+  useUpdateAssetExchange,
+} from "./api"
+import { pairAddedToast, pairRemovedToast, sourceSavedToast } from "./toasts"
 
-import { useAddAssetPair, useAssetSearch, useDeleteAssetPair } from "./api"
-import { pairAddedToast, pairRemovedToast } from "./toasts"
-
-export const PAIR_SEARCH_PLACEHOLDER = "Search assets…"
-export const PAIR_NOT_CHOSEN = "Choose the asset to price this one in."
-export const PAIR_EXISTS = "That pair already exists."
-export const PAIR_SELF = "An asset cannot be priced against itself."
-
-function pairOption(asset: AssetRef): PickerOption {
+function assetOption(asset: AssetRef): PickerOption {
   const label = assetLabel(asset)
   const name = assetDisplayName(asset)
   return {
     value: String(asset.assetId),
     label,
-    ...(name === label ? {} : { subLabel: name, keywords: [name] }),
+    ...(name === label ? {} : { subLabel: name }),
   }
 }
 
@@ -50,11 +54,15 @@ export function AddPairDialog({
   onAdded: (referenceId: number) => void
 }) {
   const userId = useUserId()
-  const addPair = useAddAssetPair(userId)
+  const addPair = useAddAssetPair(userId, { suppressGlobalError: true })
   const search = useAssetSearch()
+  const pickerId = useId()
   const [selected, setSelected] = useState<AssetRef | null>(null)
   const [issue, setIssue] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
+  // The chosen asset stays first, or a new query would drop it from the options.
   const shown = useMemo<readonly AssetRef[]>(
     () =>
       selected === null
@@ -67,96 +75,109 @@ export function AddPairDialog({
           ],
     [search.assets, selected]
   )
-  const options = useMemo(() => shown.map(pairOption), [shown])
-  const taken = new Set(existing.map((asset) => asset.assetId))
 
-  function submit() {
-    if (selected === null) {
-      setIssue(PAIR_NOT_CHOSEN)
-      return
-    }
-    if (selected.assetId === assetId) {
-      setIssue(PAIR_SELF)
-      return
-    }
-    if (taken.has(selected.assetId)) {
-      setIssue(PAIR_EXISTS)
-      return
-    }
-    setIssue(null)
-    const reference = selected
-    addPair.mutate(
-      { assetId, body: { reference_id: reference.assetId } },
-      {
-        onSuccess: () => {
-          onOpenChange(false)
-          onAdded(reference.assetId)
-          pairAddedToast(assetLabel(reference))
-        },
-      }
-    )
+  const alreadyPriced = (reference: AssetRef) =>
+    `${ticker} is already priced in ${assetLabel(reference)}.`
+
+  const refuse = (message: string) => {
+    setIssue(message)
+    document.getElementById(pickerId)?.focus()
   }
 
-  const conflict = addPair.error?.kind === "conflict" ? PAIR_EXISTS : null
+  const submit = async () => {
+    if (selected === null) return refuse("Choose an asset.")
+    if (selected.assetId === assetId) {
+      return refuse("An asset cannot be priced in itself.")
+    }
+    if (existing.some((asset) => asset.assetId === selected.assetId)) {
+      return refuse(alreadyPriced(selected))
+    }
+    setIssue(null)
+    setFailure(null)
+    setSaving(true)
+    try {
+      await addPair.mutateAsync({
+        assetId,
+        body: { reference_id: selected.assetId },
+      })
+    } catch (error) {
+      const normalized = normalizeError(error)
+      if (normalized.kind === "conflict") refuse(alreadyPriced(selected))
+      else setFailure(normalized.message)
+      return
+    } finally {
+      setSaving(false)
+    }
+    onOpenChange(false)
+    onAdded(selected.assetId)
+    pairAddedToast()
+  }
+
+  const query = search.query.trim()
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add a reference pair</DialogTitle>
-          <DialogDescription>
-            A valuation is a rate between two assets. Pairing {ticker} with
-            another asset lets you record what one unit of it is worth in that
-            asset&rsquo;s terms.
-          </DialogDescription>
-        </DialogHeader>
-        <Field data-invalid={issue !== null || conflict !== null}>
-          <EntityPicker
-            label="Reference asset"
-            value={selected === null ? null : String(selected.assetId)}
-            placeholder={PAIR_SEARCH_PLACEHOLDER}
-            invalid={issue !== null || conflict !== null}
-            options={options}
-            search={{
-              query: search.query,
-              onQueryChange: search.setQuery,
-              pending: search.pending,
-              hasMore: search.hasMore,
-              onLoadMore: search.loadMore,
-              total: search.total,
-            }}
-            onValueChange={(next) => {
-              setIssue(null)
-              if (next === null) {
-                setSelected(null)
-                return
-              }
-              const found = shown.find(
-                (asset) => String(asset.assetId) === next
-              )
-              if (found !== undefined) setSelected(found)
-            }}
-          />
-          <FieldDescription>
-            Type a ticker or a name to search every asset Sverto knows about.
-          </FieldDescription>
-          {(issue ?? conflict) ? (
-            <FieldError>{issue ?? conflict}</FieldError>
-          ) : null}
-        </Field>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              onOpenChange(false)
-            }}
-          >
-            Cancel
-          </Button>
-          <Button disabled={addPair.isPending} onClick={submit}>
-            {addPair.isPending ? "Adding…" : "Add pair"}
-          </Button>
-        </DialogFooter>
+      <DialogBackdrop />
+      <DialogContent>
+        <form
+          data-slot="pricing-asset-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!saving) void submit()
+          }}
+        >
+          <Stack gap={4}>
+            <DialogTitle>Add pricing asset</DialogTitle>
+            {failure === null ? null : <p role="alert">{failure}</p>}
+            <Field invalid={issue === null ? undefined : true}>
+              <FieldLabel>Asset</FieldLabel>
+              <EntityPicker
+                id={pickerId}
+                value={selected === null ? null : String(selected.assetId)}
+                placeholder="Search assets"
+                invalid={issue !== null}
+                options={shown.map(assetOption)}
+                emptyLabel={
+                  query === ""
+                    ? "Type a ticker or a name"
+                    : `No assets match “${query}”.`
+                }
+                search={{
+                  query: search.query,
+                  onQueryChange: search.setQuery,
+                  pending: search.pending,
+                  hasMore: search.hasMore,
+                  onLoadMore: search.loadMore,
+                  total: search.total,
+                }}
+                onValueChange={(next) => {
+                  setIssue(null)
+                  setSelected(
+                    shown.find((asset) => String(asset.assetId) === next) ??
+                      null
+                  )
+                }}
+              />
+              {issue === null ? (
+                <FieldError />
+              ) : (
+                <FieldError match>{issue}</FieldError>
+              )}
+            </Field>
+            <Row justify="end" wrap>
+              <DialogClose>Cancel</DialogClose>
+              <Button
+                type="submit"
+                data-variant="solid"
+                disabled={saving}
+                focusableWhenDisabled
+              >
+                Add pricing asset
+              </Button>
+            </Row>
+          </Stack>
+        </form>
       </DialogContent>
     </Dialog>
   )
@@ -164,43 +185,134 @@ export function AddPairDialog({
 
 export function DeletePairDialog({
   assetId,
+  ticker,
   reference,
+  open,
   onOpenChange,
   onDeleted,
 }: {
   assetId: number
+  ticker: string
   reference: AssetRef | null
+  open: boolean
   onOpenChange: (open: boolean) => void
   onDeleted: () => void
 }) {
   const userId = useUserId()
   const deletePair = useDeleteAssetPair(userId)
-  const label = reference === null ? "this pair" : assetLabel(reference)
+  const label = reference === null ? "" : assetLabel(reference)
 
   return (
-    <ConfirmDestructive
-      open={reference !== null}
+    <ConfirmDialog
+      open={open}
       onOpenChange={onOpenChange}
-      title={`Remove the ${label} pair?`}
-      lost={`Every valuation you entered against ${label} goes with it, so anything that was priced through this pair stops having a value.`}
-      survives="The asset itself, its other pairs and every transaction that references it are untouched."
-      confirmLabel="Remove pair"
-      pending={deletePair.isPending}
-      onConfirm={() => {
+      title={`Remove ${label} as a pricing asset?`}
+      description={`Every valuation of ${ticker} entered in ${label} is deleted. This cannot be undone.`}
+      confirmLabel={`Remove ${label}`}
+      onConfirm={async () => {
         if (reference === null) return
-        deletePair.mutate(
-          { assetId, referenceId: reference.assetId },
-          {
-            onSuccess: () => {
-              onDeleted()
-              pairRemovedToast(label)
-            },
-            onSettled: () => {
-              onOpenChange(false)
-            },
-          }
-        )
+        await deletePair.mutateAsync({
+          assetId,
+          referenceId: reference.assetId,
+        })
+        onDeleted()
+        pairRemovedToast()
       }}
     />
+  )
+}
+
+// Where the prices come from: a note kept on the pricing asset. The server keeps 1 to 100
+// characters and cannot clear a source once saved.
+export function SourceDialog({
+  assetId,
+  reference,
+  source,
+  onOpenChange,
+}: {
+  assetId: number
+  reference: AssetRef
+  source: string | null
+  onOpenChange: (open: boolean) => void
+}) {
+  const userId = useUserId()
+  const update = useUpdateAssetExchange(userId)
+  const inputId = useId()
+  const [draft, setDraft] = useState(source ?? "")
+  const [issue, setIssue] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const submit = async () => {
+    const text = draft.trim()
+    if (text === "") {
+      setIssue("Enter where the prices come from.")
+      document.getElementById(inputId)?.focus()
+      return
+    }
+    if (text === (source ?? "")) {
+      onOpenChange(false)
+      return
+    }
+    setSaving(true)
+    try {
+      await update.mutateAsync({
+        assetId,
+        referenceId: reference.assetId,
+        body: { exchange: text },
+      })
+    } catch {
+      return
+    } finally {
+      setSaving(false)
+    }
+    onOpenChange(false)
+    sourceSavedToast()
+  }
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogBackdrop />
+      <DialogContent>
+        <form
+          data-slot="source-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!saving) void submit()
+          }}
+        >
+          <Stack gap={4}>
+            <DialogTitle>
+              {source === null ? "Add source" : "Edit source"}
+            </DialogTitle>
+            <Field invalid={issue === null ? undefined : true}>
+              <FieldLabel>Source of {assetLabel(reference)} prices</FieldLabel>
+              <Input
+                id={inputId}
+                value={draft}
+                maxLength={100}
+                autoComplete="off"
+                onValueChange={(next) => {
+                  setDraft(next)
+                  setIssue(null)
+                }}
+              />
+              {issue === null ? null : <FieldError match>{issue}</FieldError>}
+            </Field>
+            <Row justify="end" wrap>
+              <DialogClose>Cancel</DialogClose>
+              <Button
+                type="submit"
+                data-variant="solid"
+                disabled={saving}
+                focusableWhenDisabled
+              >
+                Save changes
+              </Button>
+            </Row>
+          </Stack>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

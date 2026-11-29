@@ -9,8 +9,6 @@ import {
   classifyAccountType,
   compareAccountClasses,
   isJointAccount,
-  isKnownAccountType,
-  isLiabilityAccountType,
   isLiabilityClass,
   isLiquidAccountType,
   ownershipSharePercent,
@@ -72,8 +70,6 @@ describe("account type taxonomy", () => {
     )
     expect(classifyAccountType(null)).toBe(UNCLASSIFIED_ACCOUNT_CLASS)
     expect(classifyAccountType(undefined)).toBe(UNCLASSIFIED_ACCOUNT_CLASS)
-    expect(isKnownAccountType({ id: 99, name: "Spread Bet" })).toBe(false)
-    expect(isKnownAccountType({ id: 3 })).toBe(true)
   })
 
   it("returns the full taxonomy entry", () => {
@@ -111,13 +107,13 @@ describe("liquidity", () => {
 
 describe("liabilities", () => {
   it.each([4, 7, 8])("treats type %i as a liability", (id) => {
-    expect(isLiabilityAccountType({ id })).toBe(true)
+    expect(classifyAccountType({ id })).toBe("liabilities")
   })
 
   it.each([1, 2, 3, 5, 6, 9, 10, 11, 12])(
     "does not treat type %i as a liability",
     (id) => {
-      expect(isLiabilityAccountType({ id })).toBe(false)
+      expect(classifyAccountType({ id })).not.toBe("liabilities")
     }
   )
 

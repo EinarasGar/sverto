@@ -6,7 +6,31 @@
 :{$PORT:8080} {
 	root * marketing/landing/dist
 	encode zstd gzip
-	try_files {path} {path}/index.html {path}.html
-	file_server
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		?Cache-Control "public, max-age=0, must-revalidate"
+	}
 	header /_astro/* Cache-Control "public, max-age=31536000, immutable"
+	header /shots/* Cache-Control "public, max-age=604800"
+	header /badges/* Cache-Control "public, max-age=604800"
+	header /*.png Cache-Control "public, max-age=604800"
+	header /*.svg Cache-Control "public, max-age=604800"
+
+	redir /privacy /privacy/ 301
+	redir /terms /terms/ 301
+
+	try_files {path} {path}/index.html
+	file_server
+
+	handle_errors {
+		header Cache-Control "public, max-age=0, must-revalidate"
+		encode zstd gzip
+		rewrite * /404.html
+		file_server
+	}
 }

@@ -1,19 +1,31 @@
 ---
 import BaseLayout from "../layouts/base-layout.astro"
-import { CommitFeed } from "../landing/commit-feed"
+import { latestCommits } from "../landing/commits"
+import { COMPANY } from "../landing/company"
 import { LandingPage } from "../landing/landing-page"
-import { LANDING_LICENCE_URL, LANDING_SOURCE_URL } from "../landing/links"
+import {
+  LANDING_APP_STORE_URL,
+  LANDING_GOOGLE_PLAY_URL,
+  LANDING_LICENCE_URL,
+  LANDING_SOURCE_URL,
+} from "../landing/links"
 
-const title = "Sverto — spending, investing and net worth in one ledger"
+const title = "Sverto: open-source net worth, spending and portfolio tracker"
 const description =
-  "Spending, investing and net worth in one double-entry ledger. Salary in GBP, spending in EUR, dividends in USD. Open source, EU-hosted, free during launch."
-const ogTitle = "Sverto — one ledger for your groceries and your portfolio"
+  "Sverto is an open-source personal finance app and net worth tracker: spending and investments in one multi-currency ledger. Self-hostable, free during launch."
+const ogTitle = "Sverto: one ledger for your groceries and your portfolio"
 const ogDescription =
-  "Spending, investing and net worth in one double-entry ledger. Salary in GBP, spending in EUR, dividends in USD — so your net worth finally includes everything."
+  "An open-source personal finance app. Salary in pounds, spending in euros, dividends in dollars, all in one ledger, so your net worth includes everything."
+const ogImage = "/og-sverto.png"
 const ogImageAlt =
-  "The Sverto web dashboard showing net worth, a history chart, account balances and recent transactions."
+  "The headline One ledger for your groceries and your portfolio above a sample statement: four transactions in pounds, euros and dollars, each valued in euros."
+
+const builtAt = new Date()
+const commits = await latestCommits()
 
 const siteUrl = Astro.site!.href
+const absolute = (path: string) => new URL(path, Astro.site).href
+
 const structuredData = {
   "@context": "https://schema.org",
   "@graph": [
@@ -21,12 +33,37 @@ const structuredData = {
       "@type": "Organization",
       "@id": `${siteUrl}#organization`,
       name: "Sverto",
+      legalName: COMPANY.name,
       url: siteUrl,
+      email: COMPANY.contactEmail,
+      description:
+        "Maker of Sverto, an open-source personal finance app that keeps spending, investments and net worth in one multi-currency ledger.",
       logo: {
         "@type": "ImageObject",
-        url: new URL("/apple-touch-icon.png", Astro.site).href,
+        url: absolute("/apple-touch-icon.png"),
+        width: 180,
+        height: 180,
       },
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: "Naugarduko g. 68-3",
+        addressLocality: "Vilnius",
+        addressCountry: "LT",
+      },
+      identifier: {
+        "@type": "PropertyValue",
+        name: "Company code",
+        value: COMPANY.code,
+      },
+      founder: { "@id": `${siteUrl}#founder` },
       sameAs: [LANDING_SOURCE_URL],
+    },
+    {
+      "@type": "Person",
+      "@id": `${siteUrl}#founder`,
+      name: "Einaras Garbašauskas",
+      jobTitle: "Founder",
+      worksFor: { "@id": `${siteUrl}#organization` },
     },
     {
       "@type": "WebSite",
@@ -34,6 +71,7 @@ const structuredData = {
       url: siteUrl,
       name: "Sverto",
       publisher: { "@id": `${siteUrl}#organization` },
+      inLanguage: "en-GB",
     },
     {
       "@type": "WebPage",
@@ -43,38 +81,54 @@ const structuredData = {
       description,
       isPartOf: { "@id": `${siteUrl}#website` },
       about: { "@id": `${siteUrl}#app` },
-      primaryImageOfPage: new URL("/og-dashboard.png", Astro.site).href,
-      inLanguage: "en",
+      primaryImageOfPage: {
+        "@type": "ImageObject",
+        url: absolute(ogImage),
+        width: 1200,
+        height: 630,
+      },
+      dateModified: builtAt.toISOString(),
+      inLanguage: "en-GB",
     },
     {
       "@type": "SoftwareApplication",
       "@id": `${siteUrl}#app`,
       name: "Sverto",
+      alternateName: "Sverto: Net Worth Tracker",
       url: siteUrl,
       description:
-        "A personal finance app that records spending and investments as entries in one double-entry ledger, with multi-currency accounts, portfolio tracking and an AI assistant that drafts entries for the user to approve.",
+        "A personal finance app and net worth tracker that records spending and investments in one multi-currency ledger, with portfolio tracking by purchase lot and an AI assistant that drafts transactions for the user to approve.",
       applicationCategory: "FinanceApplication",
       operatingSystem: "Web, iOS, Android",
-      image: new URL("/og-dashboard.png", Astro.site).href,
+      image: absolute(ogImage),
+      screenshot: [
+        absolute("/shots/web-light.png"),
+        absolute("/shots/ios-light.png"),
+        absolute("/shots/phone-light.png"),
+      ],
+      installUrl: [LANDING_APP_STORE_URL, LANDING_GOOGLE_PLAY_URL],
+      sameAs: [LANDING_APP_STORE_URL, LANDING_GOOGLE_PLAY_URL],
       offers: {
         "@type": "Offer",
         price: "0",
         priceCurrency: "EUR",
+        url: siteUrl,
         description:
           "The hosted version is free during launch; self-hosting is free under the AGPL-3.0 licence.",
       },
       isAccessibleForFree: true,
       license: LANDING_LICENCE_URL,
       featureList: [
-        "One double-entry ledger for spending and investing",
-        "Multi-currency accounts consolidated into one reference currency",
+        "One ledger for spending and investing, with trades recorded double-entry style",
+        "Multi-currency accounts, with totals in a base currency you choose",
         "Portfolio tracking with FIFO cost basis, dividends and fees",
-        "Broker connectors",
+        "Trading 212 connection",
         "Statement imports read by AI, with manual entry as a first-class path",
-        "Myra, an AI assistant that drafts entries for the user to approve",
+        "Myra, an AI assistant that drafts transactions for the user to approve",
         "Self-hostable under AGPL-3.0 with full data export",
       ],
       author: { "@id": `${siteUrl}#organization` },
+      publisher: { "@id": `${siteUrl}#organization` },
     },
   ],
 }
@@ -85,7 +139,7 @@ const structuredData = {
   description={description}
   ogTitle={ogTitle}
   ogDescription={ogDescription}
-  ogImage="/og-dashboard.png"
+  ogImage={ogImage}
   ogImageAlt={ogImageAlt}
 >
   <script
@@ -94,9 +148,76 @@ const structuredData = {
     is:inline
     set:html={JSON.stringify(structuredData)}
   />
-  <LandingPage>
-    <div slot="commitFeed" class="hidden lg:block">
-      <CommitFeed client:media="(min-width: 1024px)" />
-    </div>
-  </LandingPage>
+  <LandingPage commits={commits} builtAt={builtAt} />
 </BaseLayout>
+
+<script>
+  import { playChat } from "../landing/chat-scenes"
+  import { showCommitAges } from "../landing/commit-ages"
+  import { playLots } from "../landing/lots-timeline"
+  import { playWorth } from "../landing/worth-playback"
+
+  const hero = document.querySelector<HTMLElement>(".hero")
+  hero?.addEventListener("change", () => {
+    hero.dataset.rederived = ""
+  })
+
+  const worth = document.querySelector<HTMLElement>(".worth")
+  if (worth) playWorth(worth)
+
+  const lots = document.querySelector<HTMLElement>(".lots")
+  if (lots) playLots(lots)
+
+  const chat = document.querySelector<HTMLElement>(".chat")
+  if (chat) playChat(chat)
+
+  const commits = document.querySelector<HTMLElement>(".commits")
+  if (commits) showCommitAges(commits)
+
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
+
+  // The dots run along the diagram's lines for one pass, the first time it is on screen.
+  const flow = document.querySelector<HTMLElement>(".flow")
+  if (flow && !calm) {
+    const watcher = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return
+        watcher.disconnect()
+        flow.dataset.run = ""
+      },
+      { threshold: 0.6 }
+    )
+    watcher.observe(flow)
+    flow.addEventListener("animationend", (event) => {
+      if (event.animationName === "flow-pass") delete flow.dataset.run
+    })
+  }
+
+  // The salary chart steps through its currencies once and rests on the last. The whole pass
+  // takes under five seconds, so it needs no pause control.
+  const chart = document.querySelector<HTMLElement>(".fx")
+  if (chart && !calm) {
+    const choices = [...chart.querySelectorAll<HTMLInputElement>("input")]
+    let timer = 0
+    const watcher = new IntersectionObserver(
+      ([entry]) => {
+        clearInterval(timer)
+        if (!entry?.isIntersecting) return
+        timer = window.setInterval(() => {
+          const next =
+            choices[choices.findIndex((choice) => choice.checked) + 1]
+          if (next) next.checked = true
+          if (next === choices.at(-1)) stop()
+        }, 2000)
+      },
+      { threshold: 0.35 }
+    )
+    const stop = () => {
+      watcher.disconnect()
+      clearInterval(timer)
+    }
+    watcher.observe(chart)
+    // Setting `checked` from the script raises no change event, so this only hears the visitor.
+    chart.addEventListener("change", stop)
+  }
+</script>

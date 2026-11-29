@@ -1,0 +1,52 @@
+@reference "../base.css";
+
+@layer components {
+  /* A number beside what it counts, on one line, as shadcn's field examples put two short
+     fields side by side ("grid grid-cols-2 gap-4"). */
+  [data-slot="editor-quantity"] {
+    @apply grid grid-cols-2 items-start gap-3;
+  }
+
+  /* A fee's kind and the button that removes the fee share the first line of its set. */
+  [data-slot="editor-fee-kind"] {
+    @apply flex items-center gap-2;
+
+    & > [data-slot="select-trigger"] {
+      @apply min-w-0 flex-1;
+    }
+  }
+
+  /* A picker in half a row still lists whole names: its list takes the width of the row,
+     not of its own field. */
+  [data-slot="editor-quantity"] [data-slot="combobox-content"] {
+    @apply min-w-80;
+  }
+
+  /* A select option written as shadcn's Item at size xs: a title over a muted description
+     ("gap-0", "text-xs"), with its icon level with the title as ItemMedia sits. */
+  [data-slot="select-item"]:has(> [data-slot="item-content"]) {
+    @apply items-start py-1.5;
+
+    & > [data-slot="select-item-icon"] {
+      @apply translate-y-0.5 text-muted-foreground;
+    }
+
+    & > [data-slot="item-content"] {
+      @apply items-start gap-0;
+    }
+
+    & [data-slot="item-description"] {
+      @apply text-xs;
+    }
+  }
+
+  [data-slot="select-value-icon"] {
+    @apply text-muted-foreground;
+  }
+
+  /* An account's mark or a category's icon ahead of the chosen value. The mark is taller
+     than InputGroupAddon's icons, so the addon gives up its own padding for it. */
+  [data-slot="entity-picker"] > [data-slot="input-group-addon"] {
+    @apply py-0;
+  }
+}

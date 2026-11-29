@@ -12,24 +12,13 @@ import {
 } from "@tanstack/react-router"
 import { render } from "@testing-library/react"
 
-import { AuthSessionContext, type AuthSession } from "@/auth"
-import { seedAuthMe } from "@/auth/test-harness"
+import { AuthSessionContext } from "@/auth"
+import { seedAuthMe, TEST_SESSION } from "@/auth/test-harness"
 import { PanelBoundary } from "@/components/layout/route-boundaries"
-import { Toaster } from "@/components/ui/toast"
+import { Toaster } from "@/components/primitives/toast"
 
 import { ImportSessionDetail } from "./import-session-detail"
 import { ImportsIndex } from "./imports-index"
-
-export const TEST_USER_ID = "00000000-0000-0000-0000-000000000000"
-
-const SESSION: AuthSession = {
-  status: "authenticated",
-  isReady: true,
-  isAuthenticated: true,
-  userId: TEST_USER_ID,
-  baseCurrency: "GBP",
-  signOut: () => Promise.resolve(),
-}
 
 export function renderImports(
   initialPath: string,
@@ -52,12 +41,13 @@ export function renderImports(
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={queryClient}>
-        <AuthSessionContext.Provider value={SESSION}>
-          <Toaster>
+        <AuthSessionContext.Provider value={TEST_SESSION}>
+          <main>
             <PanelBoundary>
               <Outlet />
             </PanelBoundary>
-          </Toaster>
+          </main>
+          <Toaster />
         </AuthSessionContext.Provider>
       </QueryClientProvider>
     ),

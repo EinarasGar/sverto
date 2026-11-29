@@ -1,19 +1,3 @@
-import {
-  ArrowDownToLine,
-  ArrowLeftRight,
-  ArrowUpFromLine,
-  Boxes,
-  Coins,
-  Gift,
-  HandCoins,
-  PackageMinus,
-  PackagePlus,
-  Percent,
-  Receipt,
-  Replace,
-  ShoppingCart,
-  type LucideIcon,
-} from "lucide-react"
 import { z } from "zod"
 
 import type { TransactionEntry, TransactionInput } from "@/api"
@@ -41,8 +25,6 @@ export type TransactionEntryPlacement = "single" | "incoming" | "outgoing"
 export type TransactionAmountKind = "cash" | "units"
 
 type TransactionDirection = "incoming" | "outgoing" | "both" | "internal"
-
-type TransactionCashFlow = "inflow" | "outflow" | "signed" | "none"
 
 type TransactionTypeGroupId = "everyday" | "transfers" | "investments"
 
@@ -77,15 +59,11 @@ interface TransactionTypeFields {
 export interface TransactionTypeConfig<T extends TransactionTypeTag> {
   type: T
   name: string
-  chooserName: string
-  description: string
   group: TransactionTypeGroupId
-  icon: LucideIcon
   entries: readonly TransactionEntrySlot<T>[]
   primaryEntry: TransactionEntryField<T>
   fields: TransactionTypeFields
   direction: TransactionDirection
-  cashFlow: TransactionCashFlow
   figureIntent: FigureIntent
   rules: readonly TransactionCrossFieldRule<T>[]
 }
@@ -102,10 +80,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   regular: {
     type: "regular",
     name: "Purchase",
-    chooserName: "Purchase",
-    description: "Everyday money in or out of one account.",
     group: "everyday",
-    icon: Receipt,
     entries: [
       {
         field: "entry",
@@ -128,7 +103,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "both",
-    cashFlow: "signed",
     figureIntent: "spending",
     rules: NO_RULES,
   },
@@ -136,10 +110,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   account_fees: {
     type: "account_fees",
     name: "Account fee",
-    chooserName: "Account fee",
-    description: "A service, platform or maintenance charge.",
     group: "everyday",
-    icon: Percent,
     entries: [
       {
         field: "entry",
@@ -162,7 +133,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "outgoing",
-    cashFlow: "outflow",
     figureIntent: "spending",
     rules: NO_RULES,
   },
@@ -170,11 +140,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   cash_transfer_in: {
     type: "cash_transfer_in",
     name: "Cash in",
-    chooserName: "Cash in",
-    description:
-      "Money arriving from outside Sverto — salary, a refund, a gift.",
     group: "transfers",
-    icon: ArrowDownToLine,
     entries: [
       {
         field: "entry",
@@ -197,7 +163,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "incoming",
-    cashFlow: "inflow",
     figureIntent: "inflow",
     rules: NO_RULES,
   },
@@ -205,10 +170,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   cash_transfer_out: {
     type: "cash_transfer_out",
     name: "Cash out",
-    chooserName: "Cash out",
-    description: "Money leaving for somewhere Sverto does not track.",
     group: "transfers",
-    icon: ArrowUpFromLine,
     entries: [
       {
         field: "entry",
@@ -231,7 +193,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "outgoing",
-    cashFlow: "outflow",
     figureIntent: "spending",
     rules: NO_RULES,
   },
@@ -239,10 +200,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   cash_balance_transfer: {
     type: "cash_balance_transfer",
     name: "Cash balance transfer",
-    chooserName: "Move cash",
-    description: "Move the same currency between two of your accounts.",
     group: "transfers",
-    icon: ArrowLeftRight,
     entries: [
       {
         field: "outgoing_change",
@@ -273,7 +231,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "internal",
-    cashFlow: "none",
     figureIntent: "neutral",
     rules: [
       { kind: "sameAsset", fields: ["outgoing_change", "incoming_change"] },
@@ -291,10 +248,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   asset_transfer_in: {
     type: "asset_transfer_in",
     name: "Asset transfer in",
-    chooserName: "Asset in",
-    description: "Units of an asset arriving from outside Sverto.",
     group: "transfers",
-    icon: PackagePlus,
     entries: [
       {
         field: "entry",
@@ -317,19 +271,14 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "incoming",
-    cashFlow: "none",
-    figureIntent: "neutral",
+    figureIntent: "inflow",
     rules: NO_RULES,
   },
 
   asset_transfer_out: {
     type: "asset_transfer_out",
     name: "Asset transfer out",
-    chooserName: "Asset out",
-    description:
-      "Units of an asset leaving for somewhere Sverto does not track.",
     group: "transfers",
-    icon: PackageMinus,
     entries: [
       {
         field: "entry",
@@ -352,18 +301,14 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "outgoing",
-    cashFlow: "none",
-    figureIntent: "neutral",
+    figureIntent: "spending",
     rules: NO_RULES,
   },
 
   asset_balance_transfer: {
     type: "asset_balance_transfer",
     name: "Asset balance transfer",
-    chooserName: "Move an asset",
-    description: "Move units of an asset between two of your accounts.",
     group: "transfers",
-    icon: Boxes,
     entries: [
       {
         field: "outgoing_change",
@@ -394,7 +339,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "internal",
-    cashFlow: "none",
     figureIntent: "neutral",
     rules: NO_RULES,
   },
@@ -402,10 +346,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   asset_purchase: {
     type: "asset_purchase",
     name: "Buy asset",
-    chooserName: "Buy",
-    description: "Spend cash on an asset inside one account.",
     group: "investments",
-    icon: ShoppingCart,
     entries: [
       {
         field: "purchase_change",
@@ -436,7 +377,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "internal",
-    cashFlow: "none",
     figureIntent: "neutral",
     rules: [
       {
@@ -449,10 +389,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   asset_sale: {
     type: "asset_sale",
     name: "Sell asset",
-    chooserName: "Sell",
-    description: "Turn units of an asset back into cash inside one account.",
     group: "investments",
-    icon: HandCoins,
     entries: [
       {
         field: "sale_entry",
@@ -483,7 +420,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "internal",
-    cashFlow: "none",
     figureIntent: "neutral",
     rules: [{ kind: "sameAccount", fields: ["sale_entry", "proceeds_entry"] }],
   },
@@ -491,10 +427,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   asset_trade: {
     type: "asset_trade",
     name: "Trade assets",
-    chooserName: "Trade",
-    description: "Swap one asset directly for another.",
     group: "investments",
-    icon: Replace,
     entries: [
       {
         field: "outgoing_entry",
@@ -525,7 +458,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "internal",
-    cashFlow: "none",
     figureIntent: "neutral",
     rules: NO_RULES,
   },
@@ -533,10 +465,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   cash_dividend: {
     type: "cash_dividend",
     name: "Cash dividend",
-    chooserName: "Cash dividend",
-    description: "Cash paid out by an asset you hold.",
     group: "investments",
-    icon: Coins,
     entries: [
       {
         field: "entry",
@@ -559,7 +488,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: true,
     },
     direction: "incoming",
-    cashFlow: "inflow",
     figureIntent: "inflow",
     rules: NO_RULES,
   },
@@ -567,10 +495,7 @@ export const TRANSACTION_TYPE_CONFIG: {
   asset_dividend: {
     type: "asset_dividend",
     name: "Asset dividend",
-    chooserName: "Asset dividend",
-    description: "Extra units paid out by an asset you hold.",
     group: "investments",
-    icon: Gift,
     entries: [
       {
         field: "entry",
@@ -593,7 +518,6 @@ export const TRANSACTION_TYPE_CONFIG: {
       originAsset: false,
     },
     direction: "incoming",
-    cashFlow: "none",
     figureIntent: "inflow",
     rules: NO_RULES,
   },
@@ -642,12 +566,6 @@ export const TRANSACTION_TYPE_GROUPS: readonly TransactionTypeGroup[] =
     ).filter((config) => config.group === id),
   }))
 
-export function getTransactionTypeConfig<T extends TransactionTypeTag>(
-  type: T
-): TransactionTypeConfig<T> {
-  return TRANSACTION_TYPE_CONFIG[type]
-}
-
 export function isTransactionTypeTag(
   value: unknown
 ): value is TransactionTypeTag {
@@ -667,36 +585,13 @@ export function transactionFigureIntent(
   return TRANSACTION_TYPE_CONFIG[type].figureIntent
 }
 
-export type TransactionFlowTone = "in" | "out" | "neutral"
-
-export function transactionFlowTone(
-  type: TransactionTypeTag,
-  units: number | null
-): TransactionFlowTone {
-  switch (TRANSACTION_TYPE_CONFIG[type].direction) {
-    case "incoming":
-      return "in"
-    case "outgoing":
-      return "out"
-    case "internal":
-      return "neutral"
-    default:
-      if (units === null || units === 0) return "neutral"
-      return units > 0 ? "in" : "out"
-  }
-}
-
-export function isInternalTransfer(type: TransactionTypeTag): boolean {
-  return TRANSACTION_TYPE_CONFIG[type].cashFlow === "none"
-}
-
 export function carriesCategory(type: TransactionTypeTag): boolean {
   return TRANSACTION_TYPE_CONFIG[type].fields.category
 }
 
 const POSITIVE_AMOUNT_MESSAGE = "Must be a positive value."
 const NEGATIVE_AMOUNT_MESSAGE = "Must be a negative value."
-export const NON_ZERO_AMOUNT_MESSAGE = "Must not be zero."
+const NON_ZERO_AMOUNT_MESSAGE = "Must not be zero."
 
 const DESCRIPTION_MAX_LENGTH = 500
 const DESCRIPTION_LENGTH_MESSAGE = `Must be between 1 and ${DESCRIPTION_MAX_LENGTH} characters.`
@@ -780,12 +675,8 @@ function ruleSatisfied(
   }
 }
 
-/**
- * Mirrors `server/shared/src/view_models/transactions/validation.rs`, including its
- * exact field paths and messages, so client-side errors and server-side errors are
- * indistinguishable to the form layer. Operands that are absent are skipped, which
- * makes it safe to run against a half-filled editor draft.
- */
+// Mirrors the server's transaction validation, field paths and messages included, so
+// client and server errors are indistinguishable. Absent operands are skipped.
 export function checkTransactionRules(
   type: TransactionTypeTag,
   draft: TransactionDraft
@@ -821,11 +712,11 @@ export function checkTransactionRules(
 
 // guid, not uuid: the server issues ids Rust's Uuid accepts, which include forms
 // with no RFC 4122 version/variant bits. z.uuid() would reject them as unselectable.
-const accountIdField = z.guid("Select an account.")
-const assetIdField = z.int().positive("Select an asset.")
+const accountIdField = z.guid("Choose an account.")
+const assetIdField = z.int().positive("Choose an asset.")
 const amountField = z.number().finite("Enter an amount.")
-const dateField = z.int("Select a date.")
-const categoryIdField = z.int().positive("Select a category.")
+const dateField = z.int("Enter a date.")
+const categoryIdField = z.int().positive("Choose a category.")
 
 const transactionEntrySchema = z.object({
   account_id: accountIdField,
@@ -999,31 +890,6 @@ export const transactionInputSchemas = {
   [T in TransactionTypeTag]: z.ZodType<Extract<TransactionInput, { type: T }>>
 }
 
-export type TransactionInputSchema<T extends TransactionTypeTag> =
-  (typeof transactionInputSchemas)[T]
-
-const transactionInputSchema = z.discriminatedUnion("type", [
-  transactionInputSchemas.regular,
-  transactionInputSchemas.account_fees,
-  transactionInputSchemas.cash_transfer_in,
-  transactionInputSchemas.cash_transfer_out,
-  transactionInputSchemas.cash_balance_transfer,
-  transactionInputSchemas.asset_transfer_in,
-  transactionInputSchemas.asset_transfer_out,
-  transactionInputSchemas.asset_balance_transfer,
-  transactionInputSchemas.asset_purchase,
-  transactionInputSchemas.asset_sale,
-  transactionInputSchemas.asset_trade,
-  transactionInputSchemas.cash_dividend,
-  transactionInputSchemas.asset_dividend,
-])
-
-export function getTransactionInputSchema<T extends TransactionTypeTag>(
-  type: T
-): TransactionInputSchema<T> {
-  return transactionInputSchemas[type]
-}
-
 export type TransactionInputValidation =
   | { ok: true; value: TransactionInput }
   | {
@@ -1061,16 +927,6 @@ function toValidation(
     message: issue.message,
   }))
   return { ok: false, issues, fieldErrors: toTransactionFieldErrors(issues) }
-}
-
-export function validateTransactionInput(
-  input: unknown
-): TransactionInputValidation {
-  return toValidation(
-    transactionInputSchema.safeParse(
-      input
-    ) as z.ZodSafeParseResult<TransactionInput>
-  )
 }
 
 export function validateTransactionInputOfType<T extends TransactionTypeTag>(

@@ -49,4 +49,10 @@ export type AuthSession =
 
 export type AuthProviderComponent = ComponentType<{ children: ReactNode }>
 
+// Hands its child a way to open the sign-in service's own profile page, or null when the
+// service has none.
+export type ManageProfileComponent = ComponentType<{
+  children: (manage: (() => void) | null) => ReactNode
+}>
+
 export type AuthTokenProvider = () => Promise<string | null>

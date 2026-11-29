@@ -1,343 +1,271 @@
-import { useEffect, useImperativeHandle, useRef } from "react"
-import type * as React from "react"
-import { cva, type VariantProps } from "class-variance-authority"
+import { Fragment, useRef, type KeyboardEvent, type ReactNode } from "react"
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
+import { CheckIcon } from "lucide-react"
 
-import { cn } from "@/lib/utils"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  SHELL_WIDTHS,
+  useShellWidth,
+  type ShellWidth,
+} from "@/components/layout/breakpoints"
 
-import { useShellWidth, type ShellWidth } from "@/components/layout/breakpoints"
+import { fromNestedControl, rowActivation } from "./row-activation"
 
-import { focusRing } from "./focus-ring"
-import {
-  bandSpanMismatch,
-  resolveColumnLayout,
-  rowArityMismatch,
-  rowOutsideTableMessage,
-  type DataTableColumns,
-  type Responsive,
-} from "./table-columns"
-
-const GRID = "grid grid-cols-[var(--dt-cols)] gap-[var(--dt-gap)] items-center"
-
-const TABLE_SELECTOR = '[data-slot="data-table"]'
-
-type GridArity = {
-  width: ShellWidth
-  template: string
-  label: string | undefined
+export interface DataTableColumn<Row> {
+  id: string
+  header: ReactNode
+  cell: (row: Row) => ReactNode
+  numeric?: boolean
+  rowHeader?: boolean
+  showFrom?: ShellWidth
+  sorted?: "ascending" | "descending" | "none"
 }
 
-function report(message: string): void {
-  if (import.meta.env.DEV) throw new Error(message)
-  console.error(message)
+export interface DataTableSelection<Row> {
+  isSelected: (row: Row) => boolean
+  isSelectable?: (row: Row) => boolean
+  onSelectedChange: (rows: readonly Row[], selected: boolean) => void
+  rowLabel: (row: Row) => string
 }
 
-/**
- * Both operands are read out of the one committed DOM: a cell count held against a template
- * from another render pass would accuse a screen of an arity bug it does not have.
- */
-function arityOf(table: HTMLElement): GridArity {
-  return {
-    width: table.dataset.shellWidth as ShellWidth,
-    template: table.style.getPropertyValue("--dt-cols"),
-    label: table.getAttribute("aria-label") ?? undefined,
-  }
+export interface DataTableProps<Row> {
+  caption: string
+  columns: readonly DataTableColumn<Row>[]
+  rows: readonly Row[]
+  rowKey: (row: Row) => string
+  rowLabel?: (row: Row) => string | undefined
+  onRowActivate?: (row: Row) => void
+  canActivate?: (row: Row) => boolean
+  // What a click anywhere on the row does, for a row whose first cell holds the link to the
+  // same place. Pointer only: the keyboard and screen readers use that link.
+  rowOpen?: (row: Row) => (() => void) | undefined
+  onRowKeyDown?: (row: Row, event: KeyboardEvent<HTMLTableRowElement>) => void
+  rowExpanded?: (row: Row) => boolean | undefined
+  // A total row, drawn as shadcn's TableFooter.
+  isSummary?: (row: Row) => boolean
+  currentRowKey?: string | null
+  band?: (row: Row, previous: Row | undefined) => ReactNode | null
+  childRows?: (row: Row) => readonly Row[] | undefined
+  selection?: DataTableSelection<Row>
 }
 
-function useGridRowRef(
-  slot: string,
-  forwarded: React.Ref<HTMLTableRowElement> | undefined
-) {
-  const row = useRef<HTMLTableRowElement | null>(null)
-
-  useEffect(() => {
-    const node = row.current
-    if (node === null) return
-    if (node.closest(TABLE_SELECTOR) === null)
-      report(rowOutsideTableMessage(slot))
-  })
-
-  useImperativeHandle(forwarded, () => row.current as HTMLTableRowElement, [])
-
-  return row
+interface RowGroup<Row> {
+  key: string
+  label: ReactNode | null
+  rows: Row[]
 }
 
-function slotOf(row: HTMLTableRowElement): string {
-  if (row.closest("thead") !== null) return "header row"
-  return row.dataset.variant === "totals" ? "totals row" : "row"
-}
-
-/**
- * Sweeping every row from the table is what holds a row that did not re-render to a template
- * that did — and a row that spans the grid escapes the cell count, so its aria-colspan is the
- * only thing tying it to the template.
- */
-function useGridAudit() {
-  const table = useRef<HTMLTableElement | null>(null)
-
-  useEffect(() => {
-    const node = table.current
-    if (node === null) return
-    const arity = arityOf(node)
-    for (const row of node.querySelectorAll("tr")) {
-      if (row.closest(TABLE_SELECTOR) !== node) continue
-      const spanned = row.querySelector("[aria-colspan]")
-      const message =
-        spanned === null
-          ? rowArityMismatch({
-              ...arity,
-              slot: slotOf(row),
-              cells: row.childElementCount,
-            })
-          : bandSpanMismatch({
-              ...arity,
-              span: Number(spanned.getAttribute("aria-colspan")),
-              cells: spanned.parentElement?.childElementCount ?? 1,
-            })
-      if (message !== null) report(message)
+function bandedGroups<Row>(
+  rows: readonly Row[],
+  rowKey: (row: Row) => string,
+  band: DataTableProps<Row>["band"]
+): RowGroup<Row>[] {
+  const groups: RowGroup<Row>[] = []
+  rows.forEach((row, index) => {
+    const label = band?.(row, rows[index - 1]) ?? null
+    const current = groups.at(-1)
+    if (current === undefined || label !== null) {
+      groups.push({ key: rowKey(row), label, rows: [row] })
+    } else {
+      current.rows.push(row)
     }
   })
-
-  return table
+  return groups
 }
 
-const COMPACT_TOP_BAR_HEIGHT = 52
-
-function stickyOffsetFor(width: ShellWidth): number {
-  return width === "phone" || width === "stacked" ? COMPACT_TOP_BAR_HEIGHT : 0
+function visibleAt(width: ShellWidth, from: ShellWidth = "phone"): boolean {
+  return SHELL_WIDTHS.indexOf(width) >= SHELL_WIDTHS.indexOf(from)
 }
 
-export function DataTable({
+export function DataTable<Row>({
+  caption,
   columns,
-  gap = 14,
-  padding = 18,
-  headerHeight = 33,
-  className,
-  style,
-  ...props
-}: React.ComponentProps<"table"> & {
-  columns: DataTableColumns
-  gap?: Responsive<number>
-  padding?: Responsive<number>
-  headerHeight?: number
-}) {
+  rows,
+  rowKey,
+  rowLabel,
+  onRowActivate,
+  canActivate,
+  rowOpen,
+  onRowKeyDown,
+  rowExpanded,
+  isSummary,
+  currentRowKey,
+  band,
+  childRows,
+  selection,
+}: DataTableProps<Row>) {
   const width = useShellWidth()
-  const layout = resolveColumnLayout(columns, gap, padding)[width]
-  const tableRef = useGridAudit()
+  const shown = columns.filter((column) => visibleAt(width, column.showFrom))
+  const span = shown.length + (selection === undefined ? 0 : 1)
+  // Shift-click selects from the last row whose box was changed, in the order rows are drawn.
+  const anchorKey = useRef<string | null>(null)
 
-  return (
-    <Table
-      ref={tableRef}
-      data-slot="data-table"
-      data-shell-width={width}
-      className={cn("grid w-full text-[13px]", className)}
-      style={
-        {
-          "--dt-cols": layout.template,
-          "--dt-gap": `${layout.gap}px`,
-          "--dt-pad": `${layout.padding}px`,
-          "--dt-head-h": `${headerHeight}px`,
-          "--dt-head-top": `${stickyOffsetFor(width)}px`,
-          ...style,
-        } as React.CSSProperties
-      }
-      {...props}
-    />
-  )
-}
+  const isSelectable = (row: Row) => selection?.isSelectable?.(row) !== false
 
-export function DataTableHead({
-  className,
-  ...props
-}: React.ComponentProps<"thead">) {
-  return (
-    <TableHeader
-      className={cn("sticky top-[var(--dt-head-top,0px)] z-20 grid", className)}
-      {...props}
-    />
-  )
-}
+  const toggle = (row: Row, selected: boolean) => {
+    selection?.onSelectedChange([row], selected)
+    anchorKey.current = rowKey(row)
+  }
 
-export function DataTableBody({
-  className,
-  ...props
-}: React.ComponentProps<"tbody">) {
-  return <TableBody className={cn("grid", className)} {...props} />
-}
+  const selectRange = (row: Row) => {
+    if (selection === undefined) return
+    const drawn = rows.flatMap((top) => [top, ...(childRows?.(top) ?? [])])
+    const to = drawn.indexOf(row)
+    const from = drawn.findIndex((item) => rowKey(item) === anchorKey.current)
+    const range =
+      from === -1 || to === -1
+        ? [row]
+        : drawn.slice(Math.min(from, to), Math.max(from, to) + 1)
+    selection.onSelectedChange(
+      range.filter(isSelectable),
+      !selection.isSelected(row)
+    )
+    anchorKey.current = rowKey(row)
+  }
 
-export function DataTableHeaderRow({
-  className,
-  ref,
-  ...props
-}: React.ComponentProps<"tr">) {
-  const rowRef = useGridRowRef("header row", ref)
-  return (
-    <TableRow
-      ref={rowRef}
-      className={cn(
-        GRID,
-        "border-b border-border bg-surface-2 px-[var(--dt-pad)] py-[9px]",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-export function DataTableHeaderCell({
-  numeric = false,
-  className,
-  ...props
-}: React.ComponentProps<"th"> & { numeric?: boolean }) {
-  return (
-    <TableHead
-      className={cn(
-        "h-auto min-w-0 truncate p-0 text-[9.5px] leading-none font-semibold tracking-[0.11em] text-ink-3 uppercase",
-        numeric ? "text-right" : "text-left",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-const rowVariants = cva(cn(GRID, "border-b border-border px-[var(--dt-pad)]"), {
-  variants: {
-    size: {
-      table: "h-[46px]",
-      compact: "h-[44px]",
-      financial: "h-[48px]",
-      "two-line": "h-[52px]",
-      child: "h-[40px]",
-      "child-compact": "h-[38px]",
-    },
-    variant: {
-      default: "",
-      ghost: "border-l-2 border-l-ghost-dim bg-ghost-dim",
-      group: "bg-surface-2",
-      child: "bg-surface-2",
-      totals: "bg-surface-2",
-    },
-  },
-  defaultVariants: { size: "table", variant: "default" },
-})
-
-export function DataRow({
-  size,
-  variant,
-  interactive = false,
-  className,
-  ref,
-  ...props
-}: React.ComponentProps<"tr"> &
-  VariantProps<typeof rowVariants> & { interactive?: boolean }) {
-  const rowRef = useGridRowRef(variant === "totals" ? "totals row" : "row", ref)
-  return (
-    <TableRow
-      ref={rowRef}
-      data-slot="data-row"
-      data-variant={variant ?? "default"}
-      className={cn(
-        rowVariants({ size, variant }),
-        interactive &&
-          cn(
-            "cursor-pointer transition-colors duration-instant ease-out-quick outline-none hover:bg-surface-2",
-            focusRing.row
-          ),
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-export function DataCell({ className, ...props }: React.ComponentProps<"td">) {
-  return (
-    <TableCell
-      className={cn("min-w-0 truncate p-0 align-middle", className)}
-      {...props}
-    />
-  )
-}
-
-export function FigureCell({
-  className,
-  ...props
-}: React.ComponentProps<"td">) {
-  return (
-    <TableCell
-      data-figure=""
-      className={cn(
-        "p-0 text-right align-middle font-mono whitespace-nowrap tabular-nums",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-export function GlyphCell({ className, ...props }: React.ComponentProps<"td">) {
-  return (
-    <TableCell
-      className={cn(
-        "p-0 text-center align-middle font-mono text-[12px] leading-none font-medium text-ink-3",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-export function DayBandRow({
-  label,
-  date,
-  net,
-  span,
-  className,
-  ...props
-}: Omit<React.ComponentProps<"tr">, "children"> & {
-  label: React.ReactNode
-  date?: React.ReactNode
-  net?: React.ReactNode
-  span: number
-}) {
-  return (
-    <TableRow
-      data-slot="day-band"
-      className={cn(
-        "sticky top-[calc(var(--dt-head-top,0px)+var(--dt-head-h))] z-10 block border-b border-border bg-background",
-        className
-      )}
-      {...props}
-    >
-      <TableCell
-        aria-colspan={span}
-        className="flex items-center gap-[10px] px-[var(--dt-pad)] py-[8px]"
+  const renderRow = (row: Row, depth: 0 | 1) => {
+    const key = rowKey(row)
+    const activation =
+      onRowActivate === undefined || canActivate?.(row) === false
+        ? null
+        : rowActivation<HTMLTableRowElement>(() => {
+            onRowActivate(row)
+          })
+    const open = activation === null ? rowOpen?.(row) : undefined
+    return (
+      <tr
+        key={key}
+        data-slot="data-table-row"
+        data-clickable={open === undefined ? undefined : ""}
+        data-depth={depth === 0 ? undefined : depth}
+        data-summary={isSummary?.(row) === true ? "" : undefined}
+        data-current={key === currentRowKey ? "" : undefined}
+        aria-current={key === currentRowKey ? "true" : undefined}
+        aria-label={rowLabel?.(row)}
+        aria-expanded={rowExpanded?.(row)}
+        tabIndex={activation?.tabIndex}
+        onMouseDown={(event) => {
+          if (selection !== undefined && event.shiftKey) event.preventDefault()
+        }}
+        onClickCapture={(event) => {
+          if (selection === undefined || !event.shiftKey) return
+          if (!isSelectable(row)) return
+          event.preventDefault()
+          event.stopPropagation()
+          selectRange(row)
+        }}
+        onClick={
+          activation?.onClick ??
+          (open === undefined
+            ? undefined
+            : (event) => {
+                if (fromNestedControl(event.target)) return
+                if (event.metaKey || event.ctrlKey || event.shiftKey) return
+                if (window.getSelection()?.toString()) return
+                open()
+              })
+        }
+        onKeyDown={(event) => {
+          activation?.onKeyDown(event)
+          if (event.defaultPrevented || event.target !== event.currentTarget)
+            return
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            const focusable = [
+              ...(event.currentTarget
+                .closest("table")
+                ?.querySelectorAll<HTMLTableRowElement>(
+                  'tr[data-slot="data-table-row"][tabindex]'
+                ) ?? []),
+            ]
+            const next =
+              focusable[
+                focusable.indexOf(event.currentTarget) +
+                  (event.key === "ArrowDown" ? 1 : -1)
+              ]
+            if (next !== undefined) {
+              event.preventDefault()
+              next.focus()
+            }
+            return
+          }
+          onRowKeyDown?.(row, event)
+        }}
       >
-        <span className="text-[10px] leading-none font-semibold tracking-[0.1em] text-ink uppercase">
-          {label}
-        </span>
-        {date ? (
-          <span className="font-mono text-[10px] leading-none font-medium text-ink-3">
-            {date}
-          </span>
-        ) : null}
-        {net ? (
-          <span
-            data-figure=""
-            className="ms-auto font-mono text-[10.5px] leading-none font-medium whitespace-nowrap text-ink-3 tabular-nums"
-          >
-            {net}
-          </span>
-        ) : null}
-      </TableCell>
-    </TableRow>
+        {selection === undefined ? null : (
+          <td data-slot="data-table-select">
+            {isSelectable(row) ? (
+              <Checkbox
+                aria-label={selection.rowLabel(row)}
+                checked={selection.isSelected(row)}
+                onCheckedChange={(checked) => {
+                  toggle(row, checked === true)
+                }}
+              >
+                <CheckboxIndicator>
+                  <CheckIcon />
+                </CheckboxIndicator>
+              </Checkbox>
+            ) : null}
+          </td>
+        )}
+        {shown.map((column) => {
+          const Cell = column.rowHeader === true ? "th" : "td"
+          return (
+            <Cell
+              key={column.id}
+              {...(column.rowHeader === true ? { scope: "row" } : {})}
+              data-column={column.id}
+              data-numeric={column.numeric === true ? "" : undefined}
+            >
+              {column.cell(row)}
+            </Cell>
+          )
+        })}
+      </tr>
+    )
+  }
+
+  return (
+    <div data-slot="data-table">
+      <table>
+        <caption data-slot="visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            {selection === undefined ? null : (
+              // No "select all": a table shows only the rows loaded so far, so the
+              // box would claim more than it selects.
+              <td data-slot="data-table-select" />
+            )}
+            {shown.map((column) => (
+              <th
+                key={column.id}
+                scope="col"
+                data-column={column.id}
+                data-numeric={column.numeric === true ? "" : undefined}
+                aria-sort={column.sorted}
+              >
+                {column.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {bandedGroups(rows, rowKey, band).map((group) => (
+          <tbody key={group.key}>
+            {group.label === null ? null : (
+              <tr data-slot="data-table-band">
+                <th scope="rowgroup" colSpan={span}>
+                  {group.label}
+                </th>
+              </tr>
+            )}
+            {group.rows.map((row) => (
+              <Fragment key={rowKey(row)}>
+                {renderRow(row, 0)}
+                {(childRows?.(row) ?? []).map((child) => renderRow(child, 1))}
+              </Fragment>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
   )
 }

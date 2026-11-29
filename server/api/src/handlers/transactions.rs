@@ -1,5 +1,6 @@
 use axum::{extract::Path, Json};
 use business::dtos::combined_transaction_dto::CombinedTransactionItem;
+use business::dtos::combined_transaction_filters_dto::CombinedTransactionFiltersDto;
 use business::dtos::paging_dto::PaginationModeDto;
 use business::dtos::transaction_dto::TransactionDto;
 use itertools::Itertools;
@@ -18,13 +19,15 @@ use crate::{
         transaction_dtos_to_asset_ids_hashset,
     },
     errors::{ApiError, ApiErrorResponse},
-    extractors::{ValidatedJson, ValidatedQuery},
+    extractors::{ValidatedJson, ValidatedMultiQuery, ValidatedQuery},
     states::{
         AccountsServiceState, AssetsServiceState, CategoryServiceState,
         TransactionGroupServiceState, TransactionManagementServiceState,
     },
     view_models::{
-        base_models::search::{CombinedTransactionsPage, CursorOrPaginatedSearchQuery},
+        base_models::search::{
+            CombinedTransactionsPage, CursorOrPaginatedSearchQuery, TransactionFiltersQuery,
+        },
         errors::{DeleteResponses, GetResponses, UpdateResponses},
         transactions::{
             base_models::metadata_lookup::MetadataLookupTables,
@@ -269,7 +272,8 @@ pub async fn set_transactions_visibility(
     ),
     params(
         ("user_id" = Uuid, Path, description = "User id for which the transaction belongs to."),
-        CursorOrPaginatedSearchQuery
+        CursorOrPaginatedSearchQuery,
+        TransactionFiltersQuery
     ),
     security(
         ("auth_token" = [])
@@ -279,6 +283,7 @@ pub async fn set_transactions_visibility(
 pub async fn get_transactions(
     AuthenticatedUserId(user_id): AuthenticatedUserId,
     ValidatedQuery(query_params): ValidatedQuery<CursorOrPaginatedSearchQuery>,
+    ValidatedMultiQuery(filters): ValidatedMultiQuery<TransactionFiltersQuery>,
     TransactionManagementServiceState(service): TransactionManagementServiceState,
     AssetsServiceState(asset_service): AssetsServiceState,
     AccountsServiceState(accounts_service): AccountsServiceState,
@@ -287,7 +292,23 @@ pub async fn get_transactions(
     let pagination = PaginationModeDto::from(&query_params);
 
     let result = service
-        .get_combined_transactions(user_id, pagination, query_params.query)
+        .get_combined_transactions(
+            user_id,
+            pagination,
+            CombinedTransactionFiltersDto {
+                search_query: query_params.query,
+                account_ids: filters.account_id,
+                asset_id: filters.asset_id,
+                category_ids: filters.category_id,
+                transaction_types: filters
+                    .transaction_type
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+                date_from: filters.date_from,
+                date_to: filters.date_to,
+            },
+        )
         .await?;
 
     let all_tx_refs: Vec<_> = result

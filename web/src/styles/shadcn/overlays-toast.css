@@ -1,0 +1,163 @@
+@reference "../base.css";
+
+/*
+ * shadcn's toast is sonner: its look comes from sonner's own stylesheet (v2.0.7), fed the
+ * --normal-* variables from shadcn's sonner.tsx and Nova's `.cn-toast { rounded-2xl }`.
+ * The values below are copied from that stylesheet and sonner's defaults (width 356px,
+ * gap 14px, offset 24px, 16px under 600px). The stacking follows ui-sdk's toast recipe.
+ */
+@layer components {
+  [data-slot="toast-region"] {
+    --normal-bg: var(--popover);
+    --normal-text: var(--popover-foreground);
+    --normal-border: var(--border);
+    --toast-gap: 14px;
+    width: 356px;
+    height: var(--toast-front-height);
+    margin: 24px;
+
+    &[data-expanded] {
+      height: calc(
+        var(--toast-stack-height) + (var(--toast-count) - 1) * var(--toast-gap)
+      );
+    }
+
+    @media (max-width: 600px) {
+      width: calc(100% - 32px);
+      margin: 16px;
+    }
+  }
+
+  [data-slot="toast"] {
+    --y: calc(var(--toast-index) * var(--toast-gap) * var(--lift));
+    position: absolute;
+    inset-inline: 0;
+    z-index: calc(100 - var(--toast-index));
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 6px;
+    row-gap: 2px;
+    box-sizing: border-box;
+    height: var(--toast-height);
+    padding: 16px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--normal-border);
+    background: var(--normal-bg);
+    color: var(--normal-text);
+    box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.1);
+    font-size: 13px;
+    outline: none;
+    translate: var(--toast-swipe-x, 0px)
+      calc(var(--y) + var(--toast-swipe-y, 0px));
+    scale: calc(1 - var(--toast-index) * 0.05);
+    transition:
+      translate 400ms,
+      scale 400ms,
+      opacity 400ms,
+      height 400ms,
+      box-shadow 200ms;
+    user-select: none;
+    touch-action: none;
+    @apply rounded-2xl;
+
+    &:focus-visible {
+      box-shadow:
+        0px 4px 12px rgba(0, 0, 0, 0.1),
+        0 0 0 2px rgba(0, 0, 0, 0.2);
+    }
+
+    &:not([data-front], [data-expanded]) {
+      height: var(--toast-front-height);
+    }
+
+    &[data-expanded] {
+      --y: calc(
+        var(--lift) *
+          (var(--toast-offset) + var(--toast-index) * var(--toast-gap))
+      );
+      scale: 1;
+    }
+
+    &[data-starting-style] {
+      transition: none;
+    }
+
+    &[data-starting-style][data-front] {
+      --y: calc(var(--lift) * -100%);
+    }
+
+    &:is([data-starting-style]:not([data-front]), [data-ending-style]) {
+      opacity: 0;
+    }
+
+    &[data-swiping] {
+      transition: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition-property: opacity;
+    }
+  }
+
+  [data-slot="toast-region"][data-side="bottom"] [data-slot="toast"] {
+    --lift: -1;
+    bottom: 0;
+  }
+
+  [data-slot="toast-region"][data-side="top"] [data-slot="toast"] {
+    --lift: 1;
+    top: 0;
+  }
+
+  [data-slot="toast-title"] {
+    grid-column: 1;
+    font-weight: 500;
+    line-height: 1.5;
+    color: inherit;
+  }
+
+  [data-slot="toast-description"] {
+    grid-column: 1;
+    font-weight: 400;
+    line-height: 1.4;
+    color: #3f3f3f;
+
+    @variant dark {
+      color: hsl(0, 0%, 91%);
+    }
+  }
+
+  [data-slot="toast-action"] {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 24px;
+    padding-inline: 8px;
+    border: none;
+    border-radius: 4px;
+    background: var(--normal-text);
+    color: var(--normal-bg);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+    transition:
+      opacity 400ms,
+      box-shadow 200ms;
+
+    &:focus-visible {
+      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4);
+    }
+  }
+}
+
+@layer components {
+  /* shadcn Button, ghost variant, icon-xs size. */
+  [data-slot="toast-close"] {
+    @apply inline-flex size-6 shrink-0 items-center justify-center rounded-[min(var(--radius-md),10px)] border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-muted aria-expanded:text-foreground disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-muted/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3;
+  }
+}

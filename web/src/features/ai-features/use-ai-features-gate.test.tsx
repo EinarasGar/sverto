@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { AuthMe } from "@/api"
 import { authMeQueryKey } from "@/auth"
-import { seedAuthMe } from "@/auth/test-harness"
+import { seedAuthMe, TEST_USER_ID } from "@/auth/test-harness"
 
 const postAiFeatures = vi.fn()
 
@@ -16,8 +16,6 @@ vi.mock("@/lib/api", () => ({
 }))
 
 const { useAiFeaturesGate } = await import("./use-ai-features-gate")
-
-const TEST_USER_ID = "00000000-0000-0000-0000-000000000000"
 
 const AI_FEATURES_DISABLED = {
   kind: "forbidden",

@@ -1,27 +1,18 @@
 import { Link } from "@tanstack/react-router"
+import { Button } from "@ui-sdk/react/button"
 
-import { buttonVariants } from "@/components/ui/button"
-
-import { AuthScreenFrame } from "./auth-screen-frame"
-import {
-  NOAUTH_EYEBROW,
-  NOAUTH_FOOT,
-  NOAUTH_INTRO,
-  NOAUTH_OPEN_APP,
-  NOAUTH_TITLE,
-} from "./copy"
+import { Row, Stack } from "@/components/primitives"
 
 export function NoauthScreen() {
   return (
-    <AuthScreenFrame
-      eyebrow={NOAUTH_EYEBROW}
-      title={NOAUTH_TITLE}
-      intro={NOAUTH_INTRO}
-      footer={NOAUTH_FOOT}
-    >
-      <Link to="/" className={buttonVariants({ size: "lg" })}>
-        {NOAUTH_OPEN_APP}
-      </Link>
-    </AuthScreenFrame>
+    <Stack>
+      <h1>Sign-in is turned off</h1>
+      <p>This server runs without authentication.</p>
+      <Row>
+        <Button data-variant="solid" render={<Link to="/" />}>
+          Open Sverto
+        </Button>
+      </Row>
+    </Stack>
   )
 }

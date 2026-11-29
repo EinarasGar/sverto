@@ -4,8 +4,7 @@ import { RouterProvider, type AnyRouter } from "@tanstack/react-router"
 
 import { useAuth } from "@/auth"
 import { FigureBaseCurrencyProvider } from "@/components/figure"
-
-import { AppBootSkeleton } from "./boot-skeleton"
+import { LoadingState } from "@/components/states"
 
 export function AppRouterProvider<TRouter extends AnyRouter>({
   router,
@@ -29,7 +28,13 @@ export function AppRouterProvider<TRouter extends AnyRouter>({
     setBooted(true)
   }
 
-  if (!booted) return <AppBootSkeleton />
+  if (!booted) {
+    return (
+      <div data-slot="boot">
+        <LoadingState label="Loading Sverto" />
+      </div>
+    )
+  }
 
   return (
     <FigureBaseCurrencyProvider currency={auth.baseCurrency}>

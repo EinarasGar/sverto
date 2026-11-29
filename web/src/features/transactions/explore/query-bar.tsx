@@ -1,206 +1,337 @@
-import { useState, type KeyboardEvent } from "react"
-import { Search } from "lucide-react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { Button } from "@ui-sdk/react/button"
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChipRemove,
+  ComboboxChips,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxItemIndicator,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxValue,
+} from "@ui-sdk/react/combobox"
+import {
+  CalendarDay,
+  CalendarGrid,
+  CalendarHeading,
+  CalendarNext,
+  CalendarPrevious,
+  CalendarWeekday,
+  CalendarWeekdays,
+  CalendarWeeks,
+  DatePicker,
+  DatePickerContent,
+  DatePickerInput,
+  DatePickerTrigger,
+} from "@ui-sdk/react/date-picker"
+import { Input } from "@ui-sdk/react/input"
+import {
+  CalendarIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ListFilterIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react"
 
-import { KEYBOARD_ONLY } from "@/components/layout/breakpoints"
-import { focusRing, HIT_TARGET } from "@/components/primitives"
-import { Input } from "@/components/ui/input"
-import { Kbd } from "@/components/ui/kbd"
-import { cn } from "@/lib/utils"
+import { EntityPicker, Row, type PickerOption } from "@/components/primitives"
+import { DEFAULT_LOCALE } from "@/lib/format"
 
-import type { LedgerFilterToken, LedgerQueryPlan } from "../api"
-import { tokenLabel } from "../api"
+import { GROUP_SEARCH_DEBOUNCE_MS } from "../grouping"
 
-import { QUERY_PLACEHOLDER, UNSUPPORTED_COPY } from "./copy"
-import type { ExploreSearchPatch } from "./tokens"
-import { clearToken, parseTokenInput } from "./tokens"
+function settledQuery(text: string): string | undefined {
+  const trimmed = text.trim()
+  return trimmed === "" ? undefined : trimmed
+}
 
-function QueryToken({
-  token,
-  applied,
-  onClear,
+export function SearchField({
+  query,
+  onQueryChange,
 }: {
-  token: LedgerFilterToken
-  applied: boolean
-  onClear: () => void
+  query: string | undefined
+  onQueryChange: (query: string | undefined) => void
 }) {
-  const { key, value } = tokenLabel(token)
+  const [text, setText] = useState(query ?? "")
+  const [synced, setSynced] = useState(query)
+  const [written, setWritten] = useState(query)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const field = useRef<HTMLInputElement>(null)
+
+  if (query !== synced) {
+    setSynced(query)
+    if (query !== written) {
+      setWritten(query)
+      setText(query ?? "")
+    }
+  }
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const commit = (value: string) => {
+    clearTimeout(timer.current)
+    const next = settledQuery(value)
+    if (next === written) return
+    setWritten(next)
+    onQueryChange(next)
+  }
 
   return (
-    <span
-      data-slot="query-token"
-      data-token={token.key}
-      data-applied={applied}
-      title={applied ? undefined : UNSUPPORTED_COPY[token.key]}
-      className={cn(
-        "flex flex-none items-center gap-[6px] rounded-[5px] py-[5px] pr-[7px] pl-[8px] whitespace-nowrap",
-        applied
-          ? "bg-brand-dim"
-          : "border border-dashed border-border-strong bg-transparent"
-      )}
-    >
-      <span className="text-[11px] leading-none font-medium text-ink-3">
-        {key}
-      </span>
-      <span
-        className={cn(
-          "text-[11.5px] leading-none font-semibold",
-          applied ? "text-brand" : "text-ink-3 line-through"
-        )}
-      >
-        {value}
-      </span>
-      {applied ? null : (
-        <span className="text-[9px] leading-none font-semibold tracking-[0.06em] text-negative uppercase">
-          Not applied
+    <div role="search" data-slot="ledger-search">
+      <div data-slot="input-group">
+        <span data-slot="input-group-addon">
+          <SearchIcon aria-hidden="true" />
         </span>
-      )}
-      <button
-        type="button"
-        aria-label={`Remove ${key} filter`}
-        onClick={onClear}
-        className={cn(
-          "text-[11px] leading-none outline-none",
-          applied ? "text-brand" : "text-ink-3",
-          HIT_TARGET,
-          focusRing.chip
+        <Input
+          ref={field}
+          enterKeyHint="search"
+          aria-label="Search descriptions"
+          placeholder="Search descriptions"
+          value={text}
+          onValueChange={(value) => {
+            setText(value)
+            clearTimeout(timer.current)
+            timer.current = setTimeout(() => {
+              commit(value)
+            }, GROUP_SEARCH_DEBOUNCE_MS)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit(event.currentTarget.value)
+          }}
+        />
+        {text === "" ? null : (
+          <button
+            type="button"
+            data-slot="input-group-button"
+            onClick={() => {
+              setText("")
+              commit("")
+              field.current?.focus()
+            }}
+          >
+            <XIcon aria-hidden="true" />
+            <span data-slot="visually-hidden">Clear search</span>
+          </button>
         )}
-      >
-        ✕
-      </button>
-    </span>
+      </div>
+    </div>
   )
 }
 
-export function QueryBar({
-  tokens,
-  plan,
-  onPatch,
-  onClearAll,
+export interface FilterOption {
+  readonly value: string
+  readonly label: string
+}
+
+// A searchable checklist: every ticked option is a chip in the field.
+export function MultiFilter({
+  label,
+  placeholder,
+  options,
+  value,
+  onValueChange,
 }: {
-  tokens: readonly LedgerFilterToken[]
-  plan: LedgerQueryPlan
-  onPatch: (patch: ExploreSearchPatch) => void
-  onClearAll: () => void
+  label: string
+  placeholder: string
+  options: readonly FilterOption[]
+  value: readonly string[]
+  onValueChange: (next: string[]) => void
 }) {
-  const [draft, setDraft] = useState("")
-  const [error, setError] = useState<string | null>(null)
-
-  const unsupportedNotes = [
-    ...new Map(
-      plan.unsupportedTokens.map((token) => [token.key, tokenLabel(token).key])
-    ).entries(),
-  ]
-
-  const commit = () => {
-    const result = parseTokenInput(draft)
-    if (result === null) return
-    if (!result.ok) {
-      setError(result.message)
-      return
-    }
-    setError(null)
-    setDraft("")
-    onPatch(result.patch)
-  }
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      event.preventDefault()
-      commit()
-      return
-    }
-    if (event.key === "Backspace" && draft === "" && tokens.length > 0) {
-      const last = tokens[tokens.length - 1]
-      if (last !== undefined) onPatch(clearToken(last))
-    }
-  }
-
+  const labels = useMemo(
+    () => new Map(options.map((option) => [option.value, option.label])),
+    [options]
+  )
   return (
-    <div data-slot="query-bar">
-      <div className="flex flex-wrap items-center gap-2 rounded-md border border-border-strong bg-surface py-2 pr-[10px] pl-[13px]">
-        <Search
-          aria-hidden
-          className="size-[14px] flex-none stroke-2 text-ink-3"
-        />
-
-        {tokens.map((token) => (
-          <QueryToken
-            key={token.key}
-            token={token}
-            applied={plan.appliedTokens.includes(token)}
-            onClear={() => {
-              onPatch(clearToken(token))
-            }}
-          />
-        ))}
-
-        <Input
-          aria-label="Filter transactions"
-          placeholder={QUERY_PLACEHOLDER}
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value)
-            setError(null)
-          }}
-          onKeyDown={onKeyDown}
-          className="h-auto min-w-[160px] flex-1 rounded-none border-0 p-0 text-[12.5px] font-normal focus-visible:outline-none"
-        />
-
-        <Kbd
-          className={cn(
-            KEYBOARD_ONLY,
-            "h-auto flex-none rounded-chip border border-border bg-transparent px-[5px] py-[3px] font-mono text-[10px] leading-none text-ink-3"
-          )}
-        >
-          ⏎
-        </Kbd>
-
-        {tokens.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => {
-              setDraft("")
-              setError(null)
-              onClearAll()
-            }}
-            className={cn(
-              "flex-none border-l border-border pl-[10px] text-[11px] leading-none font-semibold whitespace-nowrap text-ink-3 outline-none",
-              focusRing.chip
-            )}
-          >
-            Clear
-          </button>
-        ) : null}
+    <Combobox<string, true>
+      multiple
+      value={[...value]}
+      onValueChange={(next) => {
+        onValueChange(next)
+      }}
+      itemToLabel={(item) => labels.get(item) ?? item}
+      autoHighlight
+    >
+      <div data-slot="field">
+        <ComboboxLabel>{label}</ComboboxLabel>
+        <ComboboxChips>
+          <ComboboxValue>
+            {(state) =>
+              (state.value as string[]).map((item, index) => (
+                <ComboboxChip key={item} value={item}>
+                  {state.labels[index]}
+                  <ComboboxChipRemove
+                    aria-label={`Remove ${state.labels[index] ?? item}`}
+                  >
+                    <XIcon aria-hidden="true" />
+                  </ComboboxChipRemove>
+                </ComboboxChip>
+              ))
+            }
+          </ComboboxValue>
+          <ComboboxInput placeholder={value.length === 0 ? placeholder : ""} />
+        </ComboboxChips>
       </div>
-
-      {error === null ? null : (
-        <p
-          role="alert"
-          className="mt-[7px] text-[11px] leading-[1.5] text-pretty text-negative"
-        >
-          {error}
-        </p>
-      )}
-
-      {unsupportedNotes.length === 0 ? null : (
-        <div
-          data-slot="unsupported-filters"
-          role="status"
-          className="mt-[7px] flex flex-col gap-[5px]"
-        >
-          {unsupportedNotes.map(([key, label]) => (
-            <p
-              key={key}
-              data-unsupported={key}
-              className="text-[11px] leading-[1.5] text-pretty text-ink-3"
+      <ComboboxContent>
+        <ComboboxEmpty>No matches</ComboboxEmpty>
+        <ComboboxList>
+          {options.map((option) => (
+            <ComboboxItem
+              key={option.value}
+              value={option.value}
+              label={option.label}
             >
-              <span className="font-semibold text-ink-2">{label}</span> is
-              struck through because it is not filtering the rows below.{" "}
-              {UNSUPPORTED_COPY[key]}
-            </p>
+              {option.label}
+              <ComboboxItemIndicator>
+                <CheckIcon className="pointer-events-none" />
+              </ComboboxItemIndicator>
+            </ComboboxItem>
           ))}
-        </div>
-      )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+
+// One asset at a time: the listing matches an asset through more than its entries (a
+// dividend counts for the asset that paid it), which it does for a single asset only.
+export function AssetFilter({
+  options,
+  value,
+  onValueChange,
+}: {
+  options: readonly PickerOption[]
+  value: number | undefined
+  onValueChange: (assetId: number | undefined) => void
+}) {
+  const named =
+    value === undefined ||
+    options.some((option) => option.value === String(value))
+  return (
+    <div data-slot="field">
+      <span data-slot="field-label" aria-hidden="true">
+        Asset
+      </span>
+      <EntityPicker
+        // The field prints its text once, so a chosen asset whose name arrives after the
+        // page does (from a link) needs a fresh field to show it.
+        key={String(named)}
+        label="Asset"
+        placeholder="Any asset"
+        value={value === undefined ? null : String(value)}
+        options={options}
+        onValueChange={(next) => {
+          onValueChange(next === null ? undefined : Number(next))
+        }}
+      />
     </div>
+  )
+}
+
+export function DateRangeFilter({
+  from,
+  to,
+  onValueChange,
+}: {
+  from: string | undefined
+  to: string | undefined
+  onValueChange: (range: { from: string; to: string } | null) => void
+}) {
+  const [field, setField] = useState<HTMLElement | null>(null)
+  const labelId = useId()
+  return (
+    <div data-slot="field" role="group" aria-labelledby={labelId}>
+      <span id={labelId} data-slot="field-label">
+        Date
+      </span>
+      <DatePicker
+        mode="range"
+        locale={DEFAULT_LOCALE}
+        value={from === undefined || to === undefined ? null : [from, to]}
+        onValueChange={(next) => {
+          onValueChange(
+            Array.isArray(next) ? { from: next[0], to: next[1] } : null
+          )
+        }}
+      >
+        <div data-slot="ledger-date-range" ref={setField}>
+          <DatePickerInput aria-label="From date" placeholder="From" />
+          <span aria-hidden="true">–</span>
+          <DatePickerInput end aria-label="To date" placeholder="To" />
+          <DatePickerTrigger aria-label="Calendar">
+            <CalendarIcon />
+          </DatePickerTrigger>
+        </div>
+        <DatePickerContent anchor={field} align="end">
+          <Row justify="between">
+            <CalendarPrevious>
+              <ChevronLeftIcon className="size-4" />
+            </CalendarPrevious>
+            <CalendarHeading />
+            <CalendarNext>
+              <ChevronRightIcon className="size-4" />
+            </CalendarNext>
+          </Row>
+          <CalendarGrid>
+            <CalendarWeekdays>
+              {(index) => <CalendarWeekday index={index} />}
+            </CalendarWeekdays>
+            <CalendarWeeks>
+              {(cell) => <CalendarDay value={cell.date} />}
+            </CalendarWeeks>
+          </CalendarGrid>
+        </DatePickerContent>
+      </DatePicker>
+    </div>
+  )
+}
+
+// The button that shows and hides the filters, saying how many are set, with the way back
+// to the whole ledger beside it. An asset the user arrived with is named here: it has no
+// picker of its own.
+export function FiltersButton({
+  assetLabel,
+  count,
+  open,
+  panelId,
+  onToggle,
+  onClear,
+}: {
+  assetLabel: string | null
+  count: number
+  // Null where the filters cannot be combined, so there is no panel to open.
+  open: boolean | null
+  panelId: string
+  onToggle: () => void
+  onClear: () => void
+}) {
+  return (
+    <>
+      {assetLabel === null ? null : (
+        <span data-slot="badge" data-variant="secondary">
+          {assetLabel}
+        </span>
+      )}
+      {open === null ? null : (
+        <Button aria-expanded={open} aria-controls={panelId} onClick={onToggle}>
+          <ListFilterIcon aria-hidden="true" />
+          Filters
+          {count === 0 ? null : (
+            <span data-slot="badge" data-variant="secondary">
+              {count}
+            </span>
+          )}
+        </Button>
+      )}
+      {count === 0 ? null : (
+        <Button data-variant="ghost" data-size="sm" onClick={onClear}>
+          Clear filter
+          <XIcon aria-hidden="true" />
+        </Button>
+      )}
+    </>
   )
 }

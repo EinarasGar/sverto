@@ -1,43 +1,77 @@
-import type { Element, Nodes, Parents } from "hast"
+interface HastNode {
+  readonly type: string
+}
 
-import { isFigureText } from "./markdown-figures"
+interface HastText extends HastNode {
+  readonly type: "text"
+  readonly value: string
+}
+
+interface HastElement extends HastNode {
+  readonly type: "element"
+  readonly tagName: string
+  readonly children: readonly HastNode[]
+}
+
+function isText(node: HastNode): node is HastText {
+  return node.type === "text"
+}
+
+function isElement(node: HastNode): node is HastElement {
+  return node.type === "element"
+}
 
 export type ColumnAlign = "left" | "right"
 
-export function nodeText(node: Nodes | undefined): string {
+const MONEY = "[-+−]?[£$€¥]\\s?\\d[\\d,]*(?:\\.\\d+)?"
+const PERCENT = "[-+−]?\\d[\\d,]*(?:\\.\\d+)?\\s?%"
+const GROUPED = "[-+−]?\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?"
+const PLAIN = "[-+−]?\\d+(?:\\.\\d+)?"
+
+const WHOLE_FIGURE_PATTERN = new RegExp(
+  `^(?:${MONEY}|${PERCENT}|${GROUPED}|${PLAIN})$`
+)
+
+function isFigureText(text: string): boolean {
+  return WHOLE_FIGURE_PATTERN.test(text.trim())
+}
+
+function nodeText(node: HastNode | undefined): string {
   if (node === undefined) return ""
-  if (node.type === "text") return node.value
-  if (!("children" in node)) return ""
+  if (isText(node)) return node.value
+  if (!isElement(node)) return ""
   return node.children.map((child) => nodeText(child)).join("")
 }
 
-function elements(node: Parents | undefined, tagName: string): Element[] {
+function elements(
+  node: HastElement | undefined,
+  tagName: string
+): HastElement[] {
   if (node === undefined) return []
-  const found: Element[] = []
+  const found: HastElement[] = []
   for (const child of node.children) {
-    if (child.type !== "element") continue
+    if (!isElement(child)) continue
     if (child.tagName === tagName) found.push(child)
     else found.push(...elements(child, tagName))
   }
   return found
 }
 
-function cells(row: Element): Element[] {
+function cells(row: HastElement): HastElement[] {
   return row.children.filter(
-    (child): child is Element =>
-      child.type === "element" &&
-      (child.tagName === "td" || child.tagName === "th")
+    (child): child is HastElement =>
+      isElement(child) && (child.tagName === "td" || child.tagName === "th")
   )
 }
 
-export function tableGrid(node: Parents | undefined): string[][] {
+function tableGrid(node: HastElement | undefined): string[][] {
   return elements(node, "tr").map((row) =>
     cells(row).map((cell) => nodeText(cell))
   )
 }
 
 export function tableColumnAlignment(
-  node: Parents | undefined
+  node: HastElement | undefined
 ): readonly ColumnAlign[] {
   const grid = tableGrid(node)
   const body = grid.slice(1)
@@ -50,24 +84,12 @@ export function tableColumnAlignment(
   })
 }
 
-export function tableToTsv(node: Parents | undefined): string {
+export function tableToTsv(node: HastElement | undefined): string {
   return tableGrid(node)
     .map((row) => row.map((cell) => cell.trim()).join("\t"))
     .join("\n")
 }
 
-export function fenceSource(node: Parents | undefined): {
-  code: string
-  language: string
-} {
-  const codeNode = elements(node, "code")[0]
-  const raw: unknown = codeNode?.properties.className
-  const names = Array.isArray(raw)
-    ? (raw as unknown[]).map((name) => String(name))
-    : typeof raw === "string"
-      ? raw.split(" ")
-      : []
-  const language =
-    names.find((name) => name.startsWith("language-"))?.slice(9) ?? ""
-  return { code: nodeText(codeNode).replace(/\n$/, ""), language }
+export function fenceCode(node: HastElement | undefined): string {
+  return nodeText(elements(node, "code")[0]).replace(/\n$/, "")
 }

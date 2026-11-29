@@ -21,11 +21,6 @@ export interface RawLeg {
 
 type EntryRecord = Record<string, TransactionEntryWithRequiredEntryId>
 
-/**
- * Which entries a type has, what they are called and which one leads is owned by
- * `@/lib/domain/transaction-types`; reading them from there keeps the ledger, the editor
- * and the validator describing the same transaction the same way.
- */
 export function rawLegs(
   transaction: RequiredIdentifiableTransaction
 ): RawLeg[] {

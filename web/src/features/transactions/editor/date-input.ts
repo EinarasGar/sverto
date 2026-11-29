@@ -17,23 +17,24 @@ const NUMERIC_FORMATS = [
   "d MMMM yyyy",
 ]
 
-export const DATE_DISPLAY_FORMAT = "d MMM yyyy"
-
 export interface ParsedEditorDate {
   readonly date: number | null
-  readonly label: string | null
 }
 
 function toSeconds(value: Date): number {
   return Math.floor(startOfDay(value).getTime() / 1000)
 }
 
-export function formatEditorDate(seconds: number): string {
-  return format(new Date(seconds * 1000), DATE_DISPLAY_FORMAT)
+export function isoDay(date: Date): string {
+  return format(date, "yyyy-MM-dd")
+}
+
+export function dateFieldValue(seconds: number | null): string {
+  return seconds === null ? "" : isoDay(new Date(seconds * 1000))
 }
 
 function resolvedTo(value: Date): ParsedEditorDate {
-  return { date: toSeconds(value), label: format(value, DATE_DISPLAY_FORMAT) }
+  return { date: toSeconds(value) }
 }
 
 function relativeWeekday(text: string, now: Date): Date | null {
@@ -46,13 +47,9 @@ function relativeWeekday(text: string, now: Date): Date | null {
   return subDays(now, back === 0 ? 7 : back)
 }
 
-/**
- * The field accepts what the frame promises — "plain English works" — and refuses the
- * rest out loud rather than silently keeping yesterday's date.
- */
 export function parseEditorDate(input: string, now: Date): ParsedEditorDate {
   const text = input.trim().toLowerCase()
-  if (text === "") return { date: null, label: null }
+  if (text === "") return { date: null }
 
   if (text === "today") return resolvedTo(now)
   if (text === "yesterday") return resolvedTo(subDays(now, 1))
@@ -70,5 +67,5 @@ export function parseEditorDate(input: string, now: Date): ParsedEditorDate {
     if (isValid(parsed)) return resolvedTo(parsed)
   }
 
-  return { date: null, label: null }
+  return { date: null }
 }

@@ -1,28 +1,50 @@
-import { useMemo, useState } from "react"
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import { Button } from "@ui-sdk/react/button"
+import {
+  Checkbox,
+  CheckboxGroup,
+  CheckboxIndicator,
+} from "@ui-sdk/react/checkbox"
+import { CheckIcon } from "lucide-react"
+import {
+  Field,
+  FieldError,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
+import { Label } from "@ui-sdk/react/label"
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control"
 
 import type { CreatePropertyRequest, PropertyKind } from "@/api"
 import { useUserId } from "@/auth"
 import { AdaptiveSheet } from "@/components/layout/adaptive-sheet"
 import type { PickerOption } from "@/components/primitives"
-import { EntityPicker, SegmentedControl } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldTitle,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { Skeleton } from "@/components/ui/skeleton"
-import { toast } from "@/components/ui/toast"
+import { EntityPicker, Grid, Stack } from "@/components/primitives"
+import { toast } from "@/components/primitives/toast"
+import { LoadingState } from "@/components/states"
+import type { AccountSummary } from "@/features/accounts/api"
 import { accountsQueryOptions } from "@/features/accounts/api"
 import { currencyAssetsQueryOptions } from "@/features/onboarding/currency-assets"
 import { useRequiredBaseAssetId } from "@/features/portfolio/api"
-import { parseEditorDate } from "@/features/transactions/editor/date-input"
+import { isoDay } from "@/features/transactions/editor/date-input"
+import { DateField } from "@/features/transactions/editor/fields"
+import { firstInvalidControl } from "@/features/transactions/editor/focus"
+import { MoneyField } from "@/features/transactions/editor/money-field"
 import type { AssetRef } from "@/lib/domain/refs"
 import { assetDisplayName, assetLabel } from "@/lib/domain/refs"
 
@@ -39,18 +61,10 @@ import {
 import { ShareField } from "./share-field"
 
 const FORM_ID = "property-create-form"
-const LABEL_CLASS = "text-[11.5px] leading-none font-semibold text-ink-2"
-const HINT_CLASS = "text-[11.5px] leading-[1.5] text-pretty text-ink-3"
-const ERROR_CLASS = "text-[11.5px] leading-[1.5]"
+const KINDS: readonly PropertyKind[] = ["real_estate", "vehicle"]
 
-const KIND_OPTIONS = [
-  { value: "real_estate", label: PROPERTY_KIND_LABELS.real_estate },
-  { value: "vehicle", label: PROPERTY_KIND_LABELS.vehicle },
-] as const satisfies readonly { value: PropertyKind; label: string }[]
-
-const NAME_PLACEHOLDERS: Record<PropertyKind, string> = {
-  real_estate: "Flat 12, Wren House",
-  vehicle: "Golf GTI",
+interface FormHandle {
+  submit: () => Promise<void>
 }
 
 function currencyOption(asset: AssetRef): PickerOption {
@@ -63,61 +77,48 @@ function currencyOption(asset: AssetRef): PickerOption {
   }
 }
 
-function FormSkeleton() {
-  return (
-    <div className="flex flex-col gap-5">
-      {[0, 1, 2, 3, 4].map((row) => (
-        <div key={row} className="flex flex-col gap-2">
-          <Skeleton className="h-3 w-24" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      ))}
-    </div>
-  )
+function isPropertyKind(value: string | null): value is PropertyKind {
+  return KINDS.some((kind) => kind === value)
 }
 
 function Message({ text }: { text: string | undefined }) {
-  return text === undefined ? null : (
-    <FieldError className={ERROR_CLASS}>{text}</FieldError>
-  )
+  return text === undefined ? null : <FieldError match>{text}</FieldError>
+}
+
+function invalidIf(text: string | undefined) {
+  return text === undefined ? undefined : true
+}
+
+function issues(text: string | undefined): readonly string[] {
+  return text === undefined ? [] : [text]
 }
 
 function PropertyCreateForm({
+  ref,
+  nameRef,
+  currencyOptions,
+  loans,
   serverErrors,
   formError,
   onDirty,
   onSubmit,
 }: {
+  ref: Ref<FormHandle>
+  nameRef: Ref<HTMLInputElement>
+  currencyOptions: readonly PickerOption[]
+  loans: readonly AccountSummary[]
   serverErrors: PropertyFieldErrors
   formError: string | null
   onDirty: () => void
-  onSubmit: (body: CreatePropertyRequest) => void
+  onSubmit: (body: CreatePropertyRequest) => Promise<void>
 }) {
-  const userId = useUserId()
   const baseAssetId = useRequiredBaseAssetId()
-  const currencies = useQuery(currencyAssetsQueryOptions())
-  const accounts = useQuery(accountsQueryOptions(userId))
-  const properties = useQuery(propertiesQueryOptions(userId))
+  const formRef = useRef<HTMLFormElement>(null)
   const [form, setForm] = useState<PropertyFormState>(() =>
-    emptyPropertyForm(baseAssetId)
+    emptyPropertyForm(baseAssetId, new Date())
   )
   const [submitted, setSubmitted] = useState(false)
-
-  const currencyOptions = useMemo(
-    () => (currencies.data ?? []).map(currencyOption),
-    [currencies.data]
-  )
-  const loans = useMemo(
-    () =>
-      accounts.data === undefined || properties.data === undefined
-        ? []
-        : linkableLoans(accounts.data, properties.data),
-    [accounts.data, properties.data]
-  )
-
-  if (currencies.isPending || accounts.isPending || properties.isPending) {
-    return <FormSkeleton />
-  }
+  const [attempt, setAttempt] = useState(0)
 
   const now = new Date()
   const validation = validatePropertyForm(form, now)
@@ -125,8 +126,18 @@ function PropertyCreateForm({
     ...(submitted ? validation.fieldErrors : {}),
     ...serverErrors,
   }
-  const boughtOn = parseEditorDate(form.boughtOn, now)
-  const boughtEarlier = isBoughtBeforeToday(form.boughtOn, now)
+
+  useEffect(() => {
+    if (attempt > 0) firstInvalidControl(formRef.current)?.focus()
+  }, [attempt])
+
+  useImperativeHandle(ref, () => ({
+    submit: async () => {
+      setSubmitted(true)
+      if (validation.payload !== null) await onSubmit(validation.payload)
+      setAttempt((previous) => previous + 1)
+    },
+  }))
 
   function patch(next: Partial<PropertyFormState>) {
     setForm((previous) => ({ ...previous, ...next }))
@@ -134,65 +145,54 @@ function PropertyCreateForm({
   }
 
   return (
-    <form
-      id={FORM_ID}
-      noValidate
-      className="flex flex-col gap-5"
-      onSubmit={(event) => {
-        event.preventDefault()
-        setSubmitted(true)
-        if (validation.payload !== null) onSubmit(validation.payload)
-      }}
+    <Stack
+      gap={4}
+      render={
+        <form
+          ref={formRef}
+          id={FORM_ID}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+          }}
+        />
+      }
     >
-      {formError === null ? null : (
-        <div
-          role="alert"
-          className="rounded-md border border-negative-dim bg-surface-2 px-[13px] py-[11px] text-[11.5px] leading-[1.5] text-pretty text-negative"
-        >
-          {formError}
-        </div>
-      )}
+      {formError === null ? null : <p role="alert">{formError}</p>}
 
       <Field>
-        <FieldTitle className={LABEL_CLASS}>What it is</FieldTitle>
+        <FieldLabel>Kind</FieldLabel>
         <SegmentedControl
-          label="Kind of property"
           value={form.kind}
-          options={KIND_OPTIONS}
-          stretch
           onValueChange={(kind) => {
-            patch({ kind })
+            if (isPropertyKind(kind)) patch({ kind })
           }}
-        />
+        >
+          <SegmentedControlIndicator />
+          {KINDS.map((kind) => (
+            <SegmentedControlItem key={kind} value={kind}>
+              {PROPERTY_KIND_LABELS[kind]}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
       </Field>
 
-      <Field data-invalid={errors.name !== undefined}>
-        <FieldLabel className={LABEL_CLASS} htmlFor="property-name">
-          Name
-        </FieldLabel>
+      <Field invalid={invalidIf(errors.name)}>
+        <FieldLabel>Name</FieldLabel>
         <Input
-          id="property-name"
+          ref={nameRef}
           value={form.name}
           autoComplete="off"
-          placeholder={NAME_PLACEHOLDERS[form.kind]}
-          {...(errors.name === undefined ? {} : { "aria-invalid": true })}
-          onChange={(event) => {
-            patch({ name: event.target.value })
+          onValueChange={(name) => {
+            patch({ name })
           }}
         />
-        <FieldDescription className={HINT_CLASS}>
-          It gets its own account with this name, so it cannot match another
-          account.
-        </FieldDescription>
         <Message text={errors.name} />
       </Field>
 
-      <Field data-invalid={errors.currency_asset_id !== undefined}>
-        <FieldLabel className={LABEL_CLASS} htmlFor="property-currency">
-          Currency
-        </FieldLabel>
+      <Field invalid={invalidIf(errors.currency_asset_id)}>
+        <FieldLabel>Currency</FieldLabel>
         <EntityPicker
-          id="property-currency"
           value={
             form.currencyAssetId === null ? null : String(form.currencyAssetId)
           }
@@ -203,155 +203,79 @@ function PropertyCreateForm({
             patch({ currencyAssetId: next === null ? null : Number(next) })
           }}
         />
-        <FieldDescription className={HINT_CLASS}>
-          The currency you value it in. Totals convert it to your base currency.
-        </FieldDescription>
         <Message text={errors.currency_asset_id} />
       </Field>
 
-      <Field data-invalid={errors.purchase !== undefined}>
-        <FieldTitle className={LABEL_CLASS}>Purchase</FieldTitle>
-        <div className="grid grid-cols-2 gap-3">
-          <Field data-invalid={errors["purchase.date"] !== undefined}>
-            <FieldLabel
-              className="text-[11px] leading-none text-ink-3"
-              htmlFor="property-bought-on"
-            >
-              Bought on
-            </FieldLabel>
-            <Input
-              id="property-bought-on"
-              value={form.boughtOn}
-              autoComplete="off"
-              placeholder="today"
-              {...(errors["purchase.date"] === undefined
-                ? {}
-                : { "aria-invalid": true })}
-              onChange={(event) => {
-                patch({ boughtOn: event.target.value })
-              }}
-            />
-            {boughtOn.label === null ? null : (
-              <FieldDescription className={HINT_CLASS}>
-                {boughtOn.label}
-              </FieldDescription>
-            )}
-            <Message text={errors["purchase.date"]} />
-          </Field>
-          <Field data-invalid={errors["purchase.price"] !== undefined}>
-            <FieldLabel
-              className="text-[11px] leading-none text-ink-3"
-              htmlFor="property-price"
-            >
-              Price paid
-            </FieldLabel>
-            <Input
-              id="property-price"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0.00"
-              value={form.price}
-              {...(errors["purchase.price"] === undefined
-                ? {}
-                : { "aria-invalid": true })}
-              onChange={(event) => {
-                patch({ price: event.target.value })
-              }}
-            />
-            <Message text={errors["purchase.price"]} />
-          </Field>
-        </div>
-        <FieldDescription className={HINT_CLASS}>
-          {boughtEarlier
-            ? "What you paid for the whole of it. Gains are measured from this price."
-            : "What you paid for the whole of it. Bought today, so this is also what it is worth now."}
-        </FieldDescription>
-        <Message text={errors.purchase} />
-      </Field>
+      <Grid gap={4}>
+        <DateField
+          label="Bought on"
+          value={form.boughtOn}
+          max={isoDay(now)}
+          required
+          {...(errors["purchase.date"] === undefined
+            ? {}
+            : { error: errors["purchase.date"] })}
+          onValueChange={(boughtOn) => {
+            patch({ boughtOn })
+          }}
+        />
+        <MoneyField
+          label="Price paid"
+          value={form.price}
+          errors={issues(errors["purchase.price"] ?? errors.purchase)}
+          onChange={(price) => {
+            patch({ price })
+          }}
+        />
+      </Grid>
 
-      {boughtEarlier ? (
-        <Field data-invalid={errors.value !== undefined}>
-          <FieldLabel className={LABEL_CLASS} htmlFor="property-value">
-            Value today
-          </FieldLabel>
-          <Input
-            id="property-value"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0.00"
-            value={form.value}
-            {...(errors.value === undefined ? {} : { "aria-invalid": true })}
-            onChange={(event) => {
-              patch({ value: event.target.value })
-            }}
-          />
-          <FieldDescription className={HINT_CLASS}>
-            The whole property, not your share. Update it from its page whenever
-            you have a new figure.
-          </FieldDescription>
-          <Message text={errors.value} />
-        </Field>
+      {isBoughtBeforeToday(form.boughtOn, now) ? (
+        <MoneyField
+          label="Value today"
+          value={form.value}
+          errors={issues(errors.value)}
+          onChange={(value) => {
+            patch({ value })
+          }}
+        />
       ) : null}
 
       <ShareField
-        id="property-share"
         value={form.sharePercent}
         error={errors.ownership_share}
+        description="Enter the price and value for the whole property, not your share."
         onChange={(sharePercent) => {
           patch({ sharePercent })
         }}
       />
 
-      <Field>
-        <FieldTitle className={LABEL_CLASS}>Loans (optional)</FieldTitle>
-        {loans.length === 0 ? (
-          <FieldDescription className={HINT_CLASS}>
-            You have no mortgage or loan account that is not already linked to a
-            property. Add one as an account, then link it from the
-            property&rsquo;s page.
-          </FieldDescription>
-        ) : (
-          <>
-            <ul className="flex flex-col gap-[10px]">
-              {loans.map((loan) => {
-                const checked = form.loanAccountIds.includes(loan.accountId)
-                const id = `property-loan-${loan.accountId}`
-                return (
-                  <li key={loan.accountId} className="flex items-center gap-3">
-                    <Checkbox
-                      id={id}
-                      checked={checked}
-                      onCheckedChange={(next) => {
-                        patch({
-                          loanAccountIds: next
-                            ? [...form.loanAccountIds, loan.accountId]
-                            : form.loanAccountIds.filter(
-                                (accountId) => accountId !== loan.accountId
-                              ),
-                        })
-                      }}
-                    />
-                    <label
-                      htmlFor={id}
-                      className="min-w-0 flex-1 text-[12.5px] leading-[1.35] font-medium"
-                    >
-                      {loan.name}
-                      <span className="ms-2 text-[11px] font-normal text-ink-3">
-                        {loan.accountTypeName}
-                      </span>
-                    </label>
-                  </li>
-                )
-              })}
-            </ul>
-            <FieldDescription className={HINT_CLASS}>
-              A linked loan leaves your accounts list and is subtracted from
-              this property&rsquo;s row, which then shows your equity.
-            </FieldDescription>
-          </>
-        )}
-      </Field>
-    </form>
+      {loans.length === 0 ? null : (
+        <FieldSet>
+          <FieldLegend>Link loans</FieldLegend>
+          <CheckboxGroup
+            value={[...form.loanAccountIds]}
+            onValueChange={(loanAccountIds) => {
+              patch({ loanAccountIds })
+            }}
+          >
+            <Stack gap={2}>
+              {loans.map((loan) => (
+                <Label key={loan.accountId}>
+                  <Checkbox value={loan.accountId}>
+                    <CheckboxIndicator>
+                      <CheckIcon />
+                    </CheckboxIndicator>
+                  </Checkbox>
+                  {loan.accountTypeName === null
+                    ? loan.name
+                    : `${loan.name}, ${loan.accountTypeName}`}
+                </Label>
+              ))}
+            </Stack>
+          </CheckboxGroup>
+        </FieldSet>
+      )}
+    </Stack>
   )
 }
 
@@ -364,14 +288,70 @@ export function PropertyCreateSheet({
 }) {
   const userId = useUserId()
   const navigate = useNavigate()
-  const create = useCreateProperty(userId)
+  const create = useCreateProperty(userId, { suppressGlobalError: true })
+  const formHandle = useRef<FormHandle>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const currencies = useQuery({
+    ...currencyAssetsQueryOptions(),
+    enabled: open,
+  })
+  const accounts = useQuery({ ...accountsQueryOptions(userId), enabled: open })
+  const properties = useQuery({
+    ...propertiesQueryOptions(userId),
+    enabled: open,
+  })
   const [serverErrors, setServerErrors] = useState<PropertyFieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
+
+  const currencyOptions = useMemo(
+    () => (currencies.data ?? []).map(currencyOption),
+    [currencies.data]
+  )
+  const loans = useMemo(
+    () =>
+      accounts.data === undefined || properties.data === undefined
+        ? []
+        : linkableLoans(accounts.data, properties.data),
+    [accounts.data, properties.data]
+  )
+  const ready =
+    currencies.data !== undefined &&
+    accounts.data !== undefined &&
+    properties.data !== undefined
+
+  // The sheet places its first focus before a first-time load has rendered the form.
+  useEffect(() => {
+    if (open && ready) nameInput.current?.focus()
+  }, [open, ready])
 
   function close() {
     setServerErrors({})
     setFormError(null)
     onOpenChange(false)
+  }
+
+  async function submit(body: CreatePropertyRequest) {
+    try {
+      const propertyId = await create.mutateAsync({ body })
+      toast.add({
+        type: "success",
+        title: `${body.name} added`,
+        actionProps: {
+          children: "View property",
+          onClick: () => {
+            void navigate({
+              to: "/properties/$propertyId",
+              params: { propertyId },
+            })
+          },
+        },
+      })
+      close()
+    } catch (error) {
+      const mapped = propertyServerErrors(error, body.name)
+      setServerErrors(mapped.fieldErrors)
+      setFormError(mapped.formError)
+    }
   }
 
   return (
@@ -382,69 +362,46 @@ export function PropertyCreateSheet({
         else close()
       }}
       title={ADD_PROPERTY}
-      width={440}
+      initialFocus={() => nameInput.current}
       footer={
         <>
-          <span className="flex-1" />
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            disabled={create.isPending}
-            onClick={close}
-          >
+          <Button disabled={create.isPending} onClick={close}>
             Cancel
           </Button>
           <Button
             type="submit"
             form={FORM_ID}
-            size="lg"
-            disabled={create.isPending}
+            data-variant="solid"
+            disabled={!ready}
+            onClick={(event) => {
+              event.preventDefault()
+              return formHandle.current?.submit()
+            }}
           >
-            {create.isPending ? "Saving…" : ADD_PROPERTY}
+            {ADD_PROPERTY}
           </Button>
         </>
       }
     >
-      <PropertyCreateForm
-        serverErrors={serverErrors}
-        formError={formError}
-        onDirty={() => {
-          setServerErrors((previous) =>
-            Object.keys(previous).length === 0 ? previous : {}
-          )
-          setFormError(null)
-        }}
-        onSubmit={(body) => {
-          create.mutate(
-            { body },
-            {
-              onSuccess: (propertyId) => {
-                toast.add({
-                  type: "success",
-                  title: "Property added",
-                  description: `${body.name} is on your accounts list.`,
-                  actionProps: {
-                    children: "Open",
-                    onClick: () => {
-                      void navigate({
-                        to: "/properties/$propertyId",
-                        params: { propertyId },
-                      })
-                    },
-                  },
-                })
-                close()
-              },
-              onError: (error) => {
-                const mapped = propertyServerErrors(error)
-                setServerErrors(mapped.fieldErrors)
-                setFormError(mapped.formError)
-              },
-            }
-          )
-        }}
-      />
+      {ready ? (
+        <PropertyCreateForm
+          ref={formHandle}
+          nameRef={nameInput}
+          currencyOptions={currencyOptions}
+          loans={loans}
+          serverErrors={serverErrors}
+          formError={formError}
+          onDirty={() => {
+            setServerErrors((previous) =>
+              Object.keys(previous).length === 0 ? previous : {}
+            )
+            setFormError(null)
+          }}
+          onSubmit={submit}
+        />
+      ) : (
+        <LoadingState label="Loading property form" />
+      )}
     </AdaptiveSheet>
   )
 }

@@ -6,7 +6,7 @@ import {
   RouteErrorPanel,
   RoutePending,
 } from "@/components/layout/route-boundaries"
-import { COMPOSITION_LENSES, PortfolioScreen } from "@/features/portfolio"
+import { HOLDINGS_SORTS, PortfolioScreen } from "@/features/portfolio"
 import {
   holdingsQueryOptions,
   portfolioHistoryQueryOptions,
@@ -15,15 +15,17 @@ import {
 import { propertiesQueryOptions } from "@/features/properties/api"
 import { warm } from "@/lib/query"
 
-import { optionalEnum, optionalText } from "../../-search"
+import { optionalEnum } from "../../-search"
 import { warmScope } from "../../-warm"
 
 const portfolioSearchSchema = z.object({
   period: optionalEnum(CHART_PERIODS),
-  lens: optionalEnum(COMPOSITION_LENSES),
-  expand: optionalText,
-  rows: optionalText,
-  why: optionalText,
+  sort: optionalEnum(HOLDINGS_SORTS),
+  // The router parses a hand-typed `?expand=45` as a number.
+  expand: z
+    .union([z.string(), z.number().transform(String)])
+    .optional()
+    .catch(undefined),
 })
 
 export const Route = createFileRoute("/_auth/_shell/portfolio/")({

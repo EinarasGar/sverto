@@ -1,15 +1,14 @@
-import { useMemo } from "react"
-
-import type { UserId } from "@/lib/query"
-import { Button } from "@/components/ui/button"
+import { useMemo, useRef } from "react"
+import { Button } from "@ui-sdk/react/button"
 import {
   Dialog,
+  DialogBackdrop,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
+} from "@ui-sdk/react/dialog"
+
+import { Row, Stack } from "@/components/primitives"
+import { toast } from "@/components/primitives/toast"
 import { useAiFeaturesGate } from "@/features/ai-features"
 import {
   isReceiptFailed,
@@ -20,17 +19,19 @@ import {
   useQuickUploads,
   useQuickUploadWatcher,
   useRetryQuickUpload,
-} from "@/features/transactions/review/api"
+} from "@/features/transactions/pending/api"
+import type { UserId } from "@/lib/query"
 
 import {
-  RECEIPT_DIALOG_BODY,
   RECEIPT_DIALOG_CLOSE,
-  RECEIPT_DIALOG_GO_TO_REVIEW,
   RECEIPT_DIALOG_TITLE,
+  RECEIPT_DROPZONE_HEADLINE,
+  RECEIPT_LINKING_LABEL,
   RECEIPT_READING_TITLE,
+  reviewReadyReceiptsLabel,
 } from "../copy"
 import { RECEIPT_POLICY } from "../policy"
-import { useUploadQueue } from "../use-upload-queue"
+import { UPLOAD_PHASES, useUploadQueue } from "../use-upload-queue"
 import { Dropzone } from "./dropzone"
 import { ReceiptProgressList } from "./receipt-progress-list"
 import { UploadList } from "./upload-list"
@@ -40,12 +41,15 @@ export function ReceiptUploadDialog({
   open,
   onOpenChange,
   onReviewDrafts,
+  finalFocus,
 }: {
   userId: UserId
   open: boolean
   onOpenChange: (open: boolean) => void
   onReviewDrafts?: () => void
+  finalFocus?: () => HTMLElement | null
 }) {
+  const chooseRef = useRef<HTMLButtonElement>(null)
   const uploads = useQuickUploads(userId)
   const watcher = useQuickUploadWatcher(userId)
   const createQuickUpload = useCreateQuickUpload(userId)
@@ -63,7 +67,10 @@ export function ReceiptUploadDialog({
     },
   })
 
-  const active = useMemo(
+  const pendingUploads = queue.items.filter(
+    (item) => item.phase !== UPLOAD_PHASES.done
+  )
+  const receipts = useMemo(
     () =>
       (uploads.data ?? []).filter(
         (upload) =>
@@ -73,72 +80,76 @@ export function ReceiptUploadDialog({
       ),
     [uploads.data]
   )
-  const readyCount = active.filter(isReceiptReady).length
+  const readyCount = receipts.filter(isReceiptReady).length
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="grid-cols-[minmax(0,1fr)] gap-[18px] sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>{RECEIPT_DIALOG_TITLE}</DialogTitle>
-          <DialogDescription className="text-[12px] leading-[1.6] text-pretty">
-            {RECEIPT_DIALOG_BODY}
-          </DialogDescription>
-        </DialogHeader>
-
-        <Dropzone policy={RECEIPT_POLICY} onFiles={queue.add} />
-
-        <UploadList
-          items={queue.items}
-          queue={queue}
-          label="Files being uploaded"
-        />
-
-        {active.length > 0 ? (
-          <section className="flex flex-col gap-[9px]">
-            <h3 className="text-[10px] leading-none font-semibold tracking-[0.12em] text-ink-3 uppercase">
-              {RECEIPT_READING_TITLE}
-            </h3>
-            <ReceiptProgressList
-              uploads={active}
-              steps={watcher.steps}
-              failures={watcher.failures}
-              busy={retryQuickUpload.isPending || completeQuickUpload.isPending}
-              label={RECEIPT_READING_TITLE}
-              onRetry={(quickUploadId) => {
-                aiGate.runWithAiConsent(() => {
-                  watcher.clearFailure(quickUploadId)
-                  return retryAsync({ quickUploadId })
-                })
-              }}
-              onDiscard={(quickUploadId) => {
-                completeQuickUpload.mutate({ quickUploadId, accepted: false })
-              }}
+      <DialogBackdrop />
+      <DialogContent {...(finalFocus === undefined ? {} : { finalFocus })}>
+        <div data-slot="receipt-upload-dialog">
+          <Stack gap={4}>
+            <DialogTitle>{RECEIPT_DIALOG_TITLE}</DialogTitle>
+            <Dropzone
+              policy={RECEIPT_POLICY}
+              onFiles={queue.add}
+              headline={RECEIPT_DROPZONE_HEADLINE}
+              triggerRef={chooseRef}
             />
-          </section>
-        ) : null}
-
-        <DialogFooter>
-          {onReviewDrafts === undefined ? null : (
-            <Button
-              variant="outline"
-              size="lg"
-              disabled={readyCount === 0}
-              onClick={onReviewDrafts}
-            >
-              {readyCount === 0
-                ? RECEIPT_DIALOG_GO_TO_REVIEW
-                : `${RECEIPT_DIALOG_GO_TO_REVIEW} (${String(readyCount)})`}
-            </Button>
-          )}
-          <Button
-            size="lg"
-            onClick={() => {
-              onOpenChange(false)
-            }}
-          >
-            {RECEIPT_DIALOG_CLOSE}
-          </Button>
-        </DialogFooter>
+            <UploadList
+              items={pendingUploads}
+              queue={queue}
+              label="Uploads"
+              linkingLabel={RECEIPT_LINKING_LABEL}
+              onRemoved={() => chooseRef.current?.focus()}
+            />
+            {receipts.length > 0 ? (
+              <Stack gap={2}>
+                <h3>{RECEIPT_READING_TITLE}</h3>
+                <ReceiptProgressList
+                  uploads={receipts}
+                  steps={watcher.steps}
+                  busy={
+                    retryQuickUpload.isPending || completeQuickUpload.isPending
+                  }
+                  label={RECEIPT_READING_TITLE}
+                  onRetry={(quickUploadId) => {
+                    chooseRef.current?.focus()
+                    aiGate.runWithAiConsent(() => retryAsync({ quickUploadId }))
+                  }}
+                  onDiscard={(quickUploadId) => {
+                    chooseRef.current?.focus()
+                    completeQuickUpload.mutate(
+                      { quickUploadId, accepted: false },
+                      {
+                        onSuccess: () => {
+                          toast.add({
+                            type: "success",
+                            title: "Receipt discarded",
+                          })
+                        },
+                      }
+                    )
+                  }}
+                />
+              </Stack>
+            ) : null}
+            <Row justify="end" wrap>
+              {onReviewDrafts !== undefined && readyCount > 0 ? (
+                <Button onClick={onReviewDrafts}>
+                  {reviewReadyReceiptsLabel(readyCount)}
+                </Button>
+              ) : null}
+              <Button
+                data-variant="solid"
+                onClick={() => {
+                  onOpenChange(false)
+                }}
+              >
+                {RECEIPT_DIALOG_CLOSE}
+              </Button>
+            </Row>
+          </Stack>
+        </div>
         {aiGate.dialog}
       </DialogContent>
     </Dialog>

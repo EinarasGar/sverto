@@ -2,9 +2,9 @@ import { useEffect } from "react"
 
 import { getErrorMessage, isAiFeaturesDisabled } from "@/lib/errors"
 import { subscribeToApiErrors } from "@/lib/query"
-import { toast } from "@/components/ui/toast"
+import { toast } from "@/components/primitives/toast"
 
-import { retryAfterCopy } from "./error-copy"
+import { rateLimitSentence } from "./error-copy"
 
 export function ApiErrorToaster() {
   useEffect(
@@ -13,12 +13,12 @@ export function ApiErrorToaster() {
         if (source !== "mutation" || isAiFeaturesDisabled(error)) return
         toast.add({
           type: "error",
-          timeout: 0,
           priority: "high",
-          title: context ?? "That didn't save",
-          description: [getErrorMessage(error), retryAfterCopy(error)]
-            .filter(Boolean)
-            .join(" "),
+          title: context ?? "That did not save",
+          description:
+            error.kind === "rateLimited"
+              ? rateLimitSentence(error)
+              : getErrorMessage(error),
         })
       }),
     []

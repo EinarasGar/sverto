@@ -8994,6 +8994,31 @@ export type TransactionInput = { type: 'account_fees' } & AccountFeesTransaction
  * @enum {string}
  */
 
+export const TransactionTypeFilter = {
+    Regular: 'regular',
+    CashTransferOut: 'cash_transfer_out',
+    CashTransferIn: 'cash_transfer_in',
+    CashDividend: 'cash_dividend',
+    AssetTransferOut: 'asset_transfer_out',
+    AssetTransferIn: 'asset_transfer_in',
+    AssetTrade: 'asset_trade',
+    AssetSale: 'asset_sale',
+    AssetPurchase: 'asset_purchase',
+    AssetDividend: 'asset_dividend',
+    AssetBalanceTransfer: 'asset_balance_transfer',
+    AccountFees: 'account_fees',
+    CashBalanceTransfer: 'cash_balance_transfer'
+} as const;
+
+export type TransactionTypeFilter = typeof TransactionTypeFilter[keyof typeof TransactionTypeFilter];
+
+
+/**
+ * 
+ * @export
+ * @enum {string}
+ */
+
 export const TransactionVisibility = {
     Default: 'default',
     Ghost: 'ghost',
@@ -19668,10 +19693,16 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
          * @param {number} [start] 
          * @param {number} [count] 
          * @param {string} [query] 
+         * @param {Array<string>} [accountId] Only transactions with an entry on one of these accounts
+         * @param {number} [assetId] Only transactions in this asset, including dividends it paid
+         * @param {Array<number>} [categoryId] Only transactions in one of these categories
+         * @param {Array<TransactionTypeFilter>} [transactionType] Only transactions of one of these types
+         * @param {number} [dateFrom] Unix seconds. Only transactions dated at or after this moment
+         * @param {number} [dateTo] Unix seconds. Only transactions dated at or before this moment
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getTransactions: async (userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getTransactions: async (userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, accountId?: Array<string>, assetId?: number, categoryId?: Array<number>, transactionType?: Array<TransactionTypeFilter>, dateFrom?: number, dateTo?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'userId' is not null or undefined
             assertParamExists('getTransactions', 'userId', userId)
             const localVarPath = `/api/users/{user_id}/transactions`
@@ -19709,6 +19740,30 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
 
             if (query !== undefined) {
                 localVarQueryParameter['query'] = query;
+            }
+
+            if (accountId) {
+                localVarQueryParameter['account_id'] = accountId;
+            }
+
+            if (assetId !== undefined) {
+                localVarQueryParameter['asset_id'] = assetId;
+            }
+
+            if (categoryId) {
+                localVarQueryParameter['category_id'] = categoryId;
+            }
+
+            if (transactionType) {
+                localVarQueryParameter['transaction_type'] = transactionType;
+            }
+
+            if (dateFrom !== undefined) {
+                localVarQueryParameter['date_from'] = dateFrom;
+            }
+
+            if (dateTo !== undefined) {
+                localVarQueryParameter['date_to'] = dateTo;
             }
 
 
@@ -19944,11 +19999,17 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
          * @param {number} [start] 
          * @param {number} [count] 
          * @param {string} [query] 
+         * @param {Array<string>} [accountId] Only transactions with an entry on one of these accounts
+         * @param {number} [assetId] Only transactions in this asset, including dividends it paid
+         * @param {Array<number>} [categoryId] Only transactions in one of these categories
+         * @param {Array<TransactionTypeFilter>} [transactionType] Only transactions of one of these types
+         * @param {number} [dateFrom] Unix seconds. Only transactions dated at or after this moment
+         * @param {number} [dateTo] Unix seconds. Only transactions dated at or before this moment
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CombinedTransactionsPage>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getTransactions(userId, limit, cursor, start, count, query, options);
+        async getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, accountId?: Array<string>, assetId?: number, categoryId?: Array<number>, transactionType?: Array<TransactionTypeFilter>, dateFrom?: number, dateTo?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CombinedTransactionsPage>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getTransactions(userId, limit, cursor, start, count, query, accountId, assetId, categoryId, transactionType, dateFrom, dateTo, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['TransactionsApi.getTransactions']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -20067,11 +20128,17 @@ export const TransactionsApiFactory = function (configuration?: Configuration, b
          * @param {number} [start] 
          * @param {number} [count] 
          * @param {string} [query] 
+         * @param {Array<string>} [accountId] Only transactions with an entry on one of these accounts
+         * @param {number} [assetId] Only transactions in this asset, including dividends it paid
+         * @param {Array<number>} [categoryId] Only transactions in one of these categories
+         * @param {Array<TransactionTypeFilter>} [transactionType] Only transactions of one of these types
+         * @param {number} [dateFrom] Unix seconds. Only transactions dated at or after this moment
+         * @param {number} [dateTo] Unix seconds. Only transactions dated at or before this moment
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options?: RawAxiosRequestConfig): AxiosPromise<CombinedTransactionsPage> {
-            return localVarFp.getTransactions(userId, limit, cursor, start, count, query, options).then((request) => request(axios, basePath));
+        getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, accountId?: Array<string>, assetId?: number, categoryId?: Array<number>, transactionType?: Array<TransactionTypeFilter>, dateFrom?: number, dateTo?: number, options?: RawAxiosRequestConfig): AxiosPromise<CombinedTransactionsPage> {
+            return localVarFp.getTransactions(userId, limit, cursor, start, count, query, accountId, assetId, categoryId, transactionType, dateFrom, dateTo, options).then((request) => request(axios, basePath));
         },
         /**
          * Sets a transaction\'s visibility: default, ghost (pending review), or hidden.
@@ -20177,11 +20244,17 @@ export interface TransactionsApiInterface {
      * @param {number} [start] 
      * @param {number} [count] 
      * @param {string} [query] 
+     * @param {Array<string>} [accountId] Only transactions with an entry on one of these accounts
+     * @param {number} [assetId] Only transactions in this asset, including dividends it paid
+     * @param {Array<number>} [categoryId] Only transactions in one of these categories
+     * @param {Array<TransactionTypeFilter>} [transactionType] Only transactions of one of these types
+     * @param {number} [dateFrom] Unix seconds. Only transactions dated at or after this moment
+     * @param {number} [dateTo] Unix seconds. Only transactions dated at or before this moment
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof TransactionsApiInterface
      */
-    getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options?: RawAxiosRequestConfig): AxiosPromise<CombinedTransactionsPage>;
+    getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, accountId?: Array<string>, assetId?: number, categoryId?: Array<number>, transactionType?: Array<TransactionTypeFilter>, dateFrom?: number, dateTo?: number, options?: RawAxiosRequestConfig): AxiosPromise<CombinedTransactionsPage>;
 
     /**
      * Sets a transaction\'s visibility: default, ghost (pending review), or hidden.
@@ -20295,12 +20368,18 @@ export class TransactionsApi extends BaseAPI implements TransactionsApiInterface
      * @param {number} [start] 
      * @param {number} [count] 
      * @param {string} [query] 
+     * @param {Array<string>} [accountId] Only transactions with an entry on one of these accounts
+     * @param {number} [assetId] Only transactions in this asset, including dividends it paid
+     * @param {Array<number>} [categoryId] Only transactions in one of these categories
+     * @param {Array<TransactionTypeFilter>} [transactionType] Only transactions of one of these types
+     * @param {number} [dateFrom] Unix seconds. Only transactions dated at or after this moment
+     * @param {number} [dateTo] Unix seconds. Only transactions dated at or before this moment
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof TransactionsApi
      */
-    public getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options?: RawAxiosRequestConfig) {
-        return TransactionsApiFp(this.configuration).getTransactions(userId, limit, cursor, start, count, query, options).then((request) => request(this.axios, this.basePath));
+    public getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, accountId?: Array<string>, assetId?: number, categoryId?: Array<number>, transactionType?: Array<TransactionTypeFilter>, dateFrom?: number, dateTo?: number, options?: RawAxiosRequestConfig) {
+        return TransactionsApiFp(this.configuration).getTransactions(userId, limit, cursor, start, count, query, accountId, assetId, categoryId, transactionType, dateFrom, dateTo, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

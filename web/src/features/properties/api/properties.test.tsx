@@ -22,13 +22,8 @@ vi.mock("@/lib/api", () => ({
 }))
 
 const { buildPropertiesView } = await import("./properties")
-const {
-  useAddPropertyValuation,
-  useCreateProperty,
-  useDeletePropertyValuation,
-  useEditPropertyValuation,
-  useSetPropertyPurchaseDate,
-} = await import("./mutations")
+const { useCreateProperty, useSetPropertyPurchaseDate } =
+  await import("./mutations")
 
 const USER = "00000000-0000-0000-0000-000000000000"
 const keys = queryKeys.user(USER)
@@ -96,78 +91,6 @@ describe("property mutations", () => {
     for (const key of [...DERIVED, transactions]) {
       expect(invalidated(client, key)).toBe(true)
     }
-  })
-
-  it("refreshes net worth and history after a new value", async () => {
-    const client = seededClient()
-    stubs.postCustomAssetRates.mockResolvedValue({ data: undefined })
-
-    const { result } = renderHook(() => useAddPropertyValuation(USER), {
-      wrapper: wrapper(client),
-    })
-    result.current.mutate({
-      assetId: 9,
-      currencyAssetId: 45,
-      valuation: { date: 1_795_000_000, value: 420000 },
-    })
-
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true)
-    })
-    for (const key of DERIVED) expect(invalidated(client, key)).toBe(true)
-  })
-
-  it("deletes a valuation through the one-second window around its time", async () => {
-    const client = seededClient()
-    stubs.deleteAssetPairRates.mockResolvedValue({ data: undefined })
-
-    const { result } = renderHook(() => useDeletePropertyValuation(USER), {
-      wrapper: wrapper(client),
-    })
-    result.current.mutate({
-      assetId: 9,
-      currencyAssetId: 45,
-      date: 1_790_000_000,
-    })
-
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true)
-    })
-    expect(stubs.deleteAssetPairRates).toHaveBeenCalledWith(
-      USER,
-      9,
-      45,
-      1_790_000_000,
-      1_790_000_001
-    )
-    for (const key of DERIVED) expect(invalidated(client, key)).toBe(true)
-  })
-
-  it("adds the moved valuation before deleting the old one, and keeps the old one if the add fails", async () => {
-    const calls: string[] = []
-    stubs.postCustomAssetRates.mockImplementation(() => {
-      calls.push("add")
-      return Promise.reject(new Error("conflict"))
-    })
-    stubs.deleteAssetPairRates.mockImplementation(() => {
-      calls.push("delete")
-      return Promise.resolve({ data: undefined })
-    })
-
-    const { result } = renderHook(() => useEditPropertyValuation(USER), {
-      wrapper: wrapper(seededClient()),
-    })
-    result.current.mutate({
-      assetId: 9,
-      currencyAssetId: 45,
-      from: { date: 1_790_000_000, value: 310000 },
-      to: { date: 1_780_000_000, value: 305000 },
-    })
-
-    await waitFor(() => {
-      expect(result.current.isError).toBe(true)
-    })
-    expect(calls).toEqual(["add"])
   })
 })
 

@@ -23,11 +23,8 @@ export interface PrefixOptimisticConfig<TData, TVariables> {
   meta?: SvertoMutationMeta
 }
 
-/**
- * `optimisticUpdate` from @/lib/query addresses one exact key. A ledger write has to reach
- * every cached page of every filter variant, which is only knowable by prefix match, so
- * the snapshot/rollback pair here works over `getQueriesData` instead.
- */
+// A ledger write must reach every cached filter variant, so snapshot and rollback work by
+// prefix over `getQueriesData`, not on one exact key.
 export function prefixOptimisticMutationOptions<TData, TVariables>(
   config: PrefixOptimisticConfig<TData, TVariables>
 ): UseMutationOptions<

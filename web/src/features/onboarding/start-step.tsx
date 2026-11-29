@@ -1,63 +1,52 @@
-import { Footnote } from "@/components/primitives/panel"
+import { Button } from "@ui-sdk/react/button"
 
-import {
-  START_FOOTNOTE,
-  START_INTRO,
-  START_NAV_NOTE,
-  START_PENDING,
-  START_SKIP,
-  START_TITLE,
-} from "./copy"
-import { PathAction } from "./path-card"
+import { Row } from "@/components/primitives"
+
 import { START_PATHS, type StartPath } from "./start-paths"
-import { StepFrame, StepNav } from "./step-layout"
+import { StepFrame } from "./step-layout"
 
 export function StartStep({
-  eyebrow,
   onChoose,
   onSkip,
   onBack,
   isSubmitting,
 }: {
-  eyebrow: string
-  onChoose: (path: StartPath["id"]) => void
-  onSkip: () => void
-  onBack?: () => void
+  onChoose: (path: StartPath["id"]) => Promise<unknown>
+  onSkip: () => Promise<unknown>
+  onBack?: (() => void) | undefined
   isSubmitting: boolean
 }) {
   return (
     <StepFrame
-      eyebrow={eyebrow}
-      title={START_TITLE}
-      intro={START_INTRO}
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!isSubmitting) onSkip()
-      }}
+      title="Add your first data"
+      onBack={onBack}
+      busy={isSubmitting}
+      actions={
+        <Button
+          type="submit"
+          disabled={isSubmitting}
+          focusableWhenDisabled
+          onClick={(event) => {
+            event.preventDefault()
+            return onSkip()
+          }}
+        >
+          Skip
+        </Button>
+      }
     >
-      <ul className="mt-6 flex flex-col gap-[11px]">
+      <Row wrap>
         {START_PATHS.map((path) => (
-          <PathAction
+          <Button
             key={path.id}
-            glyph={path.glyph}
-            title={path.title}
-            body={path.body}
-            note={path.note}
-            emphasis={path.emphasis}
             disabled={isSubmitting}
-            onSelect={() => onChoose(path.id)}
-          />
+            focusableWhenDisabled
+            onClick={() => onChoose(path.id)}
+          >
+            {path.title}
+          </Button>
         ))}
-      </ul>
-
-      <Footnote>{START_FOOTNOTE}</Footnote>
-
-      <StepNav
-        {...(onBack ? { onBack } : {})}
-        nextLabel={isSubmitting ? START_PENDING : START_SKIP}
-        nextDisabled={isSubmitting}
-        note={START_NAV_NOTE}
-      />
+      </Row>
     </StepFrame>
   )
 }

@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import type { ReactNode } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import {
@@ -6,6 +7,8 @@ import {
   createRoute,
   createRouter,
   RouterProvider,
+  useNavigate,
+  useRouterState,
   type AnyRouter,
   type RegisteredRouter,
 } from "@tanstack/react-router"
@@ -13,43 +16,40 @@ import { render, screen } from "@testing-library/react"
 
 import { FigureBaseCurrencyProvider } from "@/components/figure"
 
-import { AuthSessionContext, type AuthSession } from "@/auth"
-import { seedAuthMe } from "@/auth/test-harness"
+import { AuthSessionContext } from "@/auth"
+import { seedAuthMe, TEST_SESSION } from "@/auth/test-harness"
 
-export const TEST_USER_ID = "00000000-0000-0000-0000-000000000000"
-
-const SESSION: AuthSession = {
-  status: "authenticated",
-  isReady: true,
-  isAuthenticated: true,
-  userId: TEST_USER_ID,
-  baseCurrency: "GBP",
-  signOut: () => Promise.resolve(),
-}
+import { MyraScreen } from "./myra-screen"
 
 const PATHS = ["/", "/transactions", "/ai-chat"] as const
 
-export function stubViewport(viewportWidth: number) {
-  window.matchMedia = ((query: string) => {
-    const minWidth = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0)
-    return {
-      matches: viewportWidth >= minWidth,
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    } as unknown as MediaQueryList
-  }) as typeof window.matchMedia
-}
-
-function ensureResizeObserver(): void {
-  if ("ResizeObserver" in globalThis) return
-  globalThis.ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  } as unknown as typeof ResizeObserver
+// The screen as its route mounts it: the open chat lives in the address.
+export function RoutedMyra({
+  ask,
+  onAskConsumed,
+}: {
+  ask?: string | undefined
+  onAskConsumed?: () => void
+}) {
+  const chat = useRouterState({
+    select: (state) =>
+      (state.location.search as { chat?: string }).chat ?? null,
+  })
+  const navigate = useNavigate()
+  return (
+    <MyraScreen
+      conversationId={chat}
+      onConversationChange={(conversationId, options) => {
+        void navigate({
+          to: "/ai-chat",
+          search: conversationId === null ? {} : { chat: conversationId },
+          replace: options?.replace ?? false,
+        })
+      }}
+      ask={ask}
+      {...(onAskConsumed === undefined ? {} : { onAskConsumed })}
+    />
+  )
 }
 
 export function createTestQueryClient({
@@ -87,11 +87,10 @@ export async function renderMyra(
   node: ReactNode,
   queryClient: QueryClient = createTestQueryClient()
 ) {
-  ensureResizeObserver()
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={queryClient}>
-        <AuthSessionContext.Provider value={SESSION}>
+        <AuthSessionContext.Provider value={TEST_SESSION}>
           <FigureBaseCurrencyProvider currency={"GBP"}>
             <div data-testid="harness">{node}</div>
           </FigureBaseCurrencyProvider>

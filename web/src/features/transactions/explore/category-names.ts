@@ -6,12 +6,8 @@ import type { CategoryId, UserId } from "@/lib/query"
 
 export type CategoryNames = (categoryId: CategoryId) => string | undefined
 
-/**
- * The catalogue, not a response's lookup table: those tables are sometimes empty even when
- * rows reference a category, and a rename never propagates into a cached ledger page. Read
- * without suspense so a reference-data outage costs the ledger its category names, not its
- * rows.
- */
+// The catalogue, not a page's lookup table: those are sometimes empty and never see a rename.
+// Read without suspense so a reference-data outage costs names, not rows.
 export function useCategoryNames(userId: UserId): CategoryNames {
   const categories = useQuery(categoriesQueryOptions(userId))
   const data = categories.data

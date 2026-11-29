@@ -1,9 +1,15 @@
+import {
+  Meter,
+  MeterIndicator,
+  MeterLabel,
+  MeterTrack,
+  MeterValue,
+} from "@ui-sdk/react/meter"
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
+
 import { useUserId } from "@/auth"
-import { MOCK_MYRA_PERMISSIONS, mockAttributes, MockBadge } from "@/lib/mock"
-import { Figure } from "@/components/figure"
-import { PanelBoundary } from "@/components/layout/route-boundaries"
-import { MetaChip } from "@/components/primitives"
-import { Switch } from "@/components/ui/switch"
+import { formatCount } from "@/lib/format"
+import { PageHeader, Stack } from "@/components/primitives"
 import {
   AI_FEATURES_SETTING_CONSEQUENCE,
   AI_FEATURES_TITLE,
@@ -12,80 +18,67 @@ import {
   useSetAiFeatures,
 } from "@/features/ai-features"
 
-import type { UsageMetricView, UsageWindowView } from "./api"
-import { quotaTone, useAiUsageSuspense } from "./api"
-import {
-  SettingsBlock,
-  SettingsBlocks,
-  SettingsList,
-  SettingsListRow,
-  SettingsQuota,
-  SettingsQuotaBar,
-  SettingsQuotaWindow,
-} from "./blocks"
-import {
-  MYRA_APPROVAL_CONSEQUENCE,
-  MYRA_PERMISSION_UNSTORED,
-  QUOTA_CONSEQUENCE,
-} from "./copy"
+import type { UsageMetricView } from "./api"
+import { useAiUsageSuspense } from "./api"
 import { resetLabel } from "./presentation"
-import { SettingsQuotaSkeleton } from "./skeletons"
+import { SettingsBoundary } from "./settings-boundary"
+import { SettingsGroup } from "./settings-group"
 
-const MYRA_PERMISSIONS_MOCK = "settings.myra-permissions"
-
-function MetricValue({ metric }: { metric: UsageMetricView }) {
+function MetricMeter({
+  metric,
+  label,
+}: {
+  metric: UsageMetricView
+  label: string
+}) {
+  if (metric.ratio === null) {
+    return (
+      <div data-slot="meter">
+        <span data-slot="meter-label">{label}</span>
+        <span data-slot="meter-value">{formatCount(metric.used)}</span>
+      </div>
+    )
+  }
   return (
-    <span className="inline-flex items-center gap-1">
-      <Figure value={metric.used} kind="plain" intent="meta" size="micro" />
-      <span>of</span>
-      <Figure value={metric.limit} kind="plain" intent="meta" size="micro" />
-      <span aria-hidden>·</span>
-      <Figure
-        value={metric.ratio}
-        kind="percent"
-        scale="ratio"
-        decimals={0}
-        intent="meta"
-        size="micro"
-      />
-    </span>
-  )
-}
-
-function UsageWindow({ window }: { window: UsageWindowView }) {
-  return (
-    <SettingsQuotaWindow
-      title={window.label}
-      reset={resetLabel(window.resetAt)}
+    <Meter
+      value={metric.used}
+      max={metric.limit}
+      format={() =>
+        `${formatCount(metric.used)} of ${formatCount(metric.limit)}`
+      }
     >
-      <SettingsQuotaBar
-        label="Input tokens"
-        value={<MetricValue metric={window.input} />}
-        ratio={window.input.ratio}
-        tone={quotaTone(window.input.ratio)}
-      />
-      <SettingsQuotaBar
-        label="Output tokens"
-        value={<MetricValue metric={window.output} />}
-        ratio={window.output.ratio}
-        tone={quotaTone(window.output.ratio)}
-      />
-    </SettingsQuotaWindow>
+      <MeterLabel>{label}</MeterLabel>
+      <MeterValue />
+      <MeterTrack>
+        <MeterIndicator />
+      </MeterTrack>
+    </Meter>
   )
 }
 
-function UsageBlock() {
+function UsageWindows() {
   const usage = useAiUsageSuspense(useUserId())
   return (
-    <SettingsQuota footnote={QUOTA_CONSEQUENCE}>
+    <ul data-slot="usage-windows">
       {usage.windows.map((window) => (
-        <UsageWindow key={window.id} window={window} />
+        <li key={window.id} aria-label={window.label}>
+          <p data-slot="usage-window-title">
+            {window.label}
+            <span data-slot="usage-window-note">
+              {resetLabel(window.resetAt)}
+            </span>
+          </p>
+          <div data-slot="usage-meters">
+            <MetricMeter metric={window.input} label="Input tokens" />
+            <MetricMeter metric={window.output} label="Output tokens" />
+          </div>
+        </li>
       ))}
-    </SettingsQuota>
+    </ul>
   )
 }
 
-function AiFeaturesRow() {
+function AiFeaturesSection() {
   const userId = useUserId()
   const enabled = useAiFeaturesEnabled()
   const withdraw = useSetAiFeatures(userId)
@@ -93,88 +86,65 @@ function AiFeaturesRow() {
 
   return (
     <>
-      <SettingsListRow
-        label={AI_FEATURES_TITLE}
-        consequence={AI_FEATURES_SETTING_CONSEQUENCE}
-        control={
-          <Switch
-            checked={enabled && !withdraw.isPending}
-            disabled={withdraw.isPending}
-            aria-label={AI_FEATURES_TITLE}
-            onCheckedChange={(checked) => {
-              if (checked) {
-                runWithAiConsent(() => undefined)
-                return
-              }
-              withdraw.mutate(false)
-            }}
-          />
-        }
-      />
+      <SettingsGroup title="Privacy">
+        <div data-slot="settings-card">
+          <ul data-slot="item-rows">
+            <li>
+              <div data-slot="item">
+                <div data-slot="item-content">
+                  <div data-slot="item-title">{AI_FEATURES_TITLE}</div>
+                  <p data-slot="item-description">
+                    {AI_FEATURES_SETTING_CONSEQUENCE}
+                  </p>
+                </div>
+                <div data-slot="item-actions">
+                  <Switch
+                    aria-label={AI_FEATURES_TITLE}
+                    checked={enabled && !withdraw.isPending}
+                    disabled={withdraw.isPending}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        runWithAiConsent(() => undefined)
+                        return
+                      }
+                      withdraw.mutate(false)
+                    }}
+                  >
+                    <SwitchThumb />
+                  </Switch>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </SettingsGroup>
       {dialog}
     </>
   )
 }
 
-/**
- * The placeholder switches are `disabled`: there is nowhere to persist them, and a switch
- * that moves and then silently forgets would be a worse lie than one that cannot move.
- */
-function PermissionsBlock() {
-  return (
-    <SettingsList>
-      <AiFeaturesRow />
-      <SettingsListRow
-        label="Approval required for every write"
-        chip={<MetaChip tone="brand">Always on</MetaChip>}
-        consequence={MYRA_APPROVAL_CONSEQUENCE}
-      />
-      <SettingsListRow
-        {...mockAttributes(MYRA_PERMISSIONS_MOCK)}
-        label="Read receipts I upload"
-        chip={<MockBadge id={MYRA_PERMISSIONS_MOCK} label="Not stored" />}
-        consequence={`Reads receipt photos and drafts a transaction from them, with a correction chat before you save. ${MYRA_PERMISSION_UNSTORED}`}
-        control={
-          <Switch
-            checked={MOCK_MYRA_PERMISSIONS.quickUploadEnabled}
-            disabled
-            aria-label="Read receipts I upload (placeholder, cannot be saved)"
-          />
-        }
-      />
-      <SettingsListRow
-        {...mockAttributes(MYRA_PERMISSIONS_MOCK)}
-        label="Use my history for suggestions"
-        chip={<MockBadge id={MYRA_PERMISSIONS_MOCK} label="Not stored" />}
-        consequence={`Matches merchants and categories against your past transactions when reviewing imports. ${MYRA_PERMISSION_UNSTORED}`}
-        control={
-          <Switch
-            checked={MOCK_MYRA_PERMISSIONS.useHistoryForSuggestions}
-            disabled
-            aria-label="Use my history for suggestions (placeholder, cannot be saved)"
-          />
-        }
-      />
-    </SettingsList>
-  )
-}
-
 export function MyraSection() {
-  const aiFeaturesEnabled = useAiFeaturesEnabled()
+  const enabled = useAiFeaturesEnabled()
 
   return (
-    <SettingsBlocks>
-      {aiFeaturesEnabled ? (
-        <SettingsBlock title="Usage" note="resets automatically">
-          <PanelBoundary pending={<SettingsQuotaSkeleton />}>
-            <UsageBlock />
-          </PanelBoundary>
-        </SettingsBlock>
+    <Stack gap={8}>
+      <PageHeader title="Myra" />
+      <AiFeaturesSection />
+      {enabled ? (
+        <SettingsGroup
+          title="Usage"
+          note="Tokens Myra has used against your limits"
+        >
+          <div data-slot="settings-card" data-padded>
+            <SettingsBoundary
+              loading="Loading usage"
+              failed="Myra usage could not be loaded"
+            >
+              <UsageWindows />
+            </SettingsBoundary>
+          </div>
+        </SettingsGroup>
       ) : null}
-
-      <SettingsBlock title="What Myra may do">
-        <PermissionsBlock />
-      </SettingsBlock>
-    </SettingsBlocks>
+    </Stack>
   )
 }

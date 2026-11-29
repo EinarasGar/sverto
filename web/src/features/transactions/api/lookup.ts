@@ -9,6 +9,8 @@ import {
 } from "@/lib/domain/refs"
 import type { AccountId, AssetId, CategoryId } from "@/lib/query"
 
+import type { LedgerRow } from "./types"
+
 export interface LookupIndex {
   readonly accounts: ReadonlyMap<AccountId, AccountRef>
   readonly assets: ReadonlyMap<AssetId, AssetRef>
@@ -47,11 +49,8 @@ export function toLookupIndex(tables: MetadataLookupTables): LookupIndex {
   }
 }
 
-/**
- * Later pages win. web_old kept the first observation of every entity forever, so a
- * placeholder row from one lookup table permanently shadowed the richer one (oldApp.md
- * pitfall 1).
- */
+// Later pages win: keeping the first observation let a sparse lookup row shadow a richer
+// one forever.
 export function mergeLookupIndexes(
   indexes: readonly LookupIndex[]
 ): LookupIndex {
@@ -70,6 +69,36 @@ export function mergeLookupIndexes(
   return { accounts, assets, categories, categoriesProvided }
 }
 
+// The server's lookup tables leave out a cash dividend's origin asset, so a dividend is named
+// only while another loaded row carries that asset; a delete or refetch can take it away.
+export function missingDividendOrigins(
+  rows: readonly LedgerRow[],
+  lookup: LookupIndex
+): AssetId[] {
+  const missing = new Set<AssetId>()
+  for (const row of rows.flatMap((row) =>
+    row.kind === "group" ? row.children : [row]
+  )) {
+    if (
+      row.raw.type === "cash_dividend" &&
+      !lookup.assets.has(row.raw.origin_asset_id)
+    ) {
+      missing.add(row.raw.origin_asset_id)
+    }
+  }
+  return [...missing]
+}
+
+export function withAssets(
+  lookup: LookupIndex,
+  assets: readonly AssetRef[]
+): LookupIndex {
+  if (assets.length === 0) return lookup
+  const merged = new Map(lookup.assets)
+  for (const asset of assets) merged.set(asset.assetId, asset)
+  return { ...lookup, assets: merged }
+}
+
 export function resolveAsset(lookup: LookupIndex, assetId: AssetId): AssetRef {
   return lookup.assets.get(assetId) ?? unresolvedAssetRef(assetId)
 }
@@ -79,11 +108,4 @@ export function resolveAccount(
   accountId: AccountId
 ): AccountRef {
   return lookup.accounts.get(accountId) ?? unresolvedAccountRef(accountId)
-}
-
-export function resolveCategory(
-  lookup: LookupIndex,
-  categoryId: CategoryId
-): Category | null {
-  return lookup.categories.get(categoryId) ?? null
 }

@@ -197,7 +197,7 @@ describe("AuthSessionScope", () => {
     )
 
     expect(screen.queryByText(/^user /)).not.toBeInTheDocument()
-    expect(screen.getByText("Can't reach Sverto")).toBeInTheDocument()
+    expect(screen.getByText("Sverto could not be reached")).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole("button", { name: "Try again" }))
     expect(retry).toHaveBeenCalledOnce()

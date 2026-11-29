@@ -9,9 +9,7 @@ export interface DrawerCursor {
   readonly isOpen: boolean
   readonly position: number
   readonly total: number
-  /** More pages exist, so `total` is what is loaded rather than the whole set. */
   readonly totalIsLowerBound: boolean
-  /** The open transaction was found among the loaded rows, so `position` means something. */
   readonly hasPlace: boolean
   readonly canStepBack: boolean
   readonly canStepForward: boolean
@@ -35,18 +33,8 @@ export interface DrawerCursorOptions {
   readonly paging?: DrawerCursorPaging
 }
 
-/**
- * The open transaction lives in the URL so the drawer can be reloaded, shared and closed
- * with Back; only the slot it occupies is local, because a row index is meaningless to
- * anyone the link is sent to.
- *
- * That slot is what lets the cursor survive its row disappearing: after a delete it lands
- * on whatever took the slot rather than closing, and stepping past the last loaded row
- * claims the slot the next page will fill so the page boundary is not a wall.
- *
- * A selection with no slot yet is a link that arrived before its page did — the drawer
- * opens and fetches the transaction on its own rather than being reconciled away.
- */
+// The open id lives in the URL; only its slot is local. The slot lets a delete land on the
+// row that took its place, and lets a step past the last loaded row wait for the next page.
 export function useDrawerCursor(
   transactionIds: readonly TransactionId[],
   { transactionId: selected, onChange, paging }: DrawerCursorOptions

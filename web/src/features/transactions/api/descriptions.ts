@@ -1,9 +1,13 @@
 import type {
   GroupTransactionItem,
   RequiredIdentifiableTransaction,
+  TransactionFeeType,
 } from "@/api"
 import { accountLabel, readableAssetLabel } from "@/lib/domain/refs"
-import { impliedUnitPrice } from "@/lib/domain/transaction-types"
+import {
+  impliedUnitPrice,
+  transactionTypeName,
+} from "@/lib/domain/transaction-types"
 import { formatMoney, formatUnits, pluralise } from "@/lib/format"
 
 import type { LookupIndex } from "./lookup"
@@ -11,6 +15,18 @@ import { resolveAccount, resolveAsset } from "./lookup"
 import type { LedgerDescription } from "./types"
 
 const ARROW = "→"
+
+const FEE_TYPE_LABELS: Record<TransactionFeeType, string> = {
+  transaction: "Transaction fee",
+  exchange: "Exchange fee",
+  withholding_tax: "Withholding tax",
+}
+
+export const FEE_TYPES = Object.keys(FEE_TYPE_LABELS) as TransactionFeeType[]
+
+export function feeTypeLabel(type: TransactionFeeType): string {
+  return FEE_TYPE_LABELS[type]
+}
 
 function synthesised(
   primary: string,
@@ -31,11 +47,6 @@ function quantityAt(
   return `${quantity} @ ${formatMoney(price, { currency: currencyLabel })}`
 }
 
-/**
- * Only `regular` transactions and groups carry a stored description; the other twelve
- * types are described from their own entries here so every screen renders the same
- * sentence.
- */
 export function describeTransaction(
   transaction: RequiredIdentifiableTransaction,
   lookup: LookupIndex
@@ -45,7 +56,10 @@ export function describeTransaction(
       const stored = transaction.description?.trim() ?? ""
       if (stored !== "") return { primary: stored, detail: null, source: "api" }
       const category = lookup.categories.get(transaction.category_id)
-      return synthesised(category?.name ?? "Transaction", null)
+      return synthesised(
+        category?.name ?? transactionTypeName(transaction.type),
+        null
+      )
     }
     case "asset_purchase": {
       const asset = resolveAsset(lookup, transaction.purchase_change.asset_id)
@@ -119,11 +133,9 @@ export function describeTransaction(
       return synthesised(`Transfer out ${readableAssetLabel(asset)}`, null)
     }
     case "cash_transfer_in":
-      return synthesised("Money in", null)
     case "cash_transfer_out":
-      return synthesised("Money out", null)
     case "account_fees":
-      return synthesised("Account fee", null)
+      return synthesised(transactionTypeName(transaction.type), null)
   }
 }
 

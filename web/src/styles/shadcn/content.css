@@ -1,0 +1,598 @@
+@reference "../base.css";
+
+@layer components {
+  [data-slot="visually-hidden"] {
+    @apply sr-only;
+  }
+
+  [data-slot="data-table"] {
+    @apply relative w-full overflow-x-auto;
+
+    & table {
+      @apply w-full caption-bottom text-sm;
+    }
+
+    & caption {
+      @apply mt-4 text-sm text-muted-foreground;
+    }
+
+    /* dashboard-01 sets bg-muted on its TableHeader. */
+    & thead {
+      @apply bg-muted [&_tr]:border-b;
+    }
+
+    & tbody {
+      @apply [&_tr:last-child]:border-0;
+    }
+
+    & tr {
+      @apply border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50;
+    }
+
+    & th {
+      @apply h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0;
+    }
+
+    & td {
+      @apply p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0;
+    }
+
+    & [data-numeric] {
+      @apply text-right;
+    }
+  }
+
+  /* An asset page: the chart beside a card of the position's figures, as dashboard-05 puts
+     its details card beside the main column. */
+  [data-slot="asset-summary"] {
+    @apply grid items-start gap-6 xl:grid-cols-3;
+
+    & > [data-slot="asset-chart"] {
+      @apply min-w-0 xl:col-span-2;
+    }
+  }
+
+  /* dashboard-05's details list: "grid gap-3" of rows with a muted term and its value at
+     opposite ends. Two columns while the card runs the full width of the page; one where
+     the asset page stands it beside the chart. */
+  :is(
+      [data-slot="asset"],
+      [data-slot="currency"],
+      [data-slot="account"],
+      [data-kind="connection"]
+    )
+    [data-slot="description-list"] {
+    @apply grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-x-10;
+
+    & > [data-slot="description-item"] {
+      @apply flex items-center justify-between gap-4;
+    }
+
+    & dd {
+      @apply text-right;
+    }
+  }
+
+  [data-slot="asset-summary"] [data-slot="description-list"] {
+    @apply xl:grid-cols-1;
+  }
+
+  /* A figure in a details list that opens its own page: the value with a chevron after it,
+     as the account rows end theirs. */
+  [data-slot="fact-link"] {
+    @apply inline-flex items-center gap-1 underline-offset-4 hover:underline [&_svg]:size-4 [&_svg]:text-muted-foreground;
+  }
+
+  /* A total row takes TableFooter's look ("bg-muted/50 font-medium"). */
+  [data-slot="data-table-row"][data-summary] {
+    @apply bg-muted/50 font-medium;
+  }
+
+  /* A row that opens a page says so with the pointer and TableRow's hover tint. */
+  [data-slot="data-table-row"][data-clickable] {
+    @apply cursor-pointer;
+  }
+
+  /* The row is the target, so the name inside it does not also underline on hover. */
+  [data-slot="data-table-row"][data-clickable] a:not([data-slot]) {
+    @apply hover:no-underline;
+  }
+
+  /* The button that opens a row's child rows: a ghost icon-xs Button whose chevron turns
+     when they are open ("aria-expanded:rotate-90"). */
+  [data-slot="expander-cell"] {
+    @apply flex items-center gap-1;
+  }
+
+  [data-slot="row-expander"] {
+    @apply -ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-[min(var(--radius-md),10px)] text-muted-foreground transition-all outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50 [&_svg]:size-4 [&_svg]:transition-transform;
+
+    &[aria-expanded="true"] svg {
+      @apply rotate-90;
+    }
+  }
+
+  /* Child rows sit under their parent's name (past the chevron), in the muted, regular
+     weight shadcn gives secondary text, so they read as a breakdown of the row above.
+     Holdings only: the ledger indents a group's rows without muting them. */
+  [data-slot="holdings"] [data-slot="data-table-row"][data-depth="1"] {
+    @apply text-muted-foreground;
+
+    &
+      > :is(
+        th[scope="row"],
+        td:first-child:not([data-slot="data-table-select"])
+      ) {
+      @apply pl-8 font-normal text-muted-foreground;
+    }
+
+    & a:not([data-slot]) {
+      @apply text-muted-foreground hover:text-foreground;
+    }
+  }
+
+  /* A sortable column header, as shadcn's data table: a ghost sm Button pulled out by its
+     own padding so the label stays on the column edge. */
+  [data-slot="table-sort"] {
+    @apply -ml-2.5 inline-flex h-7 items-center gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-sm font-medium whitespace-nowrap transition-all outline-none select-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50 [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0;
+
+    [data-numeric] > & {
+      @apply -mr-2.5 ml-0;
+    }
+  }
+
+  /* Gains and losses, coloured as the mobile apps colour them. A loss takes the theme's
+     destructive red. A gain takes the theme's emerald: the primary token in light mode, and
+     a lighter step of the same emerald in dark mode, where primary is too dark for text. */
+  [data-slot="figure"][data-trend="gain"] {
+    @apply text-primary dark:text-emerald-400;
+  }
+
+  [data-slot="figure"][data-trend="loss"] {
+    @apply text-destructive;
+  }
+
+  /* The second line of a two-line cell. It may wrap, so a long name cannot push the
+     figures off a narrow screen. */
+  [data-slot="cell-note"] {
+    @apply whitespace-normal text-muted-foreground;
+  }
+
+  /* A cell that is secondary to the rest of its row, in shadcn's muted text colour. */
+  [data-slot="cell-muted"] {
+    @apply text-muted-foreground;
+  }
+
+  /* A percentage over its Progress bar. */
+  [data-slot="share-cell"] {
+    @apply ml-auto flex w-24 flex-col items-end gap-1 tabular-nums;
+
+    & > [data-slot="meter"] {
+      @apply w-full;
+    }
+  }
+
+  /* shadcn Alert (default variant) with a leading icon. */
+  [data-slot="alert"] {
+    @apply relative grid w-full gap-0.5 rounded-lg border bg-card px-2.5 py-2 text-left text-sm text-card-foreground has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:size-4 *:[svg]:translate-y-0.5 *:[svg]:text-current;
+  }
+
+  [data-slot="alert-title"] {
+    @apply font-medium;
+  }
+
+  [data-slot="alert-description"] {
+    @apply text-sm text-balance text-muted-foreground md:text-pretty;
+  }
+
+  /* The chart's date ticks, as ChartContainer sets axis text. */
+  [data-slot="hero-chart-axis"] {
+    @apply text-xs text-muted-foreground;
+  }
+
+  /* ChartTooltipContent, placed over a marker or the dashed line. It opens above its point
+     and centred on it, and turns away from the plot's edges. */
+  [data-slot="chart-tooltip"] {
+    @apply pointer-events-none absolute z-10 grid w-max min-w-32 -translate-x-1/2 -translate-y-[calc(100%+(--spacing(2)))] items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl;
+
+    &[data-align="start"] {
+      @apply translate-x-0;
+    }
+
+    &[data-align="end"] {
+      @apply -translate-x-full;
+    }
+
+    &[data-side="bottom"] {
+      @apply translate-y-2;
+    }
+  }
+
+  [data-slot="chart-tooltip-title"] {
+    @apply font-medium;
+  }
+
+  [data-slot="chart-tooltip-detail"] {
+    @apply text-muted-foreground;
+  }
+
+  /* A page's main chart in a Card, as dashboard-01's chart: figures in the header
+     (CardDescription over a section-cards CardTitle) and the period switch as CardAction. */
+  :is(
+      [data-slot="dashboard"],
+      [data-slot="portfolio"],
+      [data-slot="asset"],
+      [data-slot="currency"],
+      [data-slot="account"]
+    )
+    [data-slot="hero-chart"] {
+    @apply @container/card gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)];
+
+    & > * {
+      @apply px-(--card-spacing);
+    }
+
+    /* The plot is inset with margin, not padding: its pointer layer fills the box, and
+       padding would leave that layer wider than the chart it reads positions from. */
+    & > [data-slot="hero-chart-plot"] {
+      @apply mx-(--card-spacing) w-auto px-0;
+    }
+
+    & > [data-slot="hero-chart-header"] {
+      @apply items-start;
+    }
+
+    & [data-slot="stat"] > dd:not([data-slot]) {
+      @apply @[250px]/card:text-3xl;
+    }
+  }
+
+  /* A table that stands on the page (not inside a card) sits in dashboard-01's bordered box. */
+  [data-slot="app-main"] [data-slot="data-table"]:not([data-slot="section"] *) {
+    @apply rounded-lg border bg-card;
+  }
+
+  [data-slot="data-table-row"]:is(
+    [data-current],
+    :has([data-slot="data-table-select"] [data-checked])
+  ) {
+    @apply bg-muted;
+  }
+
+  /* Page title as shadcn's Tasks example sets it. */
+  [data-slot="page-header"] h1 {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+
+  /* The line under a page title, as the Tasks example sets it. */
+  [data-slot="page-header-description"] {
+    @apply text-muted-foreground;
+  }
+
+  /* The way back to the parent page: a BreadcrumbLink ("text-sm text-muted-foreground",
+     "hover:text-foreground") led by a chevron, pulled left so the arrow itself sits on the
+     title's edge. */
+  [data-slot="page-header-back"] {
+    @apply -ml-1.5 inline-flex items-center gap-0.5 self-start text-sm text-muted-foreground transition-colors hover:text-foreground [&_svg]:size-4 [&_svg]:shrink-0;
+  }
+
+  [data-slot="app-main"] a:not([data-slot]) {
+    @apply text-primary underline-offset-4 hover:underline;
+  }
+
+  [data-slot="data-table"] a:not([data-slot]) {
+    @apply text-foreground;
+  }
+
+  /* AlertDescription's links: the description's own colour, underlined. */
+  [data-slot="alert-description"] a:not([data-slot]) {
+    @apply text-inherit underline underline-offset-3 hover:text-foreground;
+  }
+
+  [data-slot="app-main"] [data-slot="section"] {
+    @apply flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)];
+
+    & > [data-slot="section-header"] {
+      @apply grid auto-rows-min items-start gap-1 rounded-t-xl px-(--card-spacing) has-data-[slot=section-actions]:grid-cols-[1fr_auto];
+    }
+
+    & > :not([data-slot="section-header"]) {
+      @apply px-(--card-spacing);
+    }
+  }
+
+  [data-slot="section-header"] h2 {
+    @apply font-heading text-base leading-snug font-medium;
+  }
+
+  /* CardDescription. */
+  [data-slot="section-description"] {
+    @apply text-sm text-muted-foreground;
+  }
+
+  [data-slot="section-actions"] {
+    @apply col-start-2 row-span-2 row-start-1 self-start justify-self-end;
+  }
+
+  /* A card's total sits in the action slot but reads as the other half of the title, so it
+     takes CardTitle's type, with tabular numerals as dashboard-01 sets figures. */
+
+  [data-slot="stat"] {
+    & > dt {
+      @apply text-sm text-muted-foreground;
+    }
+
+    & > dd:not([data-slot]) {
+      @apply text-2xl font-semibold tabular-nums;
+    }
+  }
+
+  [data-slot="stat-detail"] {
+    @apply text-sm text-muted-foreground;
+  }
+
+  [data-slot="description-item"] > dt {
+    @apply text-sm text-muted-foreground;
+  }
+
+  [data-slot="empty-state"] {
+    @apply flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl border-dashed p-6 text-center text-balance;
+
+    & > :is(h2, h3, h4, p:first-child) {
+      @apply font-heading text-sm font-medium tracking-tight;
+    }
+
+    & > p:not(:first-child) {
+      @apply text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary;
+    }
+
+    & > [data-slot="state-actions"] {
+      @apply flex w-full max-w-sm min-w-0 flex-col items-center gap-2.5 text-sm text-balance;
+    }
+  }
+
+  [data-slot="message-state"] {
+    @apply relative grid w-full gap-0.5 rounded-lg border bg-card px-2.5 py-2 text-left text-sm text-card-foreground has-data-[slot=state-actions]:relative has-data-[slot=state-actions]:pr-18;
+
+    & > :is(h2, h3, h4, p:first-child) {
+      @apply font-medium [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground;
+    }
+
+    & > p:not(:first-child) {
+      @apply text-sm text-balance text-muted-foreground md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4;
+    }
+
+    & > [data-slot="state-actions"] {
+      @apply absolute top-2 right-2;
+    }
+
+    /* A card pads its children; an alert keeps its own padding and sits inside the card's. */
+    [data-slot="app-main"] [data-slot="section"] > & {
+      @apply mx-(--card-spacing) w-auto px-2.5;
+    }
+
+    &[data-state="error"] {
+      @apply bg-card text-destructive;
+
+      & > p:not(:first-child) {
+        @apply text-destructive/90;
+      }
+    }
+  }
+
+  [data-slot="accordion"] {
+    @apply flex w-full flex-col;
+  }
+
+  [data-slot="accordion-item"] {
+    @apply not-last:border-b;
+  }
+
+  [data-slot="accordion-header"] {
+    @apply flex;
+  }
+
+  [data-slot="accordion-trigger"] {
+    @apply relative flex flex-1 items-start justify-between rounded-lg border border-transparent py-2.5 text-left text-sm font-medium transition-all outline-none hover:underline focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:after:border-ring aria-disabled:pointer-events-none aria-disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4 **:data-[slot=accordion-trigger-icon]:text-muted-foreground;
+  }
+
+  [data-slot="accordion-panel"] {
+    @apply h-(--accordion-panel-height) overflow-hidden pt-0 pb-2.5 text-sm data-closed:animate-accordion-up data-ending-style:h-0 data-open:animate-accordion-down data-starting-style:h-0 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4;
+  }
+
+  :is([data-slot="progress"], [data-slot="meter"]) {
+    @apply flex flex-wrap gap-3;
+  }
+
+  :is([data-slot="progress-track"], [data-slot="meter-track"]) {
+    @apply relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted;
+  }
+
+  :is([data-slot="progress-indicator"], [data-slot="meter-indicator"]) {
+    @apply h-full bg-primary transition-all;
+  }
+
+  :is([data-slot="progress-label"], [data-slot="meter-label"]) {
+    @apply text-sm font-medium;
+  }
+
+  :is([data-slot="progress-value"], [data-slot="meter-value"]) {
+    @apply ml-auto text-sm text-muted-foreground tabular-nums;
+  }
+}
+
+@layer components {
+  /* shadcn Item (default variant and size). */
+  [data-slot="item"] {
+    @apply flex w-full flex-wrap items-center gap-2.5 rounded-lg border border-transparent px-3 py-2.5 text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-muted;
+  }
+
+  /* Item, outline variant. */
+  [data-slot="item"][data-variant="outline"] {
+    @apply border-border;
+  }
+
+  /* ItemMedia, icon variant; its group-has rule is written as a :has() on the item. */
+  /* ItemMedia. The icon variant is the boxed icon from shadcn's preview-02 "Recent
+     Transactions" card ("flex size-10 items-center justify-center rounded-lg bg-muted", icon
+     size-4); it spans a title and description, so it stays centred in the row instead of
+     taking the description rule's self-start. */
+  [data-slot="item-media"] {
+    @apply flex shrink-0 items-center justify-center gap-2 bg-transparent [&_svg]:pointer-events-none;
+
+    &[data-variant="icon"] {
+      @apply size-10 rounded-lg bg-muted [&_svg:not([class*='size-'])]:size-4;
+    }
+
+    [data-slot="item"]:has([data-slot="item-description"])
+      > &:not([data-variant="icon"]) {
+      @apply translate-y-0.5 self-start;
+    }
+  }
+
+  [data-slot="item-content"] {
+    @apply flex flex-1 flex-col gap-1;
+  }
+
+  [data-slot="item-title"] {
+    @apply line-clamp-1 flex w-fit items-center gap-2 text-sm leading-snug font-medium underline-offset-4;
+  }
+
+  [data-slot="item-description"] {
+    @apply line-clamp-2 text-left text-sm leading-normal font-normal text-muted-foreground;
+  }
+
+  [data-slot="item-actions"] {
+    @apply flex items-center gap-2;
+  }
+
+  /* The value block in an item's actions: figures in tabular numerals, as dashboard-01's
+     section-cards set them, with a note under the figure in ItemDescription's muted text. */
+  [data-slot="item-value"] {
+    @apply flex flex-col items-end tabular-nums;
+  }
+
+  [data-slot="item-value-note"] {
+    @apply text-sm leading-normal font-normal text-muted-foreground;
+  }
+
+  /* shadcn Badge; the outline, secondary and destructive variants are the ones in use. */
+  [data-slot="badge"] {
+    @apply inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>svg]:pointer-events-none [&>svg]:size-3!;
+
+    &[data-variant="outline"] {
+      @apply border-border text-foreground;
+    }
+
+    &[data-variant="secondary"] {
+      @apply bg-secondary text-secondary-foreground;
+    }
+
+    &[data-variant="destructive"] {
+      @apply bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40;
+    }
+  }
+}
+
+@layer components {
+  /* Accounts: each group is a shadcn Card laid out like preview-02's "Recent Transactions":
+     CardHeader with the CardTitle (and the total in the action spot), then CardContent with
+     rows divided as TableRow does ("border-b transition-colors hover:bg-muted/50", none
+     under the last). Rows keep Item's inner layout. */
+  /* pb-0: the card closes flush under its last row, as a Table inside a Card does. */
+  [data-slot="account-group"] {
+    @apply flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) pb-0 text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)];
+  }
+
+  /* CardHeader: the total sits where CardAction would, flush with the card's padding. */
+  [data-slot="account-group-header"] {
+    @apply flex items-baseline justify-between gap-2 px-(--card-spacing);
+
+    & > h2,
+    & > [data-slot="account-group-total"] {
+      @apply font-heading text-base leading-snug font-medium tabular-nums;
+    }
+  }
+
+  /* Rows run edge to edge in the card, as a Table does inside a Card; each row takes the
+     card's side padding so icons and values line up with the header. */
+  [data-slot="account-rows"] {
+    & > li {
+      @apply border-b last:border-0;
+    }
+
+    /* ring-inset keeps the focus ring inside the row, where the card's overflow can't clip it. */
+    & [data-slot="item"] {
+      @apply rounded-none border-0 px-(--card-spacing) transition-colors hover:bg-muted/50 focus-visible:ring-inset;
+    }
+
+    /* Name over description with no gap, as preview-02's transaction rows stack them. */
+    & [data-slot="item-content"] {
+      @apply gap-0;
+    }
+
+    /* A problem badge sits on the name line (shadcn ItemTitle holds inline badges); flex-wrap
+       lets it drop under a long name on a phone instead of pushing the value off the row. */
+    & [data-slot="item-title"] {
+      @apply flex-wrap;
+    }
+  }
+
+  /* The same rows inside a Section card: edge to edge and divided, the card closing flush
+     under the last one. Only a row that is a link or a button takes the hover tint. */
+  [data-slot="app-main"]
+    [data-slot="section"]:has(> [data-slot="item-rows"]:last-child) {
+    @apply pb-0;
+  }
+
+  [data-slot="app-main"]
+    :is([data-slot="section"], [data-slot="settings-card"])
+    > [data-slot="item-rows"] {
+    @apply px-0;
+
+    & > li {
+      @apply border-b last:border-0;
+    }
+
+    & [data-slot="item"] {
+      @apply rounded-none border-0 px-(--card-spacing) py-3 focus-visible:ring-inset;
+    }
+
+    & :is(a, button)[data-slot="item"] {
+      @apply text-left transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50;
+    }
+
+    & [data-slot="item-content"] {
+      @apply gap-0;
+    }
+
+    & [data-slot="item-title"] {
+      @apply flex-wrap;
+    }
+  }
+
+  /* The amount, as preview-02 sets it: "text-sm font-semibold tabular-nums". */
+  [data-slot="item-value"] > [data-slot="figure"] {
+    @apply text-sm font-semibold;
+  }
+}
+
+@layer components {
+  /* shadcn Skeleton ("animate-pulse rounded-md bg-muted"); sizes from its example's avatar
+     row (size-10, h-4 w-[150px], h-4 w-[100px]), the box rounded like the row's icon. */
+  [data-slot="skeleton"] {
+    @apply animate-pulse rounded-md bg-muted;
+
+    &[data-shape="media"] {
+      @apply size-10 shrink-0 rounded-lg;
+    }
+
+    &[data-shape="line"] {
+      @apply h-4 w-[150px];
+    }
+
+    &[data-shape="short-line"] {
+      @apply h-4 w-[100px];
+    }
+  }
+}

@@ -1,66 +1,106 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Button } from "@ui-sdk/react/button"
+import {
+  createScrollAreaController,
+  ScrollArea,
+  ScrollAreaContent,
+  ScrollAreaScrollbar,
+  ScrollAreaScrollToEnd,
+  ScrollAreaThumb,
+  ScrollAreaViewport,
+} from "@ui-sdk/react/scroll-area"
+import { ArrowDownIcon, SquarePenIcon } from "lucide-react"
 
 import { useUserId } from "@/auth"
-import {
-  Conversation,
-  ConversationContent,
-  ConversationScrollButton,
-} from "@/components/ai-elements"
+import type { ConversationId } from "@/lib/query"
+import { AdaptiveSheet } from "@/components/layout/adaptive-sheet"
 import { useShellWidth } from "@/components/layout/breakpoints"
+import { RateLimitBanner } from "@/components/layout/error-states"
+import { PageContainer } from "@/components/layout/page-container"
 import { PageHeader } from "@/components/primitives"
+import { ErrorState } from "@/components/states"
 import { useAiFeaturesGate } from "@/features/ai-features"
 
 import {
-  togglePin,
   useAiUsage,
   useConversations,
+  useDeleteConversation,
   useMyraChat,
-  type AnswerCard,
+  type ChatAttachment,
 } from "./api"
-import { ChatEmptyState, QuotaChip } from "./components/chat-header"
-import { RateLimitBanner } from "./components/banners"
+import { ChatEmptyState, QuotaNote } from "./components/chat-header"
 import { Composer } from "./components/composer"
 import { ConversationList } from "./components/conversation-list"
-import { PinnedStrip } from "./components/pinned-strip"
+import { Spinner } from "./components/spinner"
 import { TurnView } from "./components/turn-view"
 import {
-  CONTEXT_SUFFIX,
-  HISTORY_ERROR,
+  CHAT_FAILED,
+  CHATS,
   JUMP_TO_LATEST,
-  MYRA_EYEBROW,
-  MYRA_SUBTITLE,
+  LOADING_CHAT,
   MYRA_TITLE,
+  NEW_CHAT,
   TRANSCRIPT_LABEL,
+  TRY_AGAIN,
 } from "./copy"
 
 export interface MyraScreenProps {
+  conversationId: ConversationId | null
+  onConversationChange: (
+    conversationId: ConversationId | null,
+    options?: { replace: boolean }
+  ) => void
   ask?: string | undefined
-  contextPage?: string | undefined
   onAskConsumed?: () => void
 }
 
 export function MyraScreen({
+  conversationId,
+  onConversationChange,
   ask,
-  contextPage,
   onAskConsumed,
 }: MyraScreenProps) {
   const userId = useUserId()
   const width = useShellWidth()
-  const chat = useMyraChat(userId)
+  const onConversationCreated = useCallback(
+    (created: ConversationId) => {
+      onConversationChange(created, { replace: true })
+    },
+    [onConversationChange]
+  )
+  const chat = useMyraChat(userId, conversationId, onConversationCreated)
   const conversations = useConversations(userId)
+  const deleteConversation = useDeleteConversation(userId)
   const usage = useAiUsage(userId)
-  const { runWithAiConsent, dialog: aiFeaturesDialog } =
-    useAiFeaturesGate(userId)
+  const {
+    requireAiConsent,
+    runWithAiConsent,
+    dialog: aiFeaturesDialog,
+  } = useAiFeaturesGate(userId)
 
   const [draft, setDraft] = useState("")
-  const [pins, setPins] = useState<readonly AnswerCard[]>([])
+  const [chatsOpen, setChatsOpen] = useState(false)
+  const [composerKey, setComposerKey] = useState(0)
   const [mountedAt] = useState(() => Date.now())
+  const [thread] = useState(createScrollAreaController)
   const askedRef = useRef<string | null>(null)
   const latestChat = useRef(chat)
 
   useEffect(() => {
     latestChat.current = chat
   })
+
+  // A message the server refused goes back into the box instead of being lost.
+  const send = useCallback(
+    async (message: string, attachments?: readonly ChatAttachment[]) => {
+      thread.scrollToEnd()
+      const accepted = await latestChat.current.send(message, attachments)
+      if (!accepted) {
+        setDraft((current) => (current === "" ? message : current))
+      }
+    },
+    [thread]
+  )
 
   useEffect(() => {
     if (ask === undefined || ask.trim() === "") {
@@ -69,33 +109,17 @@ export function MyraScreen({
     }
     if (askedRef.current === ask) return
     askedRef.current = ask
-    const page = contextPage?.trim()
-    const message =
-      page === undefined || page === ""
-        ? ask
-        : `${ask}\n\n${CONTEXT_SUFFIX(page)}`
-    runWithAiConsent(() =>
-      latestChat.current.send(
-        message,
-        page === undefined || page === "" ? null : page
-      )
-    )
+    requireAiConsent(() => send(ask)).catch(() => {
+      setDraft(ask)
+    })
     onAskConsumed?.()
-  }, [ask, contextPage, onAskConsumed, runWithAiConsent])
+  }, [ask, onAskConsumed, requireAiConsent, send])
 
-  const pinCard = useCallback((card: AnswerCard) => {
-    setPins((previous) => togglePin(previous, card))
-  }, [])
-
-  const unpin = useCallback((id: string) => {
-    setPins((previous) => previous.filter((pin) => pin.id !== id))
-  }, [])
-
-  const refine = useCallback(
+  const suggest = useCallback(
     (prompt: string) => {
-      runWithAiConsent(() => latestChat.current.send(prompt))
+      runWithAiConsent(() => send(prompt))
     },
-    [runWithAiConsent]
+    [runWithAiConsent, send]
   )
 
   const respond = useCallback(
@@ -109,108 +133,157 @@ export function MyraScreen({
     runWithAiConsent(() => latestChat.current.retry())
   }, [runWithAiConsent])
 
-  const pinnedIds = useMemo(() => pins.map((pin) => pin.id), [pins])
+  const startNewChat = () => {
+    chat.reset()
+    setDraft("")
+    // A fresh composer takes the focus again.
+    setComposerKey((previous) => previous + 1)
+    onConversationChange(null)
+  }
 
-  const showSidebar = width === "full" || width === "tight"
-  const isEmpty = chat.turns.length === 0 && !chat.isLoadingHistory
+  const wide = width === "full"
 
-  const conversationPane = (
+  const transcript = useMemo(
+    () =>
+      chat.turns.map((turn, index) => (
+        <TurnView
+          key={turn.id}
+          turn={turn}
+          userId={userId}
+          streaming={chat.isStreaming && index === chat.turns.length - 1}
+          busy={chat.isStreaming}
+          onRespond={respond}
+          onRetry={retry}
+        />
+      )),
+    [chat.isStreaming, chat.turns, respond, retry, userId]
+  )
+
+  const conversationList = (
     <ConversationList
-      conversations={conversations.data ?? []}
+      conversations={conversations.data}
       failed={conversations.isError}
-      activeId={chat.conversationId}
+      activeId={conversationId}
       now={mountedAt}
-      onNewChat={chat.startNewChat}
-      onOpen={chat.openConversation}
+      onOpen={() => {
+        setChatsOpen(false)
+      }}
+      onDelete={(id) => {
+        deleteConversation.mutate(id)
+        if (id === conversationId) startNewChat()
+      }}
+      onRetry={() => {
+        void conversations.refetch()
+      }}
     />
   )
 
   return (
-    <div data-slot="myra-screen" className="pt-3">
-      <PageHeader
-        eyebrow={MYRA_EYEBROW}
-        title={MYRA_TITLE}
-        intro={MYRA_SUBTITLE}
-        actions={<QuotaChip usage={usage.data} />}
-      />
-
-      <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[248px_1fr]">
-        {showSidebar ? (
-          <div className="min-w-0 lg:sticky lg:top-6">{conversationPane}</div>
-        ) : null}
-
-        <div className="flex min-w-0 flex-col">
-          <PinnedStrip pins={pins} onUnpin={unpin} />
-
-          {chat.historyFailed ? (
-            <p
-              role="alert"
-              className="py-4 text-[12px] leading-[1.6] text-ink-2"
-            >
-              {HISTORY_ERROR}
-            </p>
-          ) : null}
-
-          {isEmpty ? (
-            <ChatEmptyState
-              onSuggestion={(prompt) => {
-                setDraft(prompt)
-              }}
-            />
-          ) : (
-            <Conversation className="max-h-[calc(100svh_-_270px)] min-h-[180px] lg:max-h-[calc(100svh_-_310px)]">
-              <ConversationContent
-                aria-label={TRANSCRIPT_LABEL}
-                aria-live="polite"
-              >
-                {chat.turns.map((turn, index) => (
-                  <TurnView
-                    key={turn.id}
-                    turn={turn}
-                    userId={userId}
-                    streaming={
-                      chat.isStreaming && index === chat.turns.length - 1
-                    }
-                    busy={chat.isStreaming}
-                    pinnedIds={pinnedIds}
-                    onPin={pinCard}
-                    onRefine={refine}
-                    onRespond={respond}
-                    onRetry={retry}
-                  />
-                ))}
-              </ConversationContent>
-              <ConversationScrollButton label={JUMP_TO_LATEST} />
-            </Conversation>
-          )}
-
-          <div className="sticky bottom-0 -mx-1 bg-background px-1 pt-3 pb-4">
-            {chat.rateLimit === null ? null : (
-              <RateLimitBanner
-                error={chat.rateLimit}
-                onDismiss={chat.dismissRateLimit}
-              />
+    <div data-slot="myra-screen">
+      <PageContainer>
+        <PageHeader
+          title={MYRA_TITLE}
+          actions={
+            <>
+              {wide ? null : (
+                <Button
+                  onClick={() => {
+                    setChatsOpen(true)
+                  }}
+                >
+                  {CHATS}
+                </Button>
+              )}
+              <Button onClick={startNewChat}>
+                <SquarePenIcon data-icon="inline-start" aria-hidden="true" />
+                {NEW_CHAT}
+              </Button>
+            </>
+          }
+        />
+        <div data-slot="myra-body">
+          <div data-slot="myra-thread-column">
+            {chat.isLoadingHistory ? (
+              <div data-slot="myra-loading" role="status">
+                <Spinner />
+                <span data-slot="visually-hidden">{LOADING_CHAT}</span>
+              </div>
+            ) : chat.historyFailed ? (
+              <div data-slot="myra-column">
+                <ErrorState
+                  headline={CHAT_FAILED}
+                  headingLevel="none"
+                  actions={[{ label: TRY_AGAIN, onClick: chat.refetchHistory }]}
+                />
+              </div>
+            ) : chat.turns.length === 0 ? (
+              <ChatEmptyState onSuggestion={suggest} />
+            ) : (
+              <div data-slot="myra-thread">
+                <ScrollArea type="hover" stickToEnd controller={thread}>
+                  <ScrollAreaViewport
+                    role="log"
+                    aria-live="polite"
+                    aria-label={TRANSCRIPT_LABEL}
+                  >
+                    <ScrollAreaContent>
+                      <div data-slot="myra-turns">{transcript}</div>
+                    </ScrollAreaContent>
+                  </ScrollAreaViewport>
+                  <ScrollAreaScrollbar>
+                    <ScrollAreaThumb />
+                  </ScrollAreaScrollbar>
+                  <div data-slot="myra-jump">
+                    <ScrollAreaScrollToEnd
+                      render={(props, state) => (
+                        <Button
+                          {...props}
+                          data-size="icon-sm"
+                          aria-label={JUMP_TO_LATEST}
+                          hidden={!state.visible}
+                        />
+                      )}
+                    >
+                      <ArrowDownIcon aria-hidden="true" />
+                    </ScrollAreaScrollToEnd>
+                  </div>
+                </ScrollArea>
+              </div>
             )}
-            <Composer
-              userId={userId}
-              streaming={chat.isStreaming}
-              draft={draft}
-              onDraftChange={setDraft}
-              runWithAiConsent={runWithAiConsent}
-              onSend={(message, attachments) =>
-                latestChat.current.send(message, null, attachments)
-              }
-              onStop={chat.stop}
-            />
-          </div>
-
-          {showSidebar ? null : (
-            <div className="mt-6 border-t border-border pt-5">
-              {conversationPane}
+            <div data-slot="myra-footer">
+              {chat.rateLimit === null ? null : (
+                <div data-testid="rate-limit">
+                  <RateLimitBanner error={chat.rateLimit} />
+                </div>
+              )}
+              <Composer
+                key={composerKey}
+                userId={userId}
+                streaming={chat.isStreaming}
+                autoFocus={width !== "phone"}
+                draft={draft}
+                onDraftChange={setDraft}
+                runWithAiConsent={runWithAiConsent}
+                onSend={send}
+                onStop={chat.stop}
+                note={<QuotaNote usage={usage.data} />}
+              />
             </div>
-          )}
+          </div>
+          {wide ? (
+            <aside data-slot="myra-chats">{conversationList}</aside>
+          ) : null}
         </div>
-      </div>
+      </PageContainer>
+      {wide ? null : (
+        <AdaptiveSheet
+          open={chatsOpen}
+          onOpenChange={setChatsOpen}
+          title={CHATS}
+        >
+          {conversationList}
+        </AdaptiveSheet>
+      )}
       {aiFeaturesDialog}
     </div>
   )

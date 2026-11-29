@@ -4,7 +4,6 @@ import {
   checkFile,
   formatBytes,
   IMPORT_POLICY,
-  isImageType,
   MAX_UPLOAD_BYTES,
   RECEIPT_POLICY,
   REJECTION_REASONS,
@@ -35,7 +34,7 @@ describe("checkFile", () => {
     ).toBe(true)
   })
 
-  it("names the type it will not read instead of failing silently", () => {
+  it("names the supported types instead of failing silently", () => {
     const verdict = checkFile(
       fileOf("ledger.csv", "text/csv", 400),
       RECEIPT_POLICY
@@ -43,8 +42,9 @@ describe("checkFile", () => {
     expect(verdict.ok).toBe(false)
     if (verdict.ok) return
     expect(verdict.reason).toBe(REJECTION_REASONS.type)
-    expect(verdict.why).toContain("text/csv")
-    expect(verdict.why).toContain(RECEIPT_POLICY.typesLabel)
+    expect(verdict.why).toBe(
+      `Not a supported file type. Use ${RECEIPT_POLICY.typesLabel}.`
+    )
   })
 
   it("still refuses an empty, oversized or badly named import file", () => {
@@ -100,12 +100,5 @@ describe("formatBytes", () => {
     expect(formatBytes(2048)).toBe("2 KB")
     expect(formatBytes(1_572_864)).toBe("1.5 MB")
     expect(formatBytes(MAX_UPLOAD_BYTES)).toBe("20 MB")
-  })
-})
-
-describe("isImageType", () => {
-  it("separates previewable images from documents", () => {
-    expect(isImageType("image/jpeg")).toBe(true)
-    expect(isImageType("application/pdf")).toBe(false)
   })
 })

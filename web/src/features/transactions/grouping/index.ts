@@ -17,7 +17,6 @@ export {
   addedMemberIds,
   DESCRIPTION_MAX,
   groupDraftErrors,
-  isGroupDraftValid,
   projectedGroup,
   resolveGroupDraft,
   seedAddDraft,
@@ -26,19 +25,14 @@ export {
   withoutMember,
 } from "./members"
 
-export type { GroupActions } from "./use-group-actions"
+export type { GroupActions, GroupWriteOptions } from "./use-group-actions"
 export { useGroupActions } from "./use-group-actions"
 
 export type { GroupingSurface } from "./use-grouping"
 export { useGrouping } from "./use-grouping"
 
 export type { GroupingAction } from "./selection"
-export {
-  GROUP_NEEDS_MEMBERS,
-  groupingActionFor,
-  NEEDS_TWO,
-  ONE_GROUP_AT_A_TIME,
-} from "./selection"
+export { groupingActionFor } from "./selection"
 
 export type {
   GroupComposerController,

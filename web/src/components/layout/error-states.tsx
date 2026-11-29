@@ -1,75 +1,61 @@
 import type { ReactElement } from "react"
+import { Button } from "@ui-sdk/react/button"
 import { useNavigate } from "@tanstack/react-router"
 
-import { getErrorMessage, normalizeError } from "@/lib/errors"
-import type { NormalizedError } from "@/lib/errors"
-import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
-import type { StateAction } from "@/components/states/state-card"
 import {
-  DegradedState,
-  ErrorState,
-  OfflineState,
-  WaitingState,
-} from "@/components/states/message-state"
+  normalizeError,
+  specificErrorMessage,
+  type NormalizedError,
+} from "@/lib/errors"
+import { ErrorState, NoticeState, type StateAction } from "@/components/states"
 
-import { retryAfterCopy } from "./error-copy"
-
-function detailFor(error: NormalizedError): string | undefined {
-  if (error.kind === "serverError" && import.meta.env.DEV) {
-    return error.stackTrace ?? error.detail
-  }
-  return undefined
-}
+import { rateLimitSentence, retryAfterCopy } from "./error-copy"
 
 export function ErrorStateFor({
   error,
   onRetry,
-  className,
 }: {
   error: unknown
   onRetry?: () => void
-  className?: string
 }): ReactElement {
   const navigate = useNavigate()
   const normalized = normalizeError(error)
-  const retry: StateAction[] = onRetry
+  const specific = specificErrorMessage(normalized)
+  const actions: StateAction[] = onRetry
     ? [{ label: "Try again", kind: "primary", onClick: onRetry }]
     : []
-  const detail = detailFor(normalized)
-  const shared = { className, actions: retry, ...(detail ? { detail } : {}) }
 
   if (normalized.kind === "network") {
     if (normalized.reason === "timeout") {
       return (
-        <WaitingState
-          {...shared}
+        <NoticeState
+          data-state="waiting"
+          actions={actions}
           headline="Sverto is taking too long"
-          body="Nothing was lost. Try again in a moment."
         />
       )
     }
     return (
-      <OfflineState
-        {...shared}
-        headline="Can't reach Sverto"
-        body="Your connection dropped or Sverto is unreachable. Nothing has been sent."
+      <NoticeState
+        data-state="offline"
+        actions={actions}
+        headline="Sverto could not be reached"
+        body="Check your connection."
       />
     )
   }
 
   if (normalized.kind === "rateLimited") {
     return (
-      <WaitingState
-        {...shared}
+      <NoticeState
+        data-state="waiting"
+        actions={actions}
         headline={
           normalized.source === "ai"
             ? "Myra needs a moment"
             : "Too many attempts at once"
         }
-        body={[getErrorMessage(normalized), retryAfterCopy(normalized)]
-          .filter(Boolean)
-          .join(" ")}
+        body={rateLimitCopy(normalized)}
       />
     )
   }
@@ -77,18 +63,18 @@ export function ErrorStateFor({
   if (normalized.kind === "serverError") {
     if (normalized.transient) {
       return (
-        <DegradedState
-          {...shared}
+        <NoticeState
+          data-state="degraded"
+          actions={actions}
           headline="Sverto is having trouble"
-          body="Sverto answered with an error. This is usually temporary — your data is untouched."
         />
       )
     }
     return (
       <ErrorState
-        {...shared}
-        headline="Something broke on our side"
-        body={getErrorMessage(normalized)}
+        actions={actions}
+        headline="Sverto ran into a problem"
+        body={specific}
       />
     )
   }
@@ -96,7 +82,6 @@ export function ErrorStateFor({
   if (normalized.kind === "unauthorized") {
     return (
       <ErrorState
-        {...shared}
         headline="Your session ended"
         body="Sign in again to carry on."
         actions={[
@@ -115,77 +100,47 @@ export function ErrorStateFor({
   if (normalized.kind === "forbidden") {
     return (
       <ErrorState
-        {...shared}
-        headline="You don't have access to this"
-        body={getErrorMessage(normalized)}
+        actions={actions}
+        headline="You do not have access to this"
+        body={specific}
       />
     )
   }
 
   if (normalized.kind === "notFound") {
-    return (
-      <ErrorState
-        {...shared}
-        headline="Not found"
-        body={
-          normalized.unrouted
-            ? "That address doesn't exist."
-            : getErrorMessage(normalized)
-        }
-      />
-    )
+    return <ErrorState headline={specific ?? "Not found"} />
   }
 
   return (
     <ErrorState
-      {...shared}
-      headline="This didn't load"
-      body={getErrorMessage(normalized)}
+      actions={actions}
+      headline="This did not load"
+      body={specific}
     />
   )
+}
+
+function rateLimitCopy(error: NormalizedError): string | undefined {
+  const parts = [specificErrorMessage(error), retryAfterCopy(error)].filter(
+    (part) => part !== undefined
+  )
+  return parts.length === 0 ? undefined : parts.join(" ")
 }
 
 export function RateLimitBanner({
   error,
   onRetry,
-  className,
 }: {
   error: unknown
   onRetry?: () => void
-  className?: string
 }) {
   const normalized = normalizeError(error)
   if (normalized.kind !== "rateLimited") return null
 
   return (
-    <div
-      role="status"
-      data-state="rate-limited"
-      className={cn(
-        "flex items-start gap-3 rounded-md border border-border-strong bg-surface-2 px-[13px] py-[11px]",
-        className
-      )}
-    >
-      <span
-        aria-hidden
-        className="mt-px flex-none text-[14px] leading-none font-semibold text-attention"
-      >
-        ◷
-      </span>
-      <p className="min-w-0 flex-1 text-[12px] leading-[1.5] text-pretty text-ink-2">
-        {[getErrorMessage(normalized), retryAfterCopy(normalized)]
-          .filter(Boolean)
-          .join(" ")}
-      </p>
-      {onRetry ? (
-        <Button
-          variant="ghost"
-          onClick={onRetry}
-          className="h-auto flex-none px-0 text-[11.5px] leading-none font-semibold text-brand hover:bg-transparent"
-        >
-          Try again
-        </Button>
-      ) : null}
+    <div data-slot="rate-limit-banner" role="status" data-state="rate-limited">
+      <p>{rateLimitSentence(normalized)}</p>
+      {onRetry ? <Button onClick={onRetry}>Try again</Button> : null}
     </div>
   )
 }

@@ -1,16 +1,31 @@
 # Sverto
 
-> Sverto is a personal finance app that records everyday spending and investments as entries in one double-entry ledger, so net worth, spending and portfolio performance are all derived from the same register. It is multi-currency by design (accounts in GBP, EUR, USD and more, consolidated into one reference currency), open source under AGPL-3.0, and hosted in the EU. Myra, its AI assistant, drafts transactions and edits for the user to approve — it never writes to the ledger silently. The hosted version at sverto.com is free during launch; self-hosting is free permanently and feature-complete.
+> Sverto is an open-source personal finance app and net worth tracker. It records everyday spending and investments in one multi-currency ledger, with trades and transfers stored double-entry style, and calculates balances, holdings, gains and net worth from those entries. More than 140 currencies are built in; any account can hold several, valued in one base currency. Myra, its AI assistant, drafts transactions for the user to approve. The hosted version at sverto.com is free during launch; the source is AGPL-3.0 and can be self-hosted.
 
-Clients: a web app, a native iOS app built with SwiftUI and a native Android app built with Jetpack Compose, all on the same backend. Data comes in via broker connectors, AI-read statement imports, or manual entry; Open Banking bank connections are planned. Investment numbers use FIFO cost basis, count dividends as income and keep fees visible. Market prices are end-of-day. Sverto is not a bank, a broker or an investment adviser.
+Clients: a web app, a native iOS app built with SwiftUI and a native Android app built with Jetpack Compose, all on the same backend. Data comes in by manual entry, bank connections through Open Banking, a Trading 212 connection, statement imports (CSV, PDF or a screenshot) and photographed receipts; statements and receipts are read by AI. Investments are tracked by purchase lot, first in, first out, with dealing fees in the cost basis and dividends reported apart from gains. Market prices are end-of-day, not live. Budgets and a spending report are planned, not built. Sverto is not a bank, a broker or an investment adviser, and it reads data without moving money.
 
 ## Product
 
-- [Sverto](https://sverto.com/): The product overview — the ledger model, multi-currency, investing, Myra, self-hosting, pricing
+- [Sverto](https://sverto.com/): The product overview, covering how the ledger works, investing, multi-currency, Myra, self-hosting, pricing and common questions
 - [App](https://app.sverto.com/): The hosted application (account required)
 - [iOS app](https://apps.apple.com/app/sverto/id6819424663): Sverto on the App Store
 - [Android app](https://play.google.com/store/apps/details?id=com.sverto.app): Sverto on Google Play
 
 ## Source
 
-- [GitHub repository](https://github.com/EinarasGar/sverto): Full source code, self-hosting guide and documentation (AGPL-3.0)
+- [GitHub repository](https://github.com/EinarasGar/sverto): Full application source (AGPL-3.0). A self-hosted server supplies its own price feed, instrument catalogue and AI API key.
+
+## Company
+
+- Maker: MB Sverto, a small partnership registered in Lithuania (company code 308183154), Naugarduko g. 68-3, Vilnius. Founded and run by Einaras Garbašauskas.
+- Contact: hello@sverto.com
+
+## Data and hosting
+
+- The hosted application, database and uploaded files run in EU West (Amsterdam). Logs and traces are stored in US East. Sign-in and AI providers can process data outside the EU.
+- AI features are off until the user turns them on. While they are on, Google's Gemini API receives messages to Myra and the records needed to answer them, uploaded receipts and statements, and transaction descriptions when saved. Google keeps this for up to 55 days for abuse monitoring and states that it does not use it to improve its products.
+
+## Legal
+
+- [Privacy policy](https://sverto.com/privacy/): What is collected, where it is processed, retention and deletion
+- [Terms of service](https://sverto.com/terms/): The terms for the hosted service

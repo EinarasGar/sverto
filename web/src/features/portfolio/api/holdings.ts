@@ -1,4 +1,4 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useSuspenseQuery } from "@tanstack/react-query"
 
 import type { GetHoldingsResponse } from "@/api"
 import { PortfolioApiFactory } from "@/api"
@@ -11,20 +11,15 @@ import { apiQueryOptions, queryKeys, STALE_TIMES } from "@/lib/query"
 import type { PortfolioLookups } from "./refs"
 import { toPortfolioLookups } from "./refs"
 
-/**
- * `apply_ownership_share` defaults to true server-side (portfolio_handler.rs:83), so
- * holdings are the user's share unless a caller asks for whole accounts. The generated
- * client does not expose the parameter, so it travels as a raw query param.
- * `GET /accounts/{id}/portfolio/overview` never applies it — see
- * `appliesOwnershipShare` on the overview views.
- */
+// The generated client does not expose `apply_ownership_share`, so it travels as a raw
+// query param. The account overview never applies it.
 export const HOLDINGS_APPLY_OWNERSHIP_SHARE = true
 
 export interface Holding {
   accountId: string
   assetId: number
   units: number
-  /** `null` when no rate path reaches the base currency. Render the em dash, never 0. */
+  // Null when no rate path reaches the base currency: render the em dash, never 0.
   value: number | null
   asset: AssetRef | null
   account: AccountRef | null
@@ -54,10 +49,8 @@ export interface HoldingsView {
   byAccountId: Record<string, AccountHoldings | undefined>
   byAsset: AssetHoldings[]
   byAssetId: Record<number, AssetHoldings | undefined>
-  /** Sum of the values that exist. Excludes rateless rows. */
   totalValue: number
   ratelessCount: number
-  /** At least one holding has no value, so every total on this page is incomplete. */
   isDegraded: boolean
   appliesOwnershipShare: boolean
   lookups: PortfolioLookups
@@ -161,22 +154,18 @@ export interface PropertyHoldings {
   ratelessCount: number
 }
 
-/**
- * The Portfolio page's sections. A property absorbs its own account and every linked
- * loan; any other Credit, Mortgage or Loan account is a liability on its own; what is
- * left is summed per asset, so a currency row never carries debt.
- */
+// A property absorbs its own account and every linked loan; any other Credit, Mortgage or
+// Loan account is a liability; the rest is summed per asset, so a currency row carries no debt.
 export interface FoldedHoldings {
   assets: AssetHoldings[]
   assetsById: Record<number, AssetHoldings | undefined>
   properties: PropertyHoldings[]
-  /** Largest debt first. */
   liabilities: AccountHoldings[]
   holdingsTotal: number
   liabilitiesTotal: number
 }
 
-/** Without `properties` (still loading, or failed) property accounts stay plain assets. */
+// Without `properties` (loading, or failed) property accounts stay plain assets.
 export function foldHoldings(
   view: HoldingsView,
   properties?: PropertiesView
@@ -272,10 +261,6 @@ export function holdingsQueryOptions({
     },
     meta: { errorContext: "Holdings could not be loaded" },
   })
-}
-
-export function useHoldings(params: HoldingsQueryParams) {
-  return useQuery(holdingsQueryOptions(params))
 }
 
 export function useHoldingsSuspense(params: HoldingsQueryParams): HoldingsView {

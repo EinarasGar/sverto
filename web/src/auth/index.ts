@@ -1,4 +1,4 @@
-export { AuthProvider } from "@/auth/provider"
+export { AuthProvider, ManageProfile } from "@/auth/provider"
 export {
   AuthSessionContext,
   useAuth,

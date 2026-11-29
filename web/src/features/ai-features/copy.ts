@@ -29,7 +29,5 @@ export const TURN_ON = "Turn on"
 
 export const NOT_NOW = "Not now"
 
-export const TURNING_ON = "Turning on…"
-
 export const AI_FEATURES_SAVE_FAILED =
   "Your AI features choice could not be saved"

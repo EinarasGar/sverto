@@ -1,45 +1,42 @@
+import { format } from "date-fns"
 import { describe, expect, it } from "vitest"
 
-import { formatEditorDate, parseEditorDate } from "./date-input"
+import { parseEditorDate } from "./date-input"
 
 const NOW = new Date("2026-07-26T14:00:00Z")
 
+function day(input: string): string | null {
+  const { date } = parseEditorDate(input, NOW)
+  return date === null ? null : format(new Date(date * 1000), "yyyy-MM-dd")
+}
+
 describe("the date field's parser", () => {
   it("reads the plain English the frame promises", () => {
-    expect(parseEditorDate("today", NOW).label).toBe("26 Jul 2026")
-    expect(parseEditorDate("yesterday", NOW).label).toBe("25 Jul 2026")
-    expect(parseEditorDate("3 days ago", NOW).label).toBe("23 Jul 2026")
+    expect(day("today")).toBe("2026-07-26")
+    expect(day("yesterday")).toBe("2026-07-25")
+    expect(day("3 days ago")).toBe("2026-07-23")
   })
 
   it("reads a weekday as the most recent one, never today", () => {
-    expect(parseEditorDate("sunday", NOW).label).toBe("19 Jul 2026")
-    expect(parseEditorDate("last friday", NOW).label).toBe("24 Jul 2026")
+    expect(day("sunday")).toBe("2026-07-19")
+    expect(day("last friday")).toBe("2026-07-24")
   })
 
-  it("reads written and numeric dates", () => {
-    expect(parseEditorDate("2026-07-24", NOW).label).toBe("24 Jul 2026")
-    expect(parseEditorDate("24/07/2026", NOW).label).toBe("24 Jul 2026")
-    expect(parseEditorDate("24 Jul 2026", NOW).label).toBe("24 Jul 2026")
+  it("reads written and numeric dates day first", () => {
+    expect(day("2026-07-24")).toBe("2026-07-24")
+    expect(day("05/06/2026")).toBe("2026-06-05")
+    expect(day("24 Jul 2026")).toBe("2026-07-24")
   })
 
   it("refuses what it cannot read rather than keeping the old date", () => {
-    expect(parseEditorDate("last-week-ish", NOW)).toEqual({
-      date: null,
-      label: null,
-    })
-    expect(parseEditorDate("", NOW)).toEqual({ date: null, label: null })
-  })
-
-  it("round-trips through the display format", () => {
-    const parsed = parseEditorDate("2026-07-24", NOW)
-    expect(parsed.date).not.toBeNull()
-    expect(formatEditorDate(parsed.date ?? 0)).toBe("24 Jul 2026")
+    expect(day("last-week-ish")).toBeNull()
+    expect(day("31/02/2026")).toBeNull()
+    expect(day("")).toBeNull()
   })
 
   it("resolves to the start of the day, in whole seconds", () => {
-    const parsed = parseEditorDate("today", NOW)
-    expect(parsed.date).not.toBeNull()
-    expect(Number.isInteger(parsed.date)).toBe(true)
-    expect(formatEditorDate(parsed.date ?? 0)).toBe("26 Jul 2026")
+    const { date } = parseEditorDate("today", NOW)
+    expect(Number.isInteger(date)).toBe(true)
+    expect(format(new Date((date ?? 0) * 1000), "HH:mm")).toBe("00:00")
   })
 })

@@ -16,11 +16,8 @@ export interface WarmScope {
   readonly defaultAssetId: number
 }
 
-/**
- * Loaders run on hover as well as on navigation, so a signed-out or half-booted
- * session resolves to `null` rather than throwing and turning a preload into a
- * route error.
- */
+// Loaders also run on hover, so a signed-out or half-booted session resolves to null
+// instead of turning a preload into a route error.
 export async function warmScope(
   context: RouteContext
 ): Promise<WarmScope | null> {

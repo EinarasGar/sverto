@@ -1,13 +1,14 @@
+import { isValid, parse } from "date-fns"
+
 import type { GroupTransactionItem } from "@/api"
 
 import type { LedgerGroupRow, LedgerTransactionRow } from "../api"
 import { transactionCategoryId } from "../api"
-import { formatEditorDate, parseEditorDate } from "../editor"
+import { dateFieldValue, isoDay } from "../editor/date-input"
 
 import {
   CATEGORY_REQUIRED,
   DATE_REQUIRED,
-  DATE_UNREADABLE,
   DESCRIPTION_REQUIRED,
   DESCRIPTION_TOO_LONG,
   MEMBERS_NONE_ADDED,
@@ -16,12 +17,16 @@ import {
 
 export const DESCRIPTION_MAX = 500
 
+const ISO_DAY = "yyyy-MM-dd"
+
 export type GroupComposerMode = "create" | "add"
 
 export interface GroupDraft {
   readonly description: string
-  readonly dateText: string
-  readonly date: number | null
+  readonly date: string
+  // The seeded timestamp, kept as is while the day is unchanged so an untouched date is
+  // never rewritten to local midnight.
+  readonly seededDate: number | null
   readonly categoryId: number | null
   readonly members: readonly LedgerTransactionRow[]
 }
@@ -29,6 +34,17 @@ export interface GroupDraft {
 export type GroupDraftField = "description" | "date" | "category" | "members"
 
 export type GroupDraftErrors = Partial<Record<GroupDraftField, string>>
+
+function secondsOf(draft: GroupDraft): number | null {
+  if (
+    draft.seededDate !== null &&
+    dateFieldValue(draft.seededDate) === draft.date
+  ) {
+    return draft.seededDate
+  }
+  const parsed = parse(draft.date, ISO_DAY, new Date())
+  return isValid(parsed) ? Math.floor(parsed.getTime() / 1000) : null
+}
 
 function latestDate(members: readonly LedgerTransactionRow[]): number | null {
   let latest: number | null = null
@@ -48,10 +64,8 @@ function sharedDescription(members: readonly LedgerTransactionRow[]): string {
     : ""
 }
 
-/**
- * Read off the transaction rather than the resolved category, so a member whose category is
- * missing from the page's lookup tables still counts against the one the group inherits.
- */
+// Read off the transaction, not the resolved category, so a member whose category is missing
+// from the page's lookup tables still counts.
 function sharedCategory(
   members: readonly LedgerTransactionRow[]
 ): number | null {
@@ -65,20 +79,15 @@ function sharedCategory(
   return only ?? null
 }
 
-/**
- * Every seed is read off the rows the user already picked — the latest of their dates, the
- * description they all share, the category they all share — so nothing in the form is a
- * value this app invented.
- */
 export function seedGroupDraft(
   members: readonly LedgerTransactionRow[],
   now: Date
 ): GroupDraft {
-  const date = latestDate(members) ?? parseEditorDate("today", now).date
+  const latest = latestDate(members)
   return {
     description: sharedDescription(members),
-    dateText: date === null ? "" : formatEditorDate(date),
-    date,
+    date: latest === null ? isoDay(now) : dateFieldValue(latest),
+    seededDate: latest,
     categoryId: sharedCategory(members),
     members,
   }
@@ -90,8 +99,8 @@ export function seedAddDraft(
 ): GroupDraft {
   return {
     description: group.raw.description,
-    dateText: formatEditorDate(group.raw.date),
-    date: group.raw.date,
+    date: dateFieldValue(group.raw.date),
+    seededDate: group.raw.date,
     categoryId: group.raw.category_id,
     members,
   }
@@ -129,8 +138,7 @@ export function groupDraftErrors(
   else if (description.length > DESCRIPTION_MAX)
     errors.description = DESCRIPTION_TOO_LONG
 
-  if (draft.dateText.trim() === "") errors.date = DATE_REQUIRED
-  else if (draft.date === null) errors.date = DATE_UNREADABLE
+  if (secondsOf(draft) === null) errors.date = DATE_REQUIRED
 
   if (draft.categoryId === null) errors.category = CATEGORY_REQUIRED
 
@@ -140,13 +148,6 @@ export function groupDraftErrors(
   }
 
   return errors
-}
-
-export function isGroupDraftValid(
-  draft: GroupDraft,
-  mode: GroupComposerMode
-): boolean {
-  return Object.keys(groupDraftErrors(draft, mode)).length === 0
 }
 
 export interface ResolvedGroupDraft {
@@ -160,21 +161,18 @@ export function resolveGroupDraft(
   draft: GroupDraft,
   mode: GroupComposerMode
 ): ResolvedGroupDraft | null {
-  if (!isGroupDraftValid(draft, mode)) return null
-  if (draft.date === null || draft.categoryId === null) return null
+  const date = secondsOf(draft)
+  if (Object.keys(groupDraftErrors(draft, mode)).length > 0) return null
+  if (date === null || draft.categoryId === null) return null
   return {
     description: draft.description.trim(),
-    date: draft.date,
+    date,
     categoryId: draft.categoryId,
     members: draft.members,
   }
 }
 
-/**
- * The whole membership the group should end up with. `PUT /transactions/groups/{id}` deletes
- * any current member the array omits, so the rows already in the group lead the list and the
- * additions follow.
- */
+// The group PUT deletes any current member the array omits, so the held rows lead the list.
 export function projectedGroup(
   group: LedgerGroupRow,
   resolved: ResolvedGroupDraft

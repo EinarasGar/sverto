@@ -1,11 +1,14 @@
+import { toTrueMinus } from "./chars"
 import { DEFAULT_LOCALE } from "./locale"
 import { numberFormat } from "./number"
 
 export function formatCount(count: number): string {
-  return numberFormat(DEFAULT_LOCALE, {
-    maximumFractionDigits: 0,
-    useGrouping: true,
-  }).format(count)
+  return toTrueMinus(
+    numberFormat(DEFAULT_LOCALE, {
+      maximumFractionDigits: 0,
+      useGrouping: true,
+    }).format(count)
+  )
 }
 
 export function pluralise(

@@ -73,10 +73,6 @@ function lookupOf(
   return mergeLookupIndexes(tables.map((table) => toLookupIndex(table)))
 }
 
-/**
- * Every keystroke would be a request without the debounce, and the picker has to search the
- * server because the ledger only ever holds the pages already loaded.
- */
 export function useGroupSearch(
   userId: UserId,
   options: { enabled?: boolean; delay?: number } = {}
@@ -123,11 +119,7 @@ export function useGroupSearch(
   }
 }
 
-/**
- * Only ungrouped transactions can join a group — the server moves them out of "individual",
- * and one already in a group has to leave it first — so the picker searches that listing
- * rather than the combined ledger.
- */
+// Only ungrouped transactions can join a group, so this reads the individual listing.
 export function useUngroupedSearch(
   userId: UserId,
   options: { enabled?: boolean; delay?: number } = {}

@@ -1,4 +1,5 @@
 import type { ProposalPart } from "./types"
+import { asRecord, humanise, toNumber } from "./values"
 
 export type ProposalFieldValue =
   | { readonly kind: "text"; readonly text: string }
@@ -22,7 +23,6 @@ export interface ProposalView {
   readonly toolCallId: string
   readonly tool: string
   readonly title: string
-  readonly typeLabel: string
   readonly fields: readonly ProposalField[]
   readonly extras: readonly ProposalField[]
   readonly destructive: boolean
@@ -41,21 +41,6 @@ const TOOL_TITLES: Record<string, string> = {
   record_fee: "Record a fee",
   create_custom_asset: "Create a custom asset",
   update_asset_valuation: "Value a custom asset",
-}
-
-const TOOL_TYPE_LABELS: Record<string, string> = {
-  create_transaction: "Regular",
-  update_transaction: "Edit",
-  delete_transaction: "Delete",
-  record_transfer: "Transfer",
-  record_cash_transfer: "Cash transfer",
-  record_asset_transfer: "Asset transfer",
-  record_asset_trade: "Trade",
-  record_asset_swap: "Swap",
-  record_dividend: "Dividend",
-  record_fee: "Fee",
-  create_custom_asset: "Asset",
-  update_asset_valuation: "Valuation",
 }
 
 const DESTRUCTIVE_TOOLS = new Set(["delete_transaction"])
@@ -77,7 +62,7 @@ const FIELD_LABELS: Record<string, string> = {
   from_quantity: "Quantity out",
   to_quantity: "Quantity in",
   value: "Value",
-  withholding_amount: "Withheld",
+  withholding_amount: "Withholding tax",
   date: "Date",
   description: "Description",
   transaction_id: "Transaction",
@@ -125,6 +110,14 @@ const AMOUNT_KEYS = new Set([
   "withholding_amount",
 ])
 
+const CHOICE_KEYS = new Set([
+  "side",
+  "direction",
+  "transfer_kind",
+  "dividend_kind",
+  "asset_type",
+])
+
 const ACCOUNT_KEYS = new Set(["account_id", "from_account_id", "to_account_id"])
 
 const ASSET_KEYS = new Set([
@@ -157,7 +150,6 @@ export function toProposalView(proposal: ProposalPart): ProposalView {
     toolCallId: proposal.toolCallId,
     tool: proposal.name,
     title: TOOL_TITLES[proposal.name] ?? humanise(proposal.name),
-    typeLabel: TOOL_TYPE_LABELS[proposal.name] ?? "Write",
     fields: ranked.filter((field) => rankOf(field.key) < HEADLINE_KEYS.length),
     extras: ranked.filter((field) => rankOf(field.key) >= HEADLINE_KEYS.length),
     destructive: DESTRUCTIVE_TOOLS.has(proposal.name),
@@ -193,17 +185,15 @@ function toFieldValue(
   if (key === "date" && typeof raw === "string") {
     return { kind: "date", value: raw }
   }
+  if (CHOICE_KEYS.has(key) && typeof raw === "string") {
+    return { kind: "text", text: humanise(raw) }
+  }
   return { kind: "text", text: toText(raw) }
 }
 
 function rankOf(key: string): number {
   const index = HEADLINE_KEYS.indexOf(key)
   return index === -1 ? HEADLINE_KEYS.length : index
-}
-
-function humanise(key: string): string {
-  const words = key.replace(/_/g, " ")
-  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 function toText(value: unknown): string {
@@ -219,15 +209,6 @@ function toText(value: unknown): string {
   }
 }
 
-function toNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value
-  if (typeof value === "string") {
-    const parsed = Number.parseFloat(value)
-    if (Number.isFinite(parsed)) return parsed
-  }
-  return null
-}
-
 function toInteger(value: unknown): number | null {
   const parsed = toNumber(value)
   return parsed === null ? null : Math.trunc(parsed)
@@ -238,11 +219,4 @@ function readInteger(
   key: string
 ): number | null {
   return toInteger(source[key])
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return undefined
-  }
-  return value as Record<string, unknown>
 }

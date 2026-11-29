@@ -60,30 +60,35 @@ describe("layoutTurn", () => {
 })
 
 describe("workSummary", () => {
-  it("names one tool once and counts repeats", () => {
+  it("names one call by its tool, in words", () => {
     expect(workSummary([tool("a", "get_holdings", "done")])).toEqual({
-      title: "get_holdings",
-      meta: "1 call",
+      label: "get holdings",
+      steps: 1,
       running: false,
-      failed: false,
+      unfinished: 0,
     })
   })
 
-  it("lists the distinct tools when a turn used several", () => {
+  it("counts repeated calls of one tool and the calls of several", () => {
+    expect(
+      workSummary([
+        tool("a", "query_transactions", "done"),
+        tool("b", "query_transactions", "done"),
+      ]).label
+    ).toBe("query transactions, 2 calls")
     const summary = workSummary([
       tool("a", "list_accounts", "done"),
       tool("b", "get_holdings", "running"),
     ])
-    expect(summary.title).toBe("2 tool calls")
-    expect(summary.meta).toBe("list_accounts, get_holdings")
+    expect(summary.label).toBe("2 tool calls")
     expect(summary.running).toBe(true)
   })
 
-  it("reports a failure over a success so the line never claims work that broke", () => {
+  it("counts every step that did not finish so the line never claims work that broke", () => {
     const summary = workSummary([
       tool("a", "get_holdings", "done"),
       tool("b", "get_holdings", "failed"),
     ])
-    expect(summary.failed).toBe(true)
+    expect(summary.unfinished).toBe(1)
   })
 })

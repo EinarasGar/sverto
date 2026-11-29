@@ -15,12 +15,9 @@ export {
   compareAccounts,
   buildAccountsView,
   toAccountTypeOption,
-  useAccount,
   useAccountLiquidityTypes,
-  useAccountLiquidityTypesSuspense,
   useAccountSuspense,
   useAccountTypes,
-  useAccountTypesSuspense,
   useAccounts,
   useAccountsSuspense,
 } from "./accounts"
@@ -60,18 +57,15 @@ export type {
   AccountBalancesQueryParams,
   AccountBalancesView,
   AccountClassBalanceGroup,
+  DeactivatedAccount,
 } from "./balances"
-export { buildAccountBalances, useAccountBalancesSuspense } from "./balances"
+export {
+  buildAccountBalances,
+  useAccountBalancesSuspense,
+  valueInCents,
+} from "./balances"
 
-export type {
-  AccountHistoryQueryParams,
-  AccountPortfolioOverviewQueryParams,
-} from "@/features/portfolio/api"
 export {
   accountPortfolioHistoryQueryOptions,
   accountPortfolioOverviewQueryOptions,
-  useAccountPortfolioHistory,
-  useAccountPortfolioHistorySuspense,
-  useAccountPortfolioOverview,
-  useAccountPortfolioOverviewSuspense,
 } from "@/features/portfolio/api"

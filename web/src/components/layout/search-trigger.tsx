@@ -1,54 +1,34 @@
-import { Search } from "lucide-react"
+import { Button } from "@ui-sdk/react/button"
+import { useShortcutHint } from "@ui-sdk/react/shortcuts"
+import { SearchIcon } from "lucide-react"
 
-import { cn } from "@/lib/utils"
-import { focusRing } from "@/components/primitives/focus-ring"
 import { usePaletteStore } from "@/components/command-palette/palette-store"
 
-import { KEYBOARD_ONLY } from "./breakpoints"
-
-export function SearchTrigger({ className }: { className?: string }) {
+export function SidebarSearch() {
   const openPalette = usePaletteStore((state) => state.openPalette)
+  const hint = useShortcutHint("mod+k")
+  const keys = hint.text.includes("⌘") ? ["⌘", "K"] : ["Ctrl", "K"]
 
   return (
     <button
       type="button"
+      data-slot="sidebar-search"
+      aria-keyshortcuts={hint.ariaKeyshortcuts}
       onClick={() => openPalette()}
-      className={cn(
-        "relative flex items-center gap-[7px] rounded-sm border border-border px-[11px] py-1.5 text-ink-3 transition-colors duration-instant ease-out-quick hover:border-border-strong hover:text-ink-2",
-        "after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']",
-        focusRing.sm,
-        className
-      )}
     >
-      <Search className="size-[13px] flex-none" strokeWidth={2} aria-hidden />
-      <span className="text-[12px] leading-none">Search or ask Myra…</span>
-      <span
-        className={cn(
-          KEYBOARD_ONLY,
-          "rounded-chip border border-border-strong px-1 py-0.5 font-mono text-[10px] leading-none font-medium"
-        )}
-      >
-        ⌘K
-      </span>
+      <SearchIcon />
+      <span>Search…</span>
+      <kbd data-slot="kbd-group" aria-hidden="true">
+        {keys.map((key) => (
+          <kbd key={key}>{key}</kbd>
+        ))}
+      </kbd>
     </button>
   )
 }
 
-export function SearchIconButton({ className }: { className?: string }) {
+export function SearchButton() {
   const openPalette = usePaletteStore((state) => state.openPalette)
 
-  return (
-    <button
-      type="button"
-      aria-label="Search or ask Myra"
-      onClick={() => openPalette()}
-      className={cn(
-        "relative flex size-6 flex-none items-center justify-center rounded-sm text-ink-3 after:absolute after:-inset-2.5 after:content-['']",
-        focusRing.sm,
-        className
-      )}
-    >
-      <Search className="size-4" strokeWidth={2} aria-hidden />
-    </button>
-  )
+  return <Button onClick={() => openPalette()}>Search</Button>
 }

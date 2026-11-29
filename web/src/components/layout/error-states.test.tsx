@@ -28,7 +28,9 @@ describe("ErrorStateFor", () => {
   it("renders an offline state for a transport failure", async () => {
     renderInRouter(<ErrorStateFor error={offlineError} />)
     await waitFor(() => {
-      expect(screen.getByText("Can't reach Sverto")).toBeInTheDocument()
+      expect(
+        screen.getByText("Sverto could not be reached")
+      ).toBeInTheDocument()
     })
     expect(screen.getByRole("status")).toHaveAttribute("data-state", "offline")
   })
@@ -64,7 +66,7 @@ describe("ErrorStateFor", () => {
       )
     })
     expect(screen.queryByRole("alert")).toBeNull()
-    expect(screen.getByText(/Try again in 45s\./)).toBeInTheDocument()
+    expect(screen.getByText(/Try again in 45 seconds\./)).toBeInTheDocument()
   })
 
   it("never prints a raw ISO timestamp when Myra is rate limited", async () => {
@@ -87,7 +89,7 @@ describe("ErrorStateFor", () => {
       expect(screen.getByText("Myra needs a moment")).toBeInTheDocument()
     })
     const banner = screen.getByRole("status")
-    expect(banner.textContent).toMatch(/Resets at /)
+    expect(banner.textContent).toMatch(/Try again after /)
     expect(banner.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/)
   })
 
@@ -112,7 +114,7 @@ describe("RateLimitBanner", () => {
     const banner = screen.getByRole("status")
     expect(banner).toHaveAttribute("data-state", "rate-limited")
     expect(screen.queryByRole("dialog")).toBeNull()
-    expect(screen.getByText(/Try again in 2 min\./)).toBeInTheDocument()
+    expect(screen.getByText(/Try again in 2 minutes\./)).toBeInTheDocument()
   })
 
   it("renders nothing for any other error", () => {

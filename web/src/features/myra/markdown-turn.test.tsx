@@ -2,6 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { stubViewport } from "@/test/viewport"
+
 const createConversation = vi.fn()
 const listConversations = vi.fn()
 const getMessages = vi.fn()
@@ -28,8 +30,7 @@ vi.mock("@/api", async (importOriginal) => ({
   }),
 }))
 
-const { MyraScreen } = await import("./myra-screen")
-const { renderMyra, sseFrame, sseResponse, stubViewport } =
+const { renderMyra, RoutedMyra, sseFrame, sseResponse } =
   await import("./test-harness")
 
 const ANSWER = `Your net worth is **£156,452.75** today.
@@ -95,34 +96,29 @@ afterEach(() => {
 
 async function ask(question: string) {
   const user = userEvent.setup()
-  const input = await screen.findByRole("textbox", {
-    name: /ask about your money/i,
-  })
+  const input = await screen.findByRole("textbox", { name: "Message" })
   await user.type(input, question)
-  await user.click(screen.getByRole("button", { name: /^send/i }))
+  await user.click(screen.getByRole("button", { name: "Send" }))
   return user
 }
 
 describe("Myra's answers as rendered markdown", () => {
   it("draws the table, the bold figure and the link instead of their source", async () => {
     sseQueue = [sseResponse(STREAMED)]
-    await renderMyra(<MyraScreen />)
+    await renderMyra(<RoutedMyra />)
     await ask("how am I doing?")
 
     const table = await screen.findByRole("table")
     expect(
       within(table).getByRole("columnheader", { name: "Market value" })
-    ).toHaveClass("text-right")
+    ).toHaveAttribute("data-numeric")
     expect(within(table).getByRole("cell", { name: "Apple Inc" })).toBeVisible()
 
     expect(screen.queryByText(/\|:---\|/)).not.toBeInTheDocument()
     expect(screen.queryByText(/\*\*£156,452\.75\*\*/)).not.toBeInTheDocument()
+    expect(screen.getByText("£156,452.75").tagName).toBe("STRONG")
 
-    const headline = screen.getByText("£156,452.75")
-    expect(headline).toHaveAttribute("data-figure")
-    expect(headline.closest("strong")).not.toBeNull()
-
-    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(
+    expect(screen.getByRole("heading", { level: 6 })).toHaveTextContent(
       "Portfolio"
     )
     expect(screen.getByRole("link", { name: "ledger" })).toHaveAttribute(
@@ -131,13 +127,34 @@ describe("Myra's answers as rendered markdown", () => {
     )
   })
 
+  it("keeps Myra's thinking folded away under one control", async () => {
+    sseQueue = [
+      sseResponse([
+        sseFrame("reasoning", "Summing the groceries category first."),
+        textFrame("About £412."),
+        sseFrame("done", ""),
+      ]),
+    ]
+    await renderMyra(<RoutedMyra />)
+    const user = await ask("how much on groceries?")
+
+    const thinking = await screen.findByRole("button", {
+      name: "Thought process",
+    })
+    expect(screen.queryByText(/Summing the groceries/)).not.toBeInTheDocument()
+    await user.click(thinking)
+    expect(
+      await screen.findByText("Summing the groceries category first.")
+    ).toBeInTheDocument()
+  })
+
   it("copies the answer back out as markdown", async () => {
     sseQueue = [sseResponse(STREAMED)]
-    await renderMyra(<MyraScreen />)
+    await renderMyra(<RoutedMyra />)
     const user = await ask("how am I doing?")
 
     await screen.findByRole("table")
-    await user.click(screen.getByRole("button", { name: /copy answer/i }))
+    await user.click(screen.getByRole("button", { name: "Copy answer" }))
 
     await waitFor(async () => {
       expect(await navigator.clipboard.readText()).toBe(ANSWER)

@@ -29,6 +29,7 @@ pub mod bad_gateway_error_dto;
 pub mod bad_request_error_dto;
 pub mod categories;
 pub mod combined_transaction_dto;
+pub mod combined_transaction_filters_dto;
 pub mod conflict_error_dto;
 pub mod connectors;
 pub mod entry_dto;

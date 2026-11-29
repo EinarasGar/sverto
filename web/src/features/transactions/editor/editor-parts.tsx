@@ -1,145 +1,123 @@
-import { useCallback, useEffect, useMemo } from "react"
+import { useCallback, useEffect, useLayoutEffect } from "react"
 import type { RefObject } from "react"
 
 import type { AssetRef } from "@/lib/domain/refs"
 import { assetLabel } from "@/lib/domain/refs"
 import type { TransactionTypeTag } from "@/lib/domain/transaction-types"
-import { transactionTypeName } from "@/lib/domain/transaction-types"
 import type { UserId } from "@/lib/query"
-import { SkeletonBar } from "@/components/states/loading-state"
 
-import { CorrectionChat } from "./correction-chat"
-import { LOADING_TRANSACTION } from "./copy"
-import { firstControl } from "./focus"
-import { formatEditorDate } from "./date-input"
+import type { AmountSuggestion } from "./amount-suggestion"
 import type { EditorDraft } from "./draft"
 import { EditorForm } from "./editor-form"
-import type { editorTypeView } from "./layout"
-import type { EditorProposal } from "./proposal"
-import { NO_PROVENANCE, provenanceFor, provenanceValues } from "./proposal"
+import { firstControl } from "./focus"
+import type { EditorTypeView } from "./layout"
 import { useEditorReferences } from "./references"
+import { withStartingAccount } from "./form-rules"
 import type { EditorFieldErrors } from "./validation"
 
-export function FormSkeleton() {
-  return (
-    <div role="status" aria-busy className="flex flex-col gap-4">
-      <span className="sr-only">{LOADING_TRANSACTION}</span>
-      <SkeletonBar width={120} height={10} />
-      <SkeletonBar width="100%" height={48} anchor />
-      <SkeletonBar width="100%" height={40} />
-      <SkeletonBar width="100%" height={40} />
-      <SkeletonBar width="60%" height={40} />
-    </div>
-  )
-}
-
-/**
- * Mounted with the fields themselves, so the cursor arrives when the form does rather than
- * while it is still a skeleton waiting on its accounts and categories.
- */
+// Mounted with the fields, so focus arrives with the form rather than with its loader.
 export function FocusFirstControl({
   scope,
 }: {
-  scope: RefObject<HTMLFormElement | null>
+  scope: RefObject<HTMLElement | null>
 }) {
   useEffect(() => {
-    const form = scope.current
-    if (form === null || form.contains(document.activeElement)) return
-    firstControl(form)?.focus()
+    const root = scope.current
+    if (root === null) return
+    // The sheet opens with focus on its first button, the type; typing starts in the
+    // first field instead. Focus already in a field stays where it is.
+    const active = document.activeElement
+    if (active instanceof HTMLInputElement && root.contains(active)) return
+    firstControl(root)?.focus()
   }, [scope])
   return null
 }
 
-export function TypeChip({ type }: { type: TransactionTypeTag }) {
-  return (
-    <span
-      data-slot="editor-type-chip"
-      className="rounded-sm bg-brand-dim px-2 py-[6px] text-[10px] leading-none font-semibold tracking-[0.07em] text-brand uppercase"
-    >
-      {transactionTypeName(type)}
-    </span>
-  )
-}
-
 export function EditorFormWithReferences({
   userId,
+  isNew,
   view,
   draft,
   onDraft,
+  onDraftUpdate,
+  suggestion,
+  onType,
+  startingAccountId,
+  onStart,
   errors,
   knownAssets,
-  proposal,
   lookupAsset,
   onAssetResolved,
 }: {
   userId: UserId
-  view: ReturnType<typeof editorTypeView>
+  isNew: boolean
+  view: EditorTypeView
   draft: EditorDraft
   onDraft: (draft: EditorDraft) => void
+  onDraftUpdate: (update: (draft: EditorDraft) => EditorDraft) => void
+  suggestion: AmountSuggestion | null
+  onType: (
+    type: TransactionTypeTag,
+    isCurrency: (assetId: number) => boolean
+  ) => void
+  // The account a new, untouched form starts with; null once the form has been touched.
+  startingAccountId: string | null
+  onStart: (draft: EditorDraft) => void
   errors: EditorFieldErrors
   knownAssets: readonly AssetRef[]
-  proposal: EditorProposal | null
   lookupAsset: (assetId: number | null) => AssetRef | null
   onAssetResolved: (asset: AssetRef) => void
 }) {
   const references = useEditorReferences(userId)
 
-  const assetName = useCallback(
-    (assetId: number | null): string => {
-      if (assetId === null) return "—"
-      const known = lookupAsset(assetId) ?? references.currencyById[assetId]
-      return known === undefined || known === null
-        ? `Asset ${String(assetId)}`
-        : assetLabel(known)
-    },
+  // Before paint, so the form never shows empty and then fills.
+  useLayoutEffect(() => {
+    if (startingAccountId === null) return
+    const started = withStartingAccount(
+      view,
+      draft,
+      startingAccountId,
+      references
+    )
+    if (started !== draft) onStart(started)
+  }, [startingAccountId, view, draft, references, onStart])
+
+  const lookupAny = useCallback(
+    (assetId: number | null): AssetRef | null =>
+      assetId === null
+        ? null
+        : (lookupAsset(assetId) ?? references.currencyById[assetId] ?? null),
     [lookupAsset, references]
   )
 
-  const context = useMemo(
-    () => ({
-      slotField: (key: "primary" | "counter") =>
-        view.slots.find((slot) => slot.key === key)?.shape.field ?? null,
-      accountName: references.accountName,
-      categoryName: references.categoryName,
-      dateLabel: (date: number | null) =>
-        date === null ? null : formatEditorDate(date),
-    }),
-    [view, references]
-  )
-
-  const provenance = useMemo(
-    () =>
-      proposal === null
-        ? NO_PROVENANCE
-        : provenanceFor({
-            proposal,
-            values: provenanceValues(draft, context),
-            proposedValues: provenanceValues(proposal.draft, context),
-          }),
-    [proposal, draft, context]
+  const assetName = useCallback(
+    (assetId: number | null): string | null => {
+      const known = lookupAny(assetId)
+      return known === null ? null : assetLabel(known)
+    },
+    [lookupAny]
   )
 
   return (
-    <div className="flex flex-col gap-4">
-      <EditorForm
-        view={view}
-        draft={draft}
-        onDraft={onDraft}
-        errors={errors}
-        references={references}
-        knownAssets={knownAssets}
-        onAssetResolved={onAssetResolved}
-        provenance={provenance}
-        assetName={assetName}
-        lookupAsset={lookupAsset}
-      />
-
-      {proposal === null ? null : (
-        <CorrectionChat
-          proposal={proposal}
-          correctedCount={provenance.correctedCount}
-        />
-      )}
-    </div>
+    <EditorForm
+      isNew={isNew}
+      view={view}
+      draft={draft}
+      onDraft={onDraft}
+      onDraftUpdate={onDraftUpdate}
+      suggestion={suggestion}
+      onType={(type) => {
+        onType(
+          type,
+          (assetId) => references.currencyById[assetId] !== undefined
+        )
+      }}
+      errors={errors}
+      references={references}
+      knownAssets={knownAssets}
+      onAssetResolved={onAssetResolved}
+      assetName={assetName}
+      lookupAsset={lookupAny}
+    />
   )
 }

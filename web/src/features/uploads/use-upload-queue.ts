@@ -4,7 +4,7 @@ import { getErrorMessage, isNormalizedError } from "@/lib/errors"
 import type { FileId, UserId } from "@/lib/query"
 
 import { uploadFile, UPLOAD_STAGES, type UploadStage } from "./api/upload-file"
-import { checkFile, isImageType, type UploadPolicy } from "./policy"
+import { checkFile, type UploadPolicy } from "./policy"
 
 export const UPLOAD_PHASES = {
   rejected: "rejected",
@@ -45,7 +45,6 @@ export interface UploadItem {
   readonly progress: number
   readonly reason: string | null
   readonly fileId: FileId | null
-  readonly previewUrl: string | null
 }
 
 export interface UploadQueueOptions {
@@ -82,22 +81,6 @@ function nextId(): string {
   return `upload-${String(sequence)}`
 }
 
-function previewFor(file: File): string | null {
-  if (!isImageType(file.type)) return null
-  if (typeof URL.createObjectURL !== "function") return null
-  try {
-    return URL.createObjectURL(file)
-  } catch {
-    return null
-  }
-}
-
-function releasePreview(url: string | null): void {
-  if (url === null) return
-  if (typeof URL.revokeObjectURL !== "function") return
-  URL.revokeObjectURL(url)
-}
-
 async function pool(
   ids: readonly string[],
   limit: number,
@@ -123,7 +106,6 @@ export function useUploadQueue(options: UploadQueueOptions): UploadQueue {
   const [items, setItems] = useState<readonly UploadItem[]>([])
   const filesRef = useRef(new Map<string, File>())
   const controllersRef = useRef(new Map<string, AbortController>())
-  const previewsRef = useRef(new Map<string, string>())
   const fileIdsRef = useRef(new Map<string, FileId>())
   const itemsRef = useRef(items)
   const uploadedRef = useRef(onUploaded)
@@ -136,11 +118,8 @@ export function useUploadQueue(options: UploadQueueOptions): UploadQueue {
   }, [items, onRemoved, onUploaded])
 
   useEffect(() => {
-    const previews = previewsRef.current
     const controllers = controllersRef.current
     return () => {
-      for (const url of previews.values()) releasePreview(url)
-      previews.clear()
       for (const controller of controllers.values()) controller.abort()
       controllers.clear()
     }
@@ -194,9 +173,7 @@ export function useUploadQueue(options: UploadQueueOptions): UploadQueue {
           (isNormalizedError(error) && error.kind === "canceled")
         patch(id, {
           phase: wasCanceled ? UPLOAD_PHASES.canceled : UPLOAD_PHASES.failed,
-          reason: wasCanceled
-            ? "You canceled this upload."
-            : getErrorMessage(error),
+          reason: wasCanceled ? "Cancelled" : getErrorMessage(error),
         })
       } finally {
         controllersRef.current.delete(id)
@@ -213,8 +190,6 @@ export function useUploadQueue(options: UploadQueueOptions): UploadQueue {
       for (const file of Array.from(files)) {
         const id = nextId()
         const verdict = checkFile(file, policy)
-        const preview = verdict.ok ? previewFor(file) : null
-        if (preview !== null) previewsRef.current.set(id, preview)
         created.push({
           id,
           name: file.name,
@@ -224,7 +199,6 @@ export function useUploadQueue(options: UploadQueueOptions): UploadQueue {
           progress: 0,
           reason: verdict.ok ? null : verdict.why,
           fileId: null,
-          previewUrl: preview,
         })
         if (verdict.ok) {
           filesRef.current.set(id, file)
@@ -251,8 +225,6 @@ export function useUploadQueue(options: UploadQueueOptions): UploadQueue {
   )
 
   const forget = useCallback((id: string) => {
-    releasePreview(previewsRef.current.get(id) ?? null)
-    previewsRef.current.delete(id)
     filesRef.current.delete(id)
     fileIdsRef.current.delete(id)
   }, [])

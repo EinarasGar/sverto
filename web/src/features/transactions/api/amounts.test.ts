@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  legDirection,
-  nativeDirection,
-  nativeFigureProps,
-  sumByAsset,
-} from "./amounts"
+import { legDirection, nativeFigureProps, sumByAsset } from "./amounts"
 import {
   at,
   ASSET_BTC,
@@ -85,12 +80,6 @@ describe("legDirection", () => {
     expect(legDirection(1)).toBe("in")
     expect(legDirection(-1)).toBe("out")
     expect(legDirection(0)).toBe("flat")
-  })
-
-  it("reads the sign of a native amount without unwrapping it", () => {
-    expect(nativeDirection(nativeAmount(8, vusa))).toBe("in")
-    expect(nativeDirection(nativeAmount(-8, vusa))).toBe("out")
-    expect(nativeDirection(nativeAmount(0, vusa))).toBe("flat")
   })
 })
 

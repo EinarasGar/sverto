@@ -1,0 +1,310 @@
+@reference "../base.css";
+
+@layer components {
+  /* Trigger and close parts render as shadcn Button (outline unless data-variant says otherwise). */
+  :is(
+    [data-slot="dialog-trigger"],
+    [data-slot="dialog-close"],
+    [data-slot="alert-dialog-trigger"],
+    [data-slot="alert-dialog-close"],
+    [data-slot="drawer-trigger"],
+    [data-slot="drawer-close"],
+    /* The user menus are a sidebar menu button and an avatar button (shell.css). */
+    [data-slot="menu-trigger"]:not(
+        :is([data-slot="side-nav-footer"], [data-slot="top-bar"]) *
+      ),
+    button[data-slot="tooltip-trigger"]
+  ) {
+    @apply inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-clip-padding px-2.5 text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+
+    &:not([data-variant]) {
+      @apply border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50;
+    }
+
+    &[data-variant="solid"] {
+      @apply bg-primary text-primary-foreground hover:bg-primary/80;
+    }
+
+    &[data-variant="destructive"] {
+      @apply bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40;
+    }
+  }
+
+  /* shadcn's sheet close is a ghost Button. */
+  [data-slot="drawer-close"]:not([data-variant]) {
+    @apply border-transparent bg-transparent hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-transparent dark:bg-transparent dark:hover:bg-muted/50;
+  }
+
+  /* Dialog */
+  :is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"]) {
+    @apply fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0;
+  }
+
+  [data-slot="dialog-content"] {
+    @apply fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
+  }
+
+  /* shadcn CommandDialog */
+  [data-slot="dialog-content"]:has(> [data-slot="command"]) {
+    @apply top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0;
+  }
+
+  [data-slot="dialog-title"] {
+    @apply font-heading text-base leading-none font-medium;
+  }
+
+  [data-slot="dialog-description"] {
+    @apply text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground;
+  }
+
+  /* Alert dialog (size "default") */
+  [data-slot="alert-dialog-content"] {
+    @apply fixed top-1/2 left-1/2 z-50 grid w-full max-w-xs -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
+  }
+
+  /* AlertDialogHeader's alignment, on the title and description it would wrap. */
+  [data-slot="alert-dialog-title"] {
+    @apply text-center font-heading text-base font-medium sm:text-left;
+  }
+
+  [data-slot="alert-dialog-description"] {
+    @apply text-center text-sm text-balance text-muted-foreground sm:text-left md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground;
+  }
+
+  /* AlertDialogFooter */
+  [data-slot="confirm-dialog-actions"] {
+    @apply -mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end;
+  }
+
+  /* Drawer: the drawer moves the content and fades the backdrop itself, so no translate, opacity or transition here. */
+  [data-slot="drawer-backdrop"] {
+    @apply fixed inset-0 z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs;
+  }
+
+  /* shadcn sheet: side right, left and top */
+  [data-slot="drawer-content"]:not([data-side="bottom"]) {
+    @apply flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg;
+
+    &[data-side="right"] {
+      @apply h-full w-3/4 border-l sm:max-w-sm;
+    }
+
+    &[data-side="left"] {
+      @apply h-full w-3/4 border-r sm:max-w-sm;
+    }
+
+    &[data-side="top"] {
+      @apply h-auto border-b;
+    }
+
+    & [data-slot="drawer-title"] {
+      @apply font-heading text-base font-medium text-foreground;
+    }
+
+    & [data-slot="drawer-description"] {
+      @apply text-sm text-muted-foreground;
+    }
+
+    /* SheetHeader and SheetContent's close button (ghost, icon-sm, top-3 right-3). The
+       button's own slot is ui-sdk's drawer-close. */
+    & [data-slot="sheet-header"] {
+      @apply flex flex-col gap-0.5 p-4;
+    }
+
+    & > [data-slot="drawer-close"] {
+      @apply absolute top-3 right-3 size-7 rounded-[min(var(--radius-md),12px)] border-transparent bg-transparent px-0 hover:bg-muted hover:text-foreground dark:bg-transparent dark:hover:bg-muted/50;
+    }
+
+    /* SheetHeader, SheetFooter, and the body padding from shadcn's sheet-demo. The header
+       keeps clear of the close button in the corner. */
+    & [data-slot="adaptive-sheet-header"] {
+      @apply p-4 pr-12;
+    }
+
+    & [data-slot="adaptive-sheet-body"] {
+      @apply px-4;
+    }
+
+    & [data-slot="adaptive-sheet-footer"] {
+      @apply mt-auto flex flex-col gap-2 p-4;
+    }
+  }
+
+  /* shadcn drawer: side bottom */
+  [data-slot="drawer-content"][data-side="bottom"] {
+    @apply flex max-h-[calc(100dvh-6rem)] min-h-0 flex-col rounded-t-xl border-t bg-popover text-sm text-popover-foreground outline-none [--bleed:3rem] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-(--bleed) after:bg-(--drawer-bleed-background,var(--color-popover));
+
+    & [data-slot="drawer-title"] {
+      @apply font-heading text-base font-medium text-foreground;
+    }
+
+    & [data-slot="drawer-description"] {
+      @apply text-sm text-balance text-muted-foreground;
+    }
+
+    & > [data-slot="drawer-close"] {
+      @apply absolute top-3 right-3 size-7 rounded-[min(var(--radius-md),12px)] border-transparent bg-transparent px-0 hover:bg-muted hover:text-foreground dark:bg-transparent dark:hover:bg-muted/50;
+    }
+
+    /* DrawerHeader, DrawerFooter, and the body padding from shadcn's drawer-demo */
+    & [data-slot="adaptive-sheet-header"] {
+      @apply shrink-0 p-4 pr-12 pb-0;
+    }
+
+    & [data-slot="adaptive-sheet-body"] {
+      @apply p-4 pb-0;
+    }
+
+    & [data-slot="adaptive-sheet-footer"] {
+      @apply mt-auto flex shrink-0 flex-col gap-2 p-4;
+    }
+  }
+
+  /* Tooltip */
+  [data-slot="tooltip-content"] {
+    @apply z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background has-data-[slot=kbd]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
+  }
+
+  /* Menu (shadcn dropdown-menu) */
+  [data-slot="menu-content"] {
+    @apply z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95;
+
+    &[data-nested] {
+      @apply w-auto min-w-[96px] shadow-lg;
+    }
+  }
+
+  [data-slot="menu-group-label"] {
+    @apply px-1.5 py-1 text-xs font-medium text-muted-foreground;
+  }
+
+  [data-slot="menu-item"] {
+    @apply relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 data-[variant=destructive]:data-highlighted:text-destructive dark:data-[variant=destructive]:data-highlighted:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive;
+  }
+
+  :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]) {
+    @apply relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  [data-slot="menu-item-indicator"] {
+    @apply pointer-events-none absolute right-2 flex items-center justify-center;
+  }
+
+  [data-slot="menu-separator"] {
+    @apply -mx-1 my-1 h-px bg-border;
+  }
+
+  [data-slot="menu-shortcut"] {
+    @apply ml-auto text-xs tracking-widest text-muted-foreground;
+  }
+
+  [data-slot="menu-item"][data-highlighted] [data-slot="menu-shortcut"] {
+    @apply text-accent-foreground;
+  }
+
+  /* Command */
+  [data-slot="command"] {
+    @apply flex size-full flex-col overflow-hidden rounded-xl! bg-popover p-1 text-popover-foreground;
+  }
+
+  /* CommandInput's wrapper (p-1 pb-0) and InputGroup, on the bare input ui-sdk renders. */
+  [data-slot="command-input"] {
+    @apply m-1 mb-0 flex h-8! w-auto min-w-0 items-center rounded-lg! border border-input/30 bg-input/30 pl-2! text-sm shadow-none! transition-colors outline-hidden focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  [data-slot="command-list"] {
+    @apply no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none;
+  }
+
+  [data-slot="command-empty"][data-empty] {
+    @apply py-6 text-center text-sm;
+  }
+
+  [data-slot="command-group"] {
+    @apply overflow-hidden p-1 text-foreground;
+  }
+
+  [data-slot="command-group-label"] {
+    @apply px-2 py-1.5 text-xs font-medium text-muted-foreground;
+  }
+
+  [data-slot="command-separator"] {
+    @apply -mx-1 h-px bg-border;
+  }
+
+  [data-slot="command-item"] {
+    @apply relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg! data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-muted data-highlighted:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-highlighted:*:[svg]:text-foreground;
+  }
+
+  [data-slot="command-shortcut"] {
+    @apply ml-auto text-xs tracking-widest text-muted-foreground;
+  }
+
+  [data-slot="command-item"][data-highlighted] [data-slot="command-shortcut"] {
+    @apply text-foreground;
+  }
+
+  /* Scroll area */
+  [data-slot="scroll-area"] {
+    @apply relative;
+  }
+
+  [data-slot="scroll-area-viewport"] {
+    @apply size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1;
+  }
+
+  [data-slot="scroll-area-scrollbar"] {
+    @apply flex touch-none p-px transition-colors select-none data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent;
+  }
+
+  [data-slot="scroll-area-thumb"] {
+    @apply relative flex-1 rounded-full bg-border;
+  }
+
+  /* Kbd: shortcut hints render as a plain <kbd> */
+  :is(kbd, [data-slot="tooltip-shortcut"]) {
+    @apply pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm bg-muted px-1 font-sans text-xs font-medium text-muted-foreground select-none in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background dark:in-data-[slot=tooltip-content]:bg-background/10 [&_svg:not([class*='size-'])]:size-3;
+  }
+}
+
+@layer components {
+  /* SheetHeader's title block: "flex flex-col gap-0.5". */
+  [data-slot="adaptive-sheet-title"] {
+    @apply flex min-w-0 flex-col gap-0.5;
+  }
+
+  /* Buttons beside the title, such as stepping to the next row: one line, never wrapped
+     under each other. */
+  [data-slot="adaptive-sheet-actions"] {
+    @apply -mt-1 shrink-0 flex-nowrap gap-0.5;
+  }
+
+  /* A table in a sheet has little width, so its name column may wrap. */
+  [data-slot="drawer-content"] [data-slot="data-table"] th[scope="row"] {
+    @apply whitespace-normal;
+  }
+
+  /* The sheet body takes focus when it opens, for its arrow keys; it is not a control. */
+  [data-slot="adaptive-sheet-body"] > :focus-visible {
+    @apply outline-none;
+  }
+
+  /* A details list in a sheet, as dashboard-05's order details: "grid gap-3" of rows with
+     a muted term and its value at opposite ends. */
+  [data-slot="drawer-content"] [data-slot="description-list"] {
+    @apply grid grid-cols-1 gap-3;
+
+    & > [data-slot="description-item"] {
+      @apply flex items-start justify-between gap-4;
+    }
+
+    & dd {
+      @apply text-right;
+    }
+  }
+
+  /* A value with a line under it saying where it sits, such as an amount and its account. */
+  [data-slot="detail-value"] {
+    @apply flex flex-col items-end;
+  }
+}

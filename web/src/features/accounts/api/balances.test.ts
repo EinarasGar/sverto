@@ -9,6 +9,7 @@ import { buildHoldingsView } from "@/features/portfolio/api"
 import { buildPropertiesView } from "@/features/properties/api"
 
 import { buildAccountsView } from "./accounts"
+import type { AccountBalancesView } from "./balances"
 import { buildAccountBalances } from "./balances"
 
 const CURRENT = "11111111-1111-1111-1111-111111111111"
@@ -79,6 +80,14 @@ const holdingsResponse: GetHoldingsResponse = {
 
 const noProperties = buildPropertiesView({ properties: [] })
 
+function listedTotal(view: AccountBalancesView): number {
+  return view.groups.reduce((sum, group) => sum + group.subtotal, 0)
+}
+
+function deactivatedTotal(view: AccountBalancesView): number {
+  return view.deactivated.reduce((sum, account) => sum + account.value, 0)
+}
+
 const balances = buildAccountBalances(
   buildAccountsView(accountsResponse),
   buildHoldingsView(holdingsResponse),
@@ -108,17 +117,19 @@ describe("buildAccountBalances", () => {
     ])
   })
 
-  it("splits assets from liabilities and reports liquid today", () => {
-    expect(balances.assetsTotal).toBe(16200)
-    expect(balances.liabilitiesTotal).toBe(-144722)
-    expect(balances.liquidTotal).toBe(4200)
-  })
-
-  it("does not hide holdings that belong to an unlisted account", () => {
-    expect(balances.total).toBe(-128522)
-    expect(balances.netWorth).toBe(-128222)
-    expect(balances.unmatchedValue).toBe(300)
-    expect(balances.unmatchedAccountIds).toEqual([DEACTIVATED])
+  it("lists the holdings of a deactivated account so the groups reach net worth", () => {
+    expect(balances.deactivated).toEqual([
+      {
+        accountId: DEACTIVATED,
+        name: "Account 66666666",
+        value: 300,
+        holdingCount: 1,
+        ratelessCount: 0,
+      },
+    ])
+    expect(listedTotal(balances) + deactivatedTotal(balances)).toBe(
+      balances.netWorth
+    )
   })
 
   it("carries the rateless count so a screen can say the total is incomplete", () => {
@@ -126,8 +137,6 @@ describe("buildAccountBalances", () => {
       balances.accounts.find((account) => account.accountId === ISA)
         ?.ratelessCount
     ).toBe(1)
-    expect(balances.ratelessCount).toBe(1)
-    expect(balances.isDegraded).toBe(true)
   })
 
   it("gives an account with no holdings a zero rather than a gap", () => {
@@ -142,10 +151,7 @@ describe("buildAccountBalances", () => {
     expect(
       withoutHoldings.accounts.every((account) => account.value === 0)
     ).toBe(true)
-    expect(
-      withoutHoldings.accounts.every((account) => !account.hasHoldings)
-    ).toBe(true)
-    expect(withoutHoldings.unmatchedValue).toBe(0)
+    expect(withoutHoldings.deactivated).toEqual([])
   })
 })
 
@@ -243,13 +249,14 @@ describe("buildAccountBalances with properties", () => {
       ["other", 0],
       ["liabilities", -5000],
     ])
-    expect(folded.total).toBe(plain.total)
+    expect(listedTotal(folded)).toBe(listedTotal(plain))
     expect(folded.netWorth).toBe(plain.netWorth)
-    expect(folded.unmatchedValue).toBe(plain.unmatchedValue)
   })
 
   it("does not report a hidden loan as a deactivated account", () => {
-    expect(folded.unmatchedAccountIds).toEqual([DEACTIVATED])
+    expect(folded.deactivated.map((account) => account.accountId)).toEqual([
+      DEACTIVATED,
+    ])
   })
 
   it("keeps a loan listed when its property's own account is not in the list", () => {
@@ -269,7 +276,7 @@ describe("buildAccountBalances with properties", () => {
     expect(orphaned.accounts.map((account) => account.name)).toContain(
       "Car Loan"
     )
-    expect(orphaned.total).toBe(plain.total)
+    expect(listedTotal(orphaned)).toBe(listedTotal(plain))
   })
 
   it("folds only the loans the list holds, so an unlisted one is counted once", () => {
@@ -288,7 +295,27 @@ describe("buildAccountBalances with properties", () => {
     const house = stale.accounts.find((account) => account.accountId === HOUSE)
     expect(house?.value).toBe(164000 - 144722)
     expect(house?.property?.loanAccountIds).toEqual([MORTGAGE])
-    expect(stale.unmatchedAccountIds).toEqual([DEACTIVATED])
-    expect(stale.total + stale.unmatchedValue).toBe(stale.netWorth)
+    expect(stale.deactivated.map((account) => account.accountId)).toEqual([
+      DEACTIVATED,
+    ])
+    expect(listedTotal(stale) + deactivatedTotal(stale)).toBe(stale.netWorth)
+  })
+
+  it("rounds each holding to cents so the group totals add up to net worth on screen", () => {
+    const halfCents = buildAccountBalances(
+      buildAccountsView(accountsResponse),
+      buildHoldingsView({
+        ...holdingsResponse,
+        holdings: [
+          { account_id: CURRENT, asset_id: 1, units: 1, value: 868.905 },
+          { account_id: ISA, asset_id: 1, units: 1, value: 0.455 },
+          { account_id: MORTGAGE, asset_id: 1, units: 1, value: -0.005 },
+        ],
+      }),
+      noProperties
+    )
+    const shown = halfCents.groups.map((group) => group.subtotal.toFixed(2))
+    expect(shown).toEqual(["868.91", "0.46", "0.00", "0.00", "-0.01"])
+    expect(halfCents.netWorth.toFixed(2)).toBe("869.36")
   })
 })

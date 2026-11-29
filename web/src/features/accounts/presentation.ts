@@ -1,92 +1,57 @@
 import type { AccountIdentifier } from "@/api"
-import type { ShellWidth } from "@/components/layout/breakpoints"
+import { STATUS_WORDS, syncedLabel } from "@/components/primitives"
+import type { AccountHoldings } from "@/features/portfolio/api"
 import type { AccountClass } from "@/lib/domain/accounts"
-import { countOf, EM_DASH, formatDateTimeStamp } from "@/lib/format"
-import type { MockAccountMetadata } from "@/lib/mock"
+import { formatCount, formatDateTimeStamp } from "@/lib/format"
 
-import type { AccountConnector, AccountDetail } from "./api"
-import type { AccountIndexRow } from "./rows"
-
-export const ACCOUNT_ROW_COLUMNS = {
-  full: "minmax(0,1fr) 160px 176px 14px",
-  tight: "minmax(0,1fr) 140px 156px 14px",
-  stacked: "minmax(0,1fr) 156px 14px",
-  phone: "minmax(0,1fr) 116px",
-} as const
-
-export const ACCOUNT_ROW_GAP = { full: 16, tight: 14, stacked: 12, phone: 10 }
-
-export const ACCOUNT_ROW_PADDING = {
-  full: 18,
-  tight: 16,
-  stacked: 15,
-  phone: 14,
-}
-
-export const HOLDINGS_COLUMNS = {
-  full: "minmax(0,1fr) 96px 128px 116px 132px",
-  tight: "minmax(0,1fr) 88px 116px 96px 116px",
-  stacked: "minmax(0,1fr) 88px 116px 116px",
-  phone: "minmax(0,1fr) 104px",
-} as const
-
-export const HOLDINGS_GAP = { full: 14, tight: 12, stacked: 12, phone: 10 }
-
-export const HOLDINGS_PADDING = { full: 18, tight: 16, stacked: 15, phone: 14 }
-
-export type HoldingsColumns = {
-  showUnits: boolean
-  showShare: boolean
-  showGains: boolean
-}
-
-export function holdingsColumns(width: ShellWidth): HoldingsColumns {
-  return {
-    showUnits: width !== "phone",
-    showShare: width === "full" || width === "tight",
-    showGains: width !== "phone",
-  }
-}
-
-export function holdingsCellCount(columns: HoldingsColumns): number {
-  const assetAndValue = 2
-  const optional = [columns.showUnits, columns.showShare, columns.showGains]
-  return assetAndValue + optional.filter(Boolean).length
-}
-
-/** The connection column is the first thing to go; it moves into the sub-line. */
-export function hasConnectorColumn(width: ShellWidth): boolean {
-  return width === "full" || width === "tight"
-}
-
-export function accountMetaParts(row: AccountIndexRow): string[] {
-  const parts = [row.accountTypeName ?? EM_DASH]
-  if (row.isLiquid) parts.push("liquid")
-  const loanCount = row.property?.loanAccountIds.length ?? 0
-  if (loanCount > 0) parts.push(`equity after ${countOf(loanCount, "loan")}`)
-  if (row.isJoint) {
-    parts.push(`your ${String(Math.round(row.ownershipSharePercent))}% share`)
-  }
-  return parts
-}
+import type { AccountConnector } from "./api"
+import { valueInCents } from "./api"
 
 export function accountBalanceLabel(accountClass: AccountClass): string {
-  if (accountClass === "liabilities") return "Balance owed"
-  if (accountClass === "investments") return "Account value"
-  return "Balance"
-}
-
-export function accountHeaderMeta(account: AccountDetail): string {
-  return [
-    `${String(Math.round(account.ownershipSharePercent))}% yours`,
-    account.isLiquid ? "liquid" : "illiquid",
-  ].join(" · ")
+  return accountClass === "cash" || accountClass === "liabilities"
+    ? "Balance"
+    : "Value"
 }
 
 export function connectorNote(connector: AccountConnector): string {
-  if (connector.lastSyncError !== null) return connector.lastSyncError
-  if (connector.lastSyncAt === null) return "never synced"
-  return `synced ${formatDateTimeStamp(connector.lastSyncAt)}`
+  if (connector.status === "revoked") return STATUS_WORDS.revoked
+  if (connector.statusWord !== "active") {
+    return STATUS_WORDS[connector.statusWord]
+  }
+  if (connector.lastSyncAt === null) return STATUS_WORDS.neverSynced
+  return syncedLabel(formatDateTimeStamp(connector.lastSyncAt))
+}
+
+export interface ConnectorProblem {
+  readonly label: string
+  readonly blocking: boolean
+  // Milliseconds; how far the last successful sync got, so the row can say how stale it is.
+  readonly syncedThrough: number | null
+}
+
+// The index only mentions a connection when it needs the user; a healthy sync says nothing.
+// Blocking means new transactions stop arriving until the user acts.
+export function connectorProblem(
+  connector: AccountConnector
+): ConnectorProblem | null {
+  const { syncedThrough } = connector
+  if (connector.status === "revoked") {
+    return { label: STATUS_WORDS.revoked, blocking: true, syncedThrough }
+  }
+  if (connector.lastSyncFailed) {
+    return { label: "Sync failed", blocking: true, syncedThrough }
+  }
+  if (connector.statusWord !== "active") {
+    return {
+      label: STATUS_WORDS[connector.statusWord],
+      blocking: connector.statusWord === "needsAttention",
+      syncedThrough,
+    }
+  }
+  if (connector.lastSyncAt === null) {
+    return { label: STATUS_WORDS.neverSynced, blocking: false, syncedThrough }
+  }
+  return null
 }
 
 export function maskIdentifier(identifier: AccountIdentifier): string {
@@ -97,21 +62,29 @@ export function maskIdentifier(identifier: AccountIdentifier): string {
   return `•••• ${value.slice(-4)}`
 }
 
-export function hasLiabilityTerms(
-  metadata: MockAccountMetadata | null
-): metadata is MockAccountMetadata {
-  return (
-    metadata !== null &&
-    (metadata.interestRatePercent !== undefined ||
-      metadata.monthlyPayment !== undefined ||
-      metadata.interestThisYear !== undefined)
-  )
+export function ratelessNotice(count: number, baseCurrency: string): string {
+  return count === 1
+    ? `1 holding has no exchange rate to ${baseCurrency} and is not counted.`
+    : `${formatCount(count)} holdings have no exchange rate to ${baseCurrency} and are not counted.`
 }
 
-export function ordinalSuffix(day: number): string {
-  if (day % 100 >= 11 && day % 100 <= 13) return "th"
-  if (day % 10 === 1) return "st"
-  if (day % 10 === 2) return "nd"
-  if (day % 10 === 3) return "rd"
-  return "th"
+// No holdings is a real zero, not an unknown: the holdings call drops zero balances, so an
+// account that was emptied has none. Only a sum with no priced holding at all is unknown.
+export function valuedSum(
+  value: number,
+  holdingCount: number,
+  ratelessCount: number
+): number | null {
+  return holdingCount > 0 && ratelessCount === holdingCount ? null : value
+}
+
+export function holdingsBalance(
+  entry: AccountHoldings | undefined
+): number | null {
+  const holdings = entry?.holdings ?? []
+  return valuedSum(
+    valueInCents(holdings),
+    holdings.length,
+    entry?.ratelessCount ?? 0
+  )
 }

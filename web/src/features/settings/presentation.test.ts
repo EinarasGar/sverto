@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  boundCountLabel,
+  connectionStatusLabel,
   consentLabel,
-  elapsedLabel,
+  lastSyncLabel,
   resetLabel,
-  syncedLabel,
 } from "./presentation"
 
 const NOW = Date.UTC(2026, 6, 31, 12, 0, 0)
@@ -38,24 +37,18 @@ describe("resetLabel", () => {
   })
 })
 
-describe("elapsedLabel and syncedLabel", () => {
-  it("has no answer for a binding that has never run", () => {
-    expect(elapsedLabel(null, NOW)).toBeNull()
-    expect(syncedLabel(null, NOW)).toBe("never synced")
+describe("lastSyncLabel", () => {
+  it("says a binding that has never run was never synced", () => {
+    expect(lastSyncLabel(null, NOW)).toBe("Never synced")
   })
 
   it("reads back the last run", () => {
-    expect(syncedLabel(NOW - 14 * MINUTE, NOW)).toBe("synced 14 minutes ago")
-    expect(syncedLabel(NOW - 2 * HOUR, NOW)).toBe("synced 2 hours ago")
-    expect(syncedLabel(NOW - 30_000, NOW)).toBe("synced just now")
+    expect(lastSyncLabel(NOW - 14 * MINUTE, NOW)).toBe("Synced 14 minutes ago")
+    expect(lastSyncLabel(NOW - 2 * HOUR, NOW)).toBe("Synced 2 hours ago")
   })
 })
 
 describe("consentLabel", () => {
-  it("says there is no expiry rather than inventing one", () => {
-    expect(consentLabel(null, NOW)).toBe("no expiry recorded")
-  })
-
   it("warns inside the fortnight and states the date", () => {
     const label = consentLabel(NOW + 3 * DAY, NOW)
     expect(label).toContain("expires")
@@ -71,13 +64,10 @@ describe("consentLabel", () => {
   })
 })
 
-describe("boundCountLabel", () => {
-  it("omits a denominator it does not have", () => {
-    expect(boundCountLabel(2, null)).toBe("2 accounts bound")
-    expect(boundCountLabel(1, null)).toBe("1 account bound")
-  })
-
-  it("prints the denominator when the provider gave one", () => {
-    expect(boundCountLabel(2, 3)).toBe("2 of 3 accounts bound")
+describe("connectionStatusLabel", () => {
+  it("never reads a failing or unrecognised connection as quiet", () => {
+    expect(connectionStatusLabel("error")).toBe("Needs attention")
+    expect(connectionStatusLabel("unknown")).toBe("Needs attention")
+    expect(connectionStatusLabel("revoked")).toBe("Revoked")
   })
 })

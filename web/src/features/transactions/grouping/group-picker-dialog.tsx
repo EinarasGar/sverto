@@ -1,17 +1,20 @@
 import { useMemo, useState } from "react"
-
-import { Figure } from "@/components/figure"
-import { EntityPicker, type PickerOption } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
 import {
   Dialog,
+  DialogBackdrop,
+  DialogClose,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
-import { formatDateStamp } from "@/lib/format"
+} from "@ui-sdk/react/dialog"
+
+import {
+  EntityPicker,
+  Row,
+  Stack,
+  type PickerOption,
+} from "@/components/primitives"
+import { getErrorMessage } from "@/lib/errors"
+import { countOf, formatDateStamp } from "@/lib/format"
 import type { UserId } from "@/lib/query"
 
 import type { LedgerGroupRow, LedgerTransactionRow } from "../api"
@@ -24,18 +27,14 @@ import {
   GROUP_PICKER_LABEL,
   GROUP_PICKER_PLACEHOLDER,
   SAVE_ADD,
-  SAVING,
 } from "./copy"
 import type { GroupActions } from "./use-group-actions"
-
-export const PICK_A_GROUP =
-  "Pick the group this transaction should join. It keeps its own amount, account and date; the group's line is what the ledger shows."
 
 function groupOption(group: LedgerGroupRow): PickerOption {
   return {
     value: group.groupId,
     label: group.description.primary,
-    subLabel: `${formatDateStamp(group.date, { year: "always" })} · ${String(group.childCount)} ${group.childCount === 1 ? "transaction" : "transactions"}`,
+    subLabel: `${formatDateStamp(group.date, { year: "always" })} · ${countOf(group.childCount, "transaction")}`,
   }
 }
 
@@ -53,92 +52,78 @@ export function GroupPickerDialog({
   actions: GroupActions
 }) {
   const [groupId, setGroupId] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   const search = useGroupSearch(userId, { enabled: open })
 
   const options = useMemo(
     () => search.results.map(groupOption),
     [search.results]
   )
-  const picked = useMemo(
-    () => search.results.find((group) => group.groupId === groupId) ?? null,
-    [search.results, groupId]
-  )
-
-  const close = () => {
-    setGroupId(null)
-    onOpenChange(false)
-  }
+  const picked =
+    search.results.find((group) => group.groupId === groupId) ?? null
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) setGroupId(null)
+        if (!next) {
+          setGroupId(null)
+          setFailure(null)
+        }
         onOpenChange(next)
       }}
     >
-      <DialogContent data-slot="group-picker-dialog" className="sm:max-w-md">
-        <DialogHeader>
+      <DialogBackdrop />
+      <DialogContent>
+        <Stack gap={4}>
           <DialogTitle>{ADD_TITLE}</DialogTitle>
-          <DialogDescription>{PICK_A_GROUP}</DialogDescription>
-        </DialogHeader>
-
-        <EntityPicker
-          label={GROUP_PICKER_LABEL}
-          value={groupId}
-          options={options}
-          placeholder={GROUP_PICKER_PLACEHOLDER}
-          emptyLabel={GROUP_PICKER_EMPTY}
-          onValueChange={setGroupId}
-          search={{
-            query: search.query,
-            onQueryChange: search.setQuery,
-            pending: search.pending,
-            hasMore: search.hasMore,
-            onLoadMore: search.loadMore,
-            total: search.total,
-          }}
-        />
-
-        {picked === null ? null : (
-          <p
-            data-slot="group-picker-preview"
-            className="text-[11.5px] leading-[1.5] text-pretty text-ink-3"
-          >
-            “{picked.description.primary}” becomes{" "}
-            <Figure
-              value={picked.childCount + 1}
-              kind="plain"
-              intent="meta"
-              size="micro"
-            />{" "}
-            transactions in one ledger row.
-          </p>
-        )}
-
-        <DialogFooter>
-          <Button variant="ghost" onClick={close}>
-            {CANCEL}
-          </Button>
-          <Button
-            disabled={picked === null || row === null || actions.isAdding}
-            onClick={() => {
-              if (picked === null || row === null) return
-              actions.addToGroup(
-                picked,
-                {
-                  description: picked.raw.description,
-                  date: picked.raw.date,
-                  categoryId: picked.raw.category_id,
-                  members: [row],
-                },
-                { onSuccess: close }
-              )
+          {failure === null ? null : <p role="alert">{failure}</p>}
+          <EntityPicker
+            label={GROUP_PICKER_LABEL}
+            value={groupId}
+            options={options}
+            placeholder={GROUP_PICKER_PLACEHOLDER}
+            emptyLabel={GROUP_PICKER_EMPTY}
+            onValueChange={setGroupId}
+            search={{
+              query: search.query,
+              onQueryChange: search.setQuery,
+              pending: search.pending,
+              hasMore: search.hasMore,
+              onLoadMore: search.loadMore,
+              total: search.total,
             }}
-          >
-            {actions.isAdding ? SAVING : SAVE_ADD}
-          </Button>
-        </DialogFooter>
+          />
+          <Row gap={2} justify="end">
+            <DialogClose>{CANCEL}</DialogClose>
+            <DialogClose
+              data-variant="solid"
+              disabled={picked === null || row === null}
+              action={async () => {
+                if (picked === null || row === null) return
+                setFailure(null)
+                const saved = await actions.addToGroup(
+                  picked,
+                  {
+                    description: picked.raw.description,
+                    date: picked.raw.date,
+                    categoryId: picked.raw.category_id,
+                    members: [row],
+                  },
+                  {
+                    onError: (error) => {
+                      setFailure(getErrorMessage(error))
+                    },
+                  }
+                )
+                // A rejection keeps the dialog open after a failed write.
+                if (!saved) throw new Error("Group not saved")
+              }}
+            >
+              {SAVE_ADD}
+            </DialogClose>
+          </Row>
+        </Stack>
       </DialogContent>
     </Dialog>
   )

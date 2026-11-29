@@ -6,14 +6,13 @@ import {
   PropertiesApiFactory,
   UserAssetsApiFactory,
 } from "@/api"
+import { moveValuation } from "@/features/assets/api"
 import { transactionDetailQueryOptions } from "@/features/transactions/api"
 import { api } from "@/lib/api"
 import type { AccountId, AssetId, PropertyId, UserId } from "@/lib/query"
 import { mutationKeys, optimisticMutationOptions, queryKeys } from "@/lib/query"
 
 import { fetchPropertyPurchase } from "./purchase"
-import type { Valuation } from "./valuation-steps"
-import { valuationEditSteps } from "./valuation-steps"
 
 export interface CreatePropertyVariables {
   body: CreatePropertyRequest
@@ -34,63 +33,13 @@ export interface PropertyValuationPair {
   currencyAssetId: AssetId
 }
 
-export interface AddPropertyValuationVariables extends PropertyValuationPair {
-  valuation: Valuation
-}
-
-export interface EditPropertyValuationVariables extends PropertyValuationPair {
-  from: Valuation
-  to: Valuation
-}
-
-export interface DeletePropertyValuationVariables extends PropertyValuationPair {
-  date: number
-}
-
 export interface SetPropertyPurchaseDateVariables extends PropertyValuationPair {
   accountId: AccountId
   date: number
 }
 
-async function addValuation(
-  userId: UserId,
-  { assetId, currencyAssetId }: PropertyValuationPair,
-  { date, value }: Valuation
-) {
-  await api(UserAssetsApiFactory).postCustomAssetRates(
-    userId,
-    assetId,
-    currencyAssetId,
-    { rates: [{ date, rate: value }] }
-  )
-}
-
-// Stored valuation times keep sub-second precision while the API speaks whole seconds, so
-// the one-second window is what reaches the stored row.
-async function deleteValuation(
-  userId: UserId,
-  { assetId, currencyAssetId }: PropertyValuationPair,
-  date: number
-) {
-  await api(UserAssetsApiFactory).deleteAssetPairRates(
-    userId,
-    assetId,
-    currencyAssetId,
-    date,
-    date + 1
-  )
-}
-
-async function editValuation(
-  userId: UserId,
-  pair: PropertyValuationPair,
-  from: Valuation,
-  to: Valuation
-) {
-  for (const step of valuationEditSteps(from, to)) {
-    if (step.kind === "add") await addValuation(userId, pair, step.valuation)
-    else await deleteValuation(userId, pair, step.date)
-  }
+export interface PropertyMutationOptions {
+  suppressGlobalError?: boolean
 }
 
 function propertyInvalidations(userId: UserId) {
@@ -104,7 +53,10 @@ function propertyInvalidations(userId: UserId) {
   ]
 }
 
-export function useCreateProperty(userId: UserId) {
+export function useCreateProperty(
+  userId: UserId,
+  { suppressGlobalError = false }: PropertyMutationOptions = {}
+) {
   const queryClient = useQueryClient()
   return useMutation(
     optimisticMutationOptions<PropertyId, CreatePropertyVariables>({
@@ -122,12 +74,18 @@ export function useCreateProperty(userId: UserId) {
         ...propertyInvalidations(userId),
         queryKeys.user(userId).transactions.all(),
       ],
-      meta: { errorContext: "The property could not be added" },
+      meta: {
+        errorContext: "The property could not be added",
+        suppressGlobalError,
+      },
     })
   )
 }
 
-export function useUpdateProperty(userId: UserId) {
+export function useUpdateProperty(
+  userId: UserId,
+  { suppressGlobalError = false }: PropertyMutationOptions = {}
+) {
   const queryClient = useQueryClient()
   return useMutation(
     optimisticMutationOptions<void, UpdatePropertyVariables>({
@@ -138,12 +96,18 @@ export function useUpdateProperty(userId: UserId) {
       },
       updates: [],
       invalidate: propertyInvalidations(userId),
-      meta: { errorContext: "The property could not be saved" },
+      meta: {
+        errorContext: "The property could not be saved",
+        suppressGlobalError,
+      },
     })
   )
 }
 
-export function useLinkPropertyLoan(userId: UserId) {
+export function useLinkPropertyLoan(
+  userId: UserId,
+  { suppressGlobalError = false }: PropertyMutationOptions = {}
+) {
   const queryClient = useQueryClient()
   return useMutation(
     optimisticMutationOptions<void, PropertyLoanVariables>({
@@ -158,7 +122,10 @@ export function useLinkPropertyLoan(userId: UserId) {
       },
       updates: [],
       invalidate: propertyInvalidations(userId),
-      meta: { errorContext: "The loan could not be linked" },
+      meta: {
+        errorContext: "The loan could not be linked",
+        suppressGlobalError,
+      },
     })
   )
 }
@@ -183,55 +150,10 @@ export function useUnlinkPropertyLoan(userId: UserId) {
   )
 }
 
-export function useAddPropertyValuation(userId: UserId) {
-  const queryClient = useQueryClient()
-  return useMutation(
-    optimisticMutationOptions<void, AddPropertyValuationVariables>({
-      queryClient,
-      mutationKey: mutationKeys.user(userId).properties(),
-      mutationFn: async ({ valuation, ...pair }) => {
-        await addValuation(userId, pair, valuation)
-      },
-      updates: [],
-      invalidate: propertyInvalidations(userId),
-      meta: { errorContext: "The valuation could not be saved" },
-    })
-  )
-}
-
-export function useEditPropertyValuation(userId: UserId) {
-  const queryClient = useQueryClient()
-  return useMutation(
-    optimisticMutationOptions<void, EditPropertyValuationVariables>({
-      queryClient,
-      mutationKey: mutationKeys.user(userId).properties(),
-      mutationFn: async ({ from, to, ...pair }) => {
-        await editValuation(userId, pair, from, to)
-      },
-      updates: [],
-      invalidate: propertyInvalidations(userId),
-      meta: { errorContext: "The valuation could not be saved" },
-    })
-  )
-}
-
-export function useDeletePropertyValuation(userId: UserId) {
-  const queryClient = useQueryClient()
-  return useMutation(
-    optimisticMutationOptions<void, DeletePropertyValuationVariables>({
-      queryClient,
-      mutationKey: mutationKeys.user(userId).properties(),
-      mutationFn: async ({ date, ...pair }) => {
-        await deleteValuation(userId, pair, date)
-      },
-      updates: [],
-      invalidate: propertyInvalidations(userId),
-      meta: { errorContext: "The valuation could not be deleted" },
-    })
-  )
-}
-
-export function useSetPropertyPurchaseDate(userId: UserId) {
+export function useSetPropertyPurchaseDate(
+  userId: UserId,
+  { suppressGlobalError = false }: PropertyMutationOptions = {}
+) {
   const queryClient = useQueryClient()
   return useMutation(
     optimisticMutationOptions<void, SetPropertyPurchaseDateVariables>({
@@ -271,9 +193,9 @@ export function useSetPropertyPurchaseDate(userId: UserId) {
           (rate) => rate.date === transaction.date
         )
         if (valuation === undefined || transaction.date === date) return
-        await editValuation(
+        await moveValuation(
           userId,
-          pair,
+          { assetId: pair.assetId, referenceId: pair.currencyAssetId },
           { date: transaction.date, value: valuation.rate },
           { date, value: valuation.rate }
         )
@@ -283,7 +205,10 @@ export function useSetPropertyPurchaseDate(userId: UserId) {
         ...propertyInvalidations(userId),
         queryKeys.user(userId).transactions.all(),
       ],
-      meta: { errorContext: "The purchase date could not be saved" },
+      meta: {
+        errorContext: "The purchase date could not be saved",
+        suppressGlobalError,
+      },
     })
   )
 }

@@ -1,25 +1,25 @@
 import { z } from "zod"
 
-import { boundedName } from "@/lib/validation"
-
 import type { CreateCategoryRequest, CreateCategoryTypeRequest } from "@/api"
 
-export const CATEGORY_NAME_MAX_LENGTH = 100
-export const CATEGORY_ICON_MAX_LENGTH = 50
-export const CATEGORY_TYPE_NAME_MAX_LENGTH = 50
+const CATEGORY_NAME_MAX_LENGTH = 100
+const CATEGORY_ICON_MAX_LENGTH = 50
+const CATEGORY_TYPE_NAME_MAX_LENGTH = 50
 
-export const MAX_CUSTOM_CATEGORIES = 100
-export const MAX_CUSTOM_CATEGORY_TYPES = 20
+function requiredText(max: number, missing: string) {
+  return z
+    .string()
+    .trim()
+    .min(1, missing)
+    .max(max, `Use at most ${max} characters.`)
+}
 
 export const categoryFormSchema = z.object({
-  category: boundedName(CATEGORY_NAME_MAX_LENGTH),
-  icon: boundedName(CATEGORY_ICON_MAX_LENGTH),
-  category_type_id: z.int().positive("Select a category type."),
+  category: requiredText(CATEGORY_NAME_MAX_LENGTH, "Enter a name."),
+  icon: requiredText(CATEGORY_ICON_MAX_LENGTH, "Choose an icon."),
+  category_type_id: z.int().positive("Choose a type."),
 }) satisfies z.ZodType<CreateCategoryRequest>
 
 export const categoryTypeFormSchema = z.object({
-  name: boundedName(CATEGORY_TYPE_NAME_MAX_LENGTH),
+  name: requiredText(CATEGORY_TYPE_NAME_MAX_LENGTH, "Enter a name."),
 }) satisfies z.ZodType<CreateCategoryTypeRequest>
-
-export type CategoryFormValues = z.infer<typeof categoryFormSchema>
-export type CategoryTypeFormValues = z.infer<typeof categoryTypeFormSchema>

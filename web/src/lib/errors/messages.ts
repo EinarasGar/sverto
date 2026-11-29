@@ -49,11 +49,11 @@ export const SERDE_FALLBACK_MESSAGES: Record<SerdeMessageKind, string> = {
   invalidType: "Enter a valid value.",
   invalidValue: "Enter a valid value.",
   invalidLength: "Enter a valid value.",
-  unknownField: "This value isn't supported.",
+  unknownField: "This value is not supported.",
   duplicateField: "This value was provided twice.",
   untaggedEnum: "Some details are invalid. Check the highlighted fields.",
-  malformedJson: "That couldn't be sent properly. Try again.",
-  contentType: "That couldn't be sent properly. Try again.",
+  malformedJson: "That could not be sent properly. Try again.",
+  contentType: "That could not be sent properly. Try again.",
   queryString: "One of the filters is invalid.",
   pathParam: "That link points to something invalid.",
   unparsed: "Something in this form is invalid.",
@@ -62,12 +62,8 @@ export const SERDE_FALLBACK_MESSAGES: Record<SerdeMessageKind, string> = {
 
 const MAX_PRESENTABLE_LENGTH = 200
 
-/**
- * A backend string is shown to the user only if it reads like copy someone wrote for a
- * person. Anything carrying the shape of a Rust, sqlx or serde string is treated as a leak,
- * because the alternative — an optimistic default — makes every new backend message
- * user-facing by omission.
- */
+// Anything shaped like a Rust, sqlx or serde string is a leak; an optimistic default
+// would make every new backend message user-facing by omission.
 const TECHNICAL_SIGNALS: readonly RegExp[] = [
   /`/,
   /::/,
@@ -84,15 +80,15 @@ function looksTechnical(body: string): boolean {
 
 export const FALLBACK_MESSAGES: Record<NormalizedErrorKind, string> = {
   validation: "Some details are invalid. Check the highlighted fields.",
-  notFound: "We couldn't find what you were looking for.",
+  notFound: "Sverto could not find this.",
   unauthorized: "Your session has expired. Sign in again to continue.",
-  forbidden: "You don't have access to this.",
+  forbidden: "You do not have access to this.",
   conflict: "That change clashes with a newer one. Reload and try again.",
-  rateLimited: "You're doing that too quickly. Please wait a moment.",
-  serverError: "Something went wrong on our side. Please try again.",
-  network: "We couldn't reach Sverto. Check your connection.",
+  rateLimited: "Too many requests at once. Wait a moment.",
+  serverError: "Sverto ran into a problem. Try again.",
+  network: "Sverto could not be reached. Check your connection.",
   canceled: "That was cancelled before it finished.",
-  unknown: "Something went wrong. Please try again.",
+  unknown: "Something went wrong. Try again.",
 }
 
 export function interpretFieldMessage(rawMessage: string): InterpretedMessage {

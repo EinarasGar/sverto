@@ -1,15 +1,12 @@
+import { Suspense, useState } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { PencilIcon } from "lucide-react"
+import { Button } from "@ui-sdk/react/button"
+import { InfoIcon } from "lucide-react"
 
-import { useUserId } from "@/auth"
+import { useBaseCurrency, useUserId } from "@/auth"
 import { PanelBoundary } from "@/components/layout/route-boundaries"
-import {
-  Footnote,
-  PageHeader,
-  PageHeaderBackLink,
-} from "@/components/primitives"
-import { DegradedState } from "@/components/states/message-state"
-import { Button } from "@/components/ui/button"
+import { PageHeader, PageHeaderBackLink, Stack } from "@/components/primitives"
+import { LoadingState } from "@/components/states"
 import {
   useAccountPortfolioOverviewSuspense,
   useHoldingsSuspense,
@@ -23,130 +20,122 @@ import { AccountFacts } from "./account-facts"
 import { AccountHero } from "./account-hero"
 import { AccountHoldings } from "./account-holdings"
 import { AccountRecentTransactions } from "./account-recent"
-import { AccountTiles } from "./account-tiles"
+import { AccountsNotFound } from "./accounts-not-found"
 import type { AccountDetail as AccountDetailView } from "./api"
-import { useAccountConnectorsSuspense, useAccountSuspense } from "./api"
+import {
+  useAccountConnectorsSuspense,
+  useAccountsSuspense,
+  useAccountSuspense,
+} from "./api"
 import { EDIT_ACCOUNT } from "./copy"
-import { accountHeaderMeta } from "./presentation"
-import { AccountPanelSkeleton } from "./skeletons"
+import { holdingsBalance, ratelessNotice } from "./presentation"
 import { useAccountEditor } from "./use-account-editor"
 
-function AccountBody({
-  account,
-  accountId,
-}: {
-  account: AccountDetailView
-  accountId: string
-}) {
+const LOADING = <LoadingState label="Loading account" />
+
+function AccountBody({ account }: { account: AccountDetailView }) {
   const userId = useUserId()
   const defaultAssetId = useRequiredBaseAssetId()
+  const baseCurrency = useBaseCurrency()
+  const { accountId } = account
   const overview = useAccountPortfolioOverviewSuspense({
     userId,
     accountId,
     defaultAssetId,
   })
-  const holdings = useHoldingsSuspense({ userId, defaultAssetId })
-  const entry = holdings.byAccountId[accountId]
+  const whole = useHoldingsSuspense({
+    userId,
+    defaultAssetId,
+    applyOwnershipShare: false,
+  }).byAccountId[accountId]
+  const shared = useHoldingsSuspense({ userId, defaultAssetId }).byAccountId[
+    accountId
+  ]
   const everHeld = useHoldingsSuspense({
     userId,
     defaultAssetId,
+    applyOwnershipShare: false,
     includeZeroBalances: true,
   }).byAccountId[accountId]
+  const ratelessCount = whole?.ratelessCount ?? 0
 
   return (
-    <div className="flex flex-col gap-[26px]">
-      {account.isJoint ? (
-        <DegradedState
-          headline={`This page shows the whole account, not your ${String(Math.round(account.ownershipSharePercent))}% share`}
-          body="Cost basis, profit and fees below are for the whole account — your ownership share is not applied to them. The balance and every figure on the accounts index do apply it."
-        />
+    <Stack gap={6}>
+      {ratelessCount > 0 ? (
+        <div role="status" data-slot="alert">
+          <InfoIcon />
+          <div data-slot="alert-title">
+            {ratelessNotice(ratelessCount, baseCurrency)}
+          </div>
+        </div>
       ) : null}
-
-      <AccountTiles
-        account={account}
-        overview={overview}
-        balance={entry?.value ?? null}
-      />
-
+      <PanelBoundary pending={LOADING}>
+        <AccountHero
+          accountId={accountId}
+          accountClass={account.accountClass}
+          balance={holdingsBalance(whole)}
+        />
+      </PanelBoundary>
+      <AccountFacts account={account} overview={overview} shared={shared} />
       <AccountCurrencies
-        account={account}
+        accountId={accountId}
         holdings={everHeld?.holdings ?? []}
       />
-
-      <AccountHoldings overview={overview} />
-
-      <div className="grid gap-[26px] xl:grid-cols-[7fr_5fr] xl:items-start">
-        <AccountRecentTransactions
-          accountId={accountId}
-          accountName={account.name}
-        />
-        <AccountFacts account={account} />
-      </div>
-
-      {entry === undefined || entry.ratelessCount === 0 ? null : (
-        <Footnote>
-          {entry.ratelessCount} holding
-          {entry.ratelessCount === 1 ? " here has" : "s here have"} no rate path
-          to your base currency, so the balance is short by that much.
-        </Footnote>
-      )}
-    </div>
+      <AccountHoldings
+        accountId={accountId}
+        overview={overview}
+        whole={whole}
+      />
+      <AccountRecentTransactions
+        accountId={accountId}
+        accountName={account.name}
+      />
+    </Stack>
   )
 }
 
-function AccountConnectionStrip({ accountId }: { accountId: string }) {
-  const connectors = useAccountConnectorsSuspense(useUserId())
-  const connector = connectors.byAccountId[accountId]
-  if (connector === undefined) return null
-  return <AccountConnection connector={connector} />
+function AccountConnectionLine({ accountId }: { accountId: string }) {
+  const connector =
+    useAccountConnectorsSuspense(useUserId()).byAccountId[accountId]
+  return connector === undefined ? null : (
+    <AccountConnection connector={connector} />
+  )
 }
 
-export function AccountDetail({ accountId }: { accountId: string }) {
+function AccountScreen({ accountId }: { accountId: string }) {
   const userId = useUserId()
   const account = useAccountSuspense({ userId, accountId })
   const editor = useAccountEditor()
   const navigate = useNavigate()
 
   return (
-    <>
+    <Stack gap={6}>
       <PageHeader
         back={
-          <PageHeaderBackLink render={<Link to="/accounts" />}>
+          <PageHeaderBackLink
+            render={<Link to="/accounts" activeOptions={{ exact: true }} />}
+          >
             Accounts
           </PageHeaderBackLink>
         }
-        eyebrow={`${account.accountTypeName} account`}
         title={account.name}
-        meta={accountHeaderMeta(account)}
+        description={account.accountTypeName}
         actions={
           <Button
-            variant="outline"
-            size="lg"
             onClick={() => {
               editor.openEdit(accountId)
             }}
           >
-            <PencilIcon aria-hidden data-icon="inline-start" />
             {EDIT_ACCOUNT}
           </Button>
         }
       />
-      <div className="flex flex-col gap-[26px]">
-        <PanelBoundary pending={<></>}>
-          <AccountConnectionStrip accountId={accountId} />
-        </PanelBoundary>
-
-        <AccountHero
-          accountId={accountId}
-          accountClass={account.accountClass}
-        />
-
-        <PanelBoundary
-          pending={<AccountPanelSkeleton label="Loading account" rows={5} />}
-        >
-          <AccountBody account={account} accountId={accountId} />
-        </PanelBoundary>
-      </div>
+      <PanelBoundary pending={<></>}>
+        <AccountConnectionLine accountId={accountId} />
+      </PanelBoundary>
+      <PanelBoundary pending={LOADING}>
+        <AccountBody account={account} />
+      </PanelBoundary>
       <AccountEditor
         userId={userId}
         mode={editor.mode}
@@ -156,6 +145,30 @@ export function AccountDetail({ accountId }: { accountId: string }) {
           void navigate({ to: "/accounts" })
         }}
       />
-    </>
+    </Stack>
+  )
+}
+
+// `GET /accounts/{id}` answers 500 for an unknown or deactivated account, so the active
+// list decides. Deactivating from this page drops the account from the list before the
+// page navigates away, so an account listed on arrival stays found.
+function AccountLookup({ accountId }: { accountId: string }) {
+  const accounts = useAccountsSuspense(useUserId())
+  const listed = accounts.byId[accountId] !== undefined
+  const [listedOnArrival] = useState(listed)
+  return listed || listedOnArrival ? (
+    <AccountScreen accountId={accountId} />
+  ) : (
+    <AccountsNotFound thing="Account" />
+  )
+}
+
+export function AccountDetail({ accountId }: { accountId: string }) {
+  return (
+    <div data-slot="account">
+      <Suspense fallback={LOADING}>
+        <AccountLookup key={accountId} accountId={accountId} />
+      </Suspense>
+    </div>
   )
 }

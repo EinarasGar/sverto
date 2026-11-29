@@ -12,10 +12,7 @@ export interface AccountEditorController {
   readonly setOpen: (open: boolean) => void
 }
 
-/**
- * The mode outlives the close so an Undo offered by the save toast still has the account
- * the mutation was bound to.
- */
+// The mode outlives the close so the save toast's Undo still has its account.
 export function useAccountEditor(): AccountEditorController {
   const [mode, setMode] = useState<AccountEditorMode>({ kind: "create" })
   const [open, setOpen] = useState(false)

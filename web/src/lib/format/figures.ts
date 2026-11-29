@@ -12,7 +12,6 @@ import {
   formatFixed,
   numberFormat,
   roundedDirection,
-  type Direction,
   type SignDisplay,
 } from "./number"
 
@@ -238,52 +237,6 @@ export type FigureFormatOptions =
   | ({ kind: "percent" } & PercentFormatOptions)
   | ({ kind: "rate" } & RateFormatOptions)
   | ({ kind: "plain" } & PlainFormatOptions)
-
-function effectiveFractionDigits(
-  value: FigureValue,
-  kind: FigureKind,
-  decimals: number | undefined
-): number {
-  if (decimals !== undefined) return decimals
-  switch (kind) {
-    case "units":
-      return UNIT_FRACTION_DIGITS
-    case "percent":
-      return PERCENT_FRACTION_DIGITS
-    case "rate":
-      return quotedFractionDigits(value)
-    case "plain":
-      return 0
-    default:
-      return MONEY_FRACTION_DIGITS
-  }
-}
-
-export function figureDirection(
-  value: FigureValue,
-  options: FigureFormatOptions
-): Direction {
-  const numeric = toFigureNumber(value)
-  if (numeric === null) return 0
-
-  if (
-    options.kind !== "percent" &&
-    options.kind !== "rate" &&
-    options.compact
-  ) {
-    const { divisor, digits } = compactUnit(numeric)
-    return roundedDirection(numeric / divisor, digits)
-  }
-
-  const scaled =
-    options.kind === "percent" && options.scale === "ratio"
-      ? numeric * 100
-      : numeric
-  return roundedDirection(
-    scaled,
-    effectiveFractionDigits(value, options.kind, options.decimals)
-  )
-}
 
 export function formatFigure(
   value: FigureValue,

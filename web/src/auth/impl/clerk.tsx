@@ -1,4 +1,8 @@
-import { ClerkProvider, useAuth as useClerkAuth } from "@clerk/clerk-react"
+import {
+  ClerkProvider,
+  useAuth as useClerkAuth,
+  useClerk,
+} from "@clerk/clerk-react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, type ReactNode } from "react"
 
@@ -8,13 +12,24 @@ import { authMeQueryKey, useAuthMe } from "../auth-me"
 import { useAuthSession } from "../session"
 import { AuthSessionScope } from "../session-scope"
 import { useAuthTransport } from "../transport"
-import type { AuthProviderComponent, AuthTokenProvider } from "../types"
+import type {
+  AuthProviderComponent,
+  AuthTokenProvider,
+  ManageProfileComponent,
+} from "../types"
 
 export const AuthProvider: AuthProviderComponent = ({ children }) => (
   <ClerkProvider publishableKey={env.clerkPublishableKey} afterSignOutUrl="/">
     <ClerkSessionBridge>{children}</ClerkSessionBridge>
   </ClerkProvider>
 )
+
+export const ManageProfile: ManageProfileComponent = ({ children }) => {
+  const clerk = useClerk()
+  return children(() => {
+    clerk.openUserProfile()
+  })
+}
 
 function ClerkSessionBridge({ children }: { children: ReactNode }) {
   const clerk = useClerkAuth()

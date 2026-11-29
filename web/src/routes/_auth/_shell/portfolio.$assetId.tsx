@@ -2,7 +2,6 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import { z } from "zod"
 
 import { CHART_PERIODS } from "@/components/chart"
-
 import {
   RouteErrorPanel,
   RoutePending,
@@ -13,6 +12,7 @@ import {
 } from "@/features/assets/api"
 import { ASSET_CHART_SERIES, AssetScreen } from "@/features/portfolio"
 import {
+  accountPortfolioOverviewQueryOptions,
   assetOverviewQueryOptions,
   holdingsQueryOptions,
 } from "@/features/portfolio/api"
@@ -27,14 +27,13 @@ const assetSearchSchema = z.object({
   chart: optionalEnum(ASSET_CHART_SERIES),
   rows: optionalText,
   account: optionalText,
+  currency: z.coerce.number().int().optional().catch(undefined),
 })
 
 function AssetRoute() {
   const { assetId } = Route.useParams()
   const { account } = Route.useSearch()
-  const parsed = Number(assetId)
-  if (!Number.isInteger(parsed)) throw notFound()
-  return <AssetScreen assetId={parsed} accountId={account} />
+  return <AssetScreen assetId={Number(assetId)} accountId={account} />
 }
 
 export const Route = createFileRoute("/_auth/_shell/portfolio/$assetId")({
@@ -42,14 +41,22 @@ export const Route = createFileRoute("/_auth/_shell/portfolio/$assetId")({
   loaderDeps: ({ search }) => ({ account: search.account }),
   loader: async ({ context, deps, params }) => {
     const assetId = Number(params.assetId)
-    if (!Number.isInteger(assetId)) return
+    if (!Number.isInteger(assetId)) throw notFound()
     const scope = await warmScope(context)
     if (scope === null) return
     const { queryClient, userId, defaultAssetId } = scope
     warm([
-      queryClient.ensureQueryData(
-        assetOverviewQueryOptions({ userId, assetId, defaultAssetId })
-      ),
+      deps.account === undefined
+        ? queryClient.ensureQueryData(
+            assetOverviewQueryOptions({ userId, assetId, defaultAssetId })
+          )
+        : queryClient.ensureQueryData(
+            accountPortfolioOverviewQueryOptions({
+              userId,
+              accountId: deps.account,
+              defaultAssetId,
+            })
+          ),
       queryClient.ensureQueryData(
         holdingsQueryOptions({
           userId,

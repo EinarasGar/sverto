@@ -8,15 +8,17 @@ import { editorTypeView } from "./layout"
 import {
   MISSING_ACCOUNT,
   MISSING_AMOUNT,
-  MISSING_ASSET,
   MISSING_CATEGORY,
+  MISSING_ASSET,
+  partitionErrors,
+  renderedFieldPaths,
   serverErrors,
   SHAPE_REJECTED,
   validateDraft,
+  ZERO_AMOUNT,
 } from "./validation"
-import { NON_ZERO_AMOUNT_MESSAGE } from "@/lib/domain/transaction-types"
 
-const SEED = { date: 1_753_920_000, dateText: "26 Jul 2026" }
+const SEED = { date: 1_753_920_000 }
 const ACCOUNT = "0d1a6f4a-3b2c-4c5d-8e9f-0a1b2c3d4e5f"
 
 function httpError(status: number, body: ApiErrorResponse) {
@@ -35,7 +37,7 @@ describe("client-side validation", () => {
     expect(result.fieldErrors.category_id).toEqual([MISSING_CATEGORY])
   })
 
-  it("applies the domain's own sign rule with the domain's own message", () => {
+  it("applies the domain's sign rule and says it in plain words", () => {
     const view = editorTypeView("regular")
     let draft = emptyDraft({ ...SEED, type: "regular" })
     draft = setSlot(draft, "primary", {
@@ -45,9 +47,7 @@ describe("client-side validation", () => {
     })
     const result = validateDraft(view, { ...draft, categoryId: 7 })
 
-    expect(result.fieldErrors["entry.amount"]).toEqual([
-      NON_ZERO_AMOUNT_MESSAGE,
-    ])
+    expect(result.fieldErrors["entry.amount"]).toEqual([ZERO_AMOUNT])
   })
 
   it("reports a cross-field rule against both sides, as the server does", () => {
@@ -65,10 +65,51 @@ describe("client-side validation", () => {
     })
 
     const result = validateDraft(view, draft)
-    const message =
-      "outgoing_change.account_id and incoming_change.account_id must reference different accounts."
+    const message = "Choose two different accounts."
     expect(result.fieldErrors["outgoing_change.account_id"]).toEqual([message])
     expect(result.fieldErrors["incoming_change.account_id"]).toEqual([message])
+  })
+
+  it("refuses a zero fee, which the server would store as an empty entry", () => {
+    const view = editorTypeView("account_fees")
+    let draft = emptyDraft({ ...SEED, type: "account_fees" })
+    draft = setSlot(draft, "primary", {
+      accountId: ACCOUNT,
+      assetId: 1,
+      amountText: "2",
+    })
+    draft = {
+      ...draft,
+      fees: [
+        {
+          key: "fee-1",
+          accountId: ACCOUNT,
+          assetId: 1,
+          amountText: "0",
+          feeType: "transaction",
+          entryId: null,
+        },
+      ],
+    }
+
+    expect(validateDraft(view, draft).fieldErrors["fees[0].amount"]).toEqual([
+      ZERO_AMOUNT,
+    ])
+  })
+
+  it("sends an error with no control on screen to the form alert", () => {
+    const view = editorTypeView("regular")
+    const { fieldErrors, messages } = partitionErrors(
+      {
+        "entry.amount": [MISSING_AMOUNT],
+        "fees[0].amount": [MISSING_AMOUNT],
+        origin_asset_id: ["Choose an asset."],
+      },
+      renderedFieldPaths(view, 0)
+    )
+
+    expect(Object.keys(fieldErrors)).toEqual(["entry.amount"])
+    expect(messages).toEqual([MISSING_AMOUNT, "Choose an asset."])
   })
 })
 
@@ -84,10 +125,30 @@ describe("server errors", () => {
       })
     )
 
-    expect(errors.fieldErrors["entry.amount"]).toEqual([
-      "Must be a positive value.",
-    ])
+    expect(errors.fieldErrors["entry.amount"]).toEqual([ZERO_AMOUNT])
     expect(errors.formErrors).toEqual([])
+  })
+
+  it("rewrites a cross-field rule the shared mapper would hide", () => {
+    const message =
+      "outgoing_change.account_id and incoming_change.account_id must reference different accounts."
+    const errors = serverErrors(
+      httpError(422, {
+        error_type: "ValidationError",
+        message: "One or more fields failed validation.",
+        errors: [
+          { field: "outgoing_change.account_id", message },
+          { field: "incoming_change.account_id", message },
+        ],
+      })
+    )
+
+    expect(errors.fieldErrors["outgoing_change.account_id"]).toEqual([
+      "Choose two different accounts.",
+    ])
+    expect(errors.fieldErrors["incoming_change.account_id"]).toEqual([
+      "Choose two different accounts.",
+    ])
   })
 
   it("turns the untagged-enum blob into a banner that says what happened", () => {

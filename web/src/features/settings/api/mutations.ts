@@ -274,7 +274,7 @@ export function useUpdateBinding(userId: UserId) {
       },
       updates: [],
       invalidate: connectorInvalidations(userId),
-      meta: { errorContext: "The binding could not be saved" },
+      meta: { errorContext: "The account link could not be saved" },
     })
   )
 }
@@ -294,7 +294,7 @@ export function useDeleteBinding(userId: UserId) {
       },
       updates: [],
       invalidate: connectorInvalidations(userId),
-      meta: { errorContext: "The account could not be unbound" },
+      meta: { errorContext: "The account could not be unlinked" },
     })
   )
 }
@@ -343,7 +343,7 @@ export function useDeleteUser(userId: UserId) {
       },
       updates: [],
       invalidate: [],
-      meta: { errorContext: "Your account could not be deleted" },
+      meta: { errorContext: "Your Sverto account could not be deleted" },
     })
   )
 }

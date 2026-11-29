@@ -27,11 +27,7 @@ function derivedFigures(userId: UserId): QueryKey[] {
   return [queryKeys.user(userId).portfolio.all()]
 }
 
-/**
- * A create has no cursor position in the response, so there is no honest slot to put the new
- * row in; the refetch decides where it belongs. An update does have one — the row is already
- * on screen — so that one is patched in place.
- */
+// A create is not optimistic: nothing says where the new row belongs, so the refetch does.
 function invalidateLedger(queryClient: QueryClient, userId: UserId): void {
   for (const queryKey of [
     ...ledgerPrefixes(userId),
@@ -54,6 +50,7 @@ export function useCreateTransaction(userId: UserId) {
     CreateTransactionVariables
   >({
     mutationKey: mutationKeys.user(userId).transactions(),
+    meta: { suppressGlobalError: true },
     mutationFn: (variables) =>
       withNormalizedErrors(async () => {
         const response = await api(
@@ -100,6 +97,7 @@ export function useUpdateTransaction(userId: UserId) {
           variables.transaction
         ),
       invalidate: derivedFigures(userId),
+      meta: { suppressGlobalError: true },
     })
   )
 }

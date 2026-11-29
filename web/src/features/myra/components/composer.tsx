@@ -1,26 +1,50 @@
-import { useEffect, useRef, useState } from "react"
-import { Paperclip, Square } from "lucide-react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Button } from "@ui-sdk/react/button"
+import {
+  createFileInputController,
+  FileInput,
+  FileInputTrigger,
+} from "@ui-sdk/react/file-input"
+import { Textarea } from "@ui-sdk/react/textarea"
+import {
+  ArrowUpIcon,
+  PaperclipIcon,
+  RotateCwIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react"
 
-import { cn } from "@/lib/utils"
 import type { UserId } from "@/lib/query"
-import { KEYBOARD_ONLY } from "@/components/layout/breakpoints"
-import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
 import type { RunWithAiConsent } from "@/features/ai-features"
 import type { UploadItem } from "@/features/uploads"
 import {
-  ATTACH_FILE_INPUT_LABEL,
   ATTACH_LABEL,
   ATTACHMENT_POLICY,
   ATTACHMENTS_STILL_UPLOADING,
   discardUploadedFile,
   UPLOAD_PHASES,
-  UploadList,
   useUploadQueue,
 } from "@/features/uploads"
 
 import type { ChatAttachment } from "../api"
-import { COMPOSER_FOOT, COMPOSER_PLACEHOLDER, SEND, STOP } from "../copy"
+import {
+  ATTACHMENTS_LABEL,
+  COMPOSER_PLACEHOLDER,
+  MESSAGE_LABEL,
+  REMOVE_ATTACHMENT,
+  RETRY_ATTACHMENT,
+  SEND,
+  STOP,
+} from "../copy"
+import { Spinner } from "./spinner"
+
+const NO_FILES: File[] = []
+
+const SETTLED_BADLY = new Set<string>([
+  UPLOAD_PHASES.failed,
+  UPLOAD_PHASES.canceled,
+  UPLOAD_PHASES.rejected,
+])
 
 function readyAttachments(
   items: readonly UploadItem[]
@@ -35,14 +59,17 @@ function readyAttachments(
 export function Composer({
   userId,
   streaming,
+  autoFocus,
   draft,
   onDraftChange,
   runWithAiConsent,
   onSend,
   onStop,
+  note,
 }: {
   userId: UserId
   streaming: boolean
+  autoFocus: boolean
   draft: string
   onDraftChange: (value: string) => void
   runWithAiConsent: RunWithAiConsent
@@ -51,10 +78,10 @@ export function Composer({
     attachments: readonly ChatAttachment[]
   ) => Promise<void> | void
   onStop: () => void
+  note?: ReactNode
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const [focused, setFocused] = useState(false)
+  const [picker] = useState(createFileInputController)
   const queue = useUploadQueue({
     userId,
     policy: ATTACHMENT_POLICY,
@@ -85,103 +112,122 @@ export function Composer({
   }
 
   return (
-    <div data-slot="myra-composer">
-      <div
-        className={cn(
-          "overflow-hidden rounded-[10px] border bg-surface transition-colors duration-instant ease-out-quick",
-          focused ? "border-brand" : "border-border-strong"
-        )}
-      >
-        {queue.items.length > 0 ? (
-          <div className="border-b border-border px-[13px] py-[10px]">
-            <UploadList
-              items={queue.items}
-              queue={queue}
-              orientation="row"
-              size="xs"
-              label="Attachments"
-            />
-          </div>
-        ) : null}
-        <div className="flex items-end gap-3 p-[13px]">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={ATTACH_LABEL}
-            disabled={streaming}
-            onClick={() => {
-              fileRef.current?.click()
-            }}
-          >
-            <Paperclip aria-hidden />
-          </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            accept={ATTACHMENT_POLICY.accept}
-            className="sr-only"
-            tabIndex={-1}
-            aria-label={ATTACH_FILE_INPUT_LABEL}
-            onChange={(event) => {
-              const { files } = event.target
-              if (files !== null && files.length > 0) queue.add(files)
-              event.target.value = ""
-            }}
-          />
-          <Textarea
-            ref={inputRef}
-            rows={1}
-            value={draft}
-            aria-label={COMPOSER_PLACEHOLDER}
-            placeholder={COMPOSER_PLACEHOLDER}
-            onFocus={() => {
-              setFocused(true)
-            }}
-            onBlur={() => {
-              setFocused(false)
-            }}
-            onChange={(event) => {
-              onDraftChange(event.target.value)
-            }}
-            onPaste={(event) => {
-              const pasted = Array.from(event.clipboardData.files)
-              if (pasted.length === 0) return
-              event.preventDefault()
-              queue.add(pasted)
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.shiftKey) return
-              if (event.nativeEvent.isComposing) return
-              event.preventDefault()
-              submit()
-            }}
-            className="max-h-40 min-h-[24px] resize-none border-0 bg-transparent p-0 text-[13px] leading-[1.5] shadow-none focus-visible:ring-0 dark:bg-transparent"
-          />
+    <div
+      data-slot="myra-composer"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) inputRef.current?.focus()
+      }}
+    >
+      {queue.items.length === 0 ? null : (
+        <ul data-slot="myra-composer-files" aria-label={ATTACHMENTS_LABEL}>
+          {queue.items.map((item) => {
+            const failed = SETTLED_BADLY.has(item.phase)
+            const uploading = !failed && item.phase !== UPLOAD_PHASES.done
+            return (
+              <li
+                key={item.id}
+                data-slot="myra-attachment"
+                data-failed={failed ? "" : undefined}
+              >
+                {uploading ? <Spinner /> : <PaperclipIcon aria-hidden="true" />}
+                <span>{item.name}</span>
+                {failed && item.reason !== null ? (
+                  <span data-slot="myra-attachment-reason">
+                    {" · "}
+                    {item.reason}
+                  </span>
+                ) : null}
+                {item.phase === UPLOAD_PHASES.failed ||
+                item.phase === UPLOAD_PHASES.canceled ? (
+                  <Button
+                    data-variant="ghost"
+                    data-size="icon-xs"
+                    aria-label={RETRY_ATTACHMENT(item.name)}
+                    onClick={() => {
+                      queue.retry(item.id)
+                    }}
+                  >
+                    <RotateCwIcon aria-hidden="true" />
+                  </Button>
+                ) : null}
+                <Button
+                  data-variant="ghost"
+                  data-size="icon-xs"
+                  aria-label={REMOVE_ATTACHMENT(item.name)}
+                  onClick={() => {
+                    queue.dismiss(item.id)
+                  }}
+                >
+                  <XIcon aria-hidden="true" />
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <Textarea
+        ref={inputRef}
+        autoResize
+        rows={1}
+        autoFocus={autoFocus}
+        value={draft}
+        aria-label={MESSAGE_LABEL}
+        placeholder={COMPOSER_PLACEHOLDER}
+        submitShortcut="enter"
+        onSubmit={submit}
+        onValueChange={onDraftChange}
+        onPaste={(event) => {
+          const pasted = Array.from(event.clipboardData.files)
+          if (pasted.length === 0) return
+          event.preventDefault()
+          queue.add(pasted)
+        }}
+      />
+      <div data-slot="myra-composer-bar">
+        <FileInputTrigger
+          controller={picker}
+          disabled={streaming}
+          aria-label={ATTACH_LABEL}
+        >
+          <PaperclipIcon aria-hidden="true" />
+        </FileInputTrigger>
+        <div data-slot="myra-composer-end">
+          {note}
           {streaming ? (
-            <Button size="lg" variant="outline" onClick={onStop}>
-              <Square data-icon="inline-start" aria-hidden />
-              {STOP}
+            <Button data-size="icon-sm" aria-label={STOP} onClick={onStop}>
+              <SquareIcon aria-hidden="true" />
             </Button>
           ) : (
-            <Button size="lg" disabled={!canSend} onClick={submit}>
-              {SEND}
-              <span
-                className={cn(
-                  KEYBOARD_ONLY,
-                  "font-mono text-[10px] leading-none font-semibold opacity-[0.72]"
-                )}
-                data-icon="inline-end"
-              >
-                ⏎
-              </span>
+            <Button
+              data-variant="solid"
+              data-size="icon-sm"
+              aria-label={SEND}
+              disabled={!canSend}
+              onClick={submit}
+            >
+              <ArrowUpIcon aria-hidden="true" />
             </Button>
           )}
         </div>
       </div>
-      <p className="mt-[9px] text-center text-[10.5px] leading-[1.5] text-pretty text-ink-3">
-        {queue.isBusy ? ATTACHMENTS_STILL_UPLOADING : COMPOSER_FOOT}
-      </p>
+      {queue.isBusy ? (
+        <p role="status" data-slot="visually-hidden">
+          {ATTACHMENTS_STILL_UPLOADING}
+        </p>
+      ) : null}
+      <FileInput
+        controller={picker}
+        multiple
+        accept={ATTACHMENT_POLICY.accept}
+        disabled={streaming}
+        value={NO_FILES}
+        onValueChange={(_files, details) => {
+          if (details.added.length > 0) queue.add(details.added)
+        }}
+        onReject={(rejected) => {
+          queue.add(rejected.map((rejection) => rejection.file))
+        }}
+      />
     </div>
   )
 }

@@ -1,34 +1,55 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 
 import type {
   AccountTransactionsPage,
   CombinedTransactionsPage,
   GetIndividualTransaction,
+  GroupTransactionItem,
   IndividualTransactionsPage,
+  MetadataLookupTables,
 } from "@/api"
 import {
   AccountPortfolioApiFactory,
   IndividualTransactionsApiFactory,
+  TransactionGroupsApiFactory,
   TransactionsApiFactory,
 } from "@/api"
+import { assetQueryOptions, type AssetDetail } from "@/features/assets/api"
+import type { AssetRef } from "@/lib/domain/refs"
 import { api, apiClient } from "@/lib/api"
-import type { AccountId, AssetId, TransactionId, UserId } from "@/lib/query"
+import type { TransactionTypeTag } from "@/lib/domain/transaction-types"
+import type {
+  AccountId,
+  AssetId,
+  TransactionGroupId,
+  TransactionId,
+  UserId,
+} from "@/lib/query"
 import {
   apiQueryOptions,
   cursorInfiniteQueryOptions,
   offsetInfiniteQueryOptions,
   queryKeys,
   STALE_TIMES,
-  withNormalizedErrors,
 } from "@/lib/query"
 
 import type { LedgerFilterToken, LedgerQueryPlan } from "./filters"
 import { planLedgerQuery } from "./filters"
 import type { LookupIndex } from "./lookup"
-import { mergeLookupIndexes, toLookupIndex } from "./lookup"
-import { groupRowsByDay, toLedgerRows, toTransactionRows } from "./normalise"
-import type { LedgerDay, LedgerRow } from "./types"
+import {
+  mergeLookupIndexes,
+  missingDividendOrigins,
+  toLookupIndex,
+  withAssets,
+} from "./lookup"
+import {
+  groupRowsByDay,
+  toGroupRow,
+  toLedgerRows,
+  toTransactionRows,
+} from "./normalise"
+import type { LedgerDay, LedgerGroupRow, LedgerRow } from "./types"
 
 export const LEDGER_PAGE_SIZE = 25
 
@@ -36,13 +57,29 @@ export interface LedgerQueryInput {
   readonly userId: UserId
   readonly tokens?: readonly LedgerFilterToken[]
   readonly limit?: number
-  /** Only for a surface that marks `isPlaceholder` — see `keepPreviousPage`. */
   readonly keepPreviousPage?: boolean
+  // Send every token to the whole-ledger listing, so they narrow it together.
+  readonly combine?: boolean
+}
+
+export interface CombinedLedgerFilters {
+  readonly accountIds?: readonly AccountId[] | undefined
+  readonly assetId?: AssetId | undefined
+  readonly categoryIds?: readonly number[] | undefined
+  readonly types?: readonly TransactionTypeTag[] | undefined
+  readonly dateFrom?: number | undefined
+  readonly dateTo?: number | undefined
+}
+
+// An empty list is left off the request: it would otherwise read as "match nothing".
+function listParam<T>(values: readonly T[] | undefined): T[] | undefined {
+  return values === undefined || values.length === 0 ? undefined : [...values]
 }
 
 export function combinedLedgerInfiniteQueryOptions(input: {
   userId: UserId
   query: string | undefined
+  filters?: CombinedLedgerFilters
   limit?: number
   keepPreviousPage?: boolean
 }) {
@@ -53,7 +90,7 @@ export function combinedLedgerInfiniteQueryOptions(input: {
       : { keepPreviousPage: input.keepPreviousPage }),
     queryKey: queryKeys
       .user(input.userId)
-      .transactions.combined({ limit, query: input.query }),
+      .transactions.combined({ limit, query: input.query, ...input.filters }),
     fetchPage: async ({
       cursor,
       signal,
@@ -65,6 +102,12 @@ export function combinedLedgerInfiniteQueryOptions(input: {
         undefined,
         undefined,
         input.query,
+        listParam(input.filters?.accountIds),
+        input.filters?.assetId,
+        listParam(input.filters?.categoryIds),
+        listParam(input.filters?.types),
+        input.filters?.dateFrom,
+        input.filters?.dateTo,
         { signal }
       )
       return response.data
@@ -102,10 +145,7 @@ export function individualLedgerInfiniteQueryOptions(input: {
   })
 }
 
-/**
- * No `query`: the per-account handler binds a `query` param it never passes to the search
- * clause, so accepting one here would advertise a filter the server discards.
- */
+// No `query`: the per-account handler accepts one and never searches on it.
 export function accountLedgerInfiniteQueryOptions(input: {
   userId: UserId
   accountId: AccountId
@@ -180,11 +220,8 @@ export function assetLedgerInfiniteQueryOptions(input: {
   })
 }
 
-/**
- * The generated `getSingle` never substitutes `{transaction_id}` into its path — the
- * server's utoipa annotation omits the parameter — so this one endpoint is called by hand
- * against the same axios instance until the spec is fixed.
- */
+// The generated `getSingle` never fills `{transaction_id}` into its path (the utoipa
+// annotation omits it), so this endpoint is called by hand.
 export function transactionDetailQueryOptions(input: {
   userId: UserId
   transactionId: TransactionId
@@ -212,38 +249,61 @@ export interface LedgerResult {
   readonly source: LedgerQueryPlan["source"]
   readonly loadedCount: number
   readonly unreviewedLoadedCount: number
-  /**
-   * Read from page 0 only. The server's `count(*) OVER ()` sits behind the cursor
-   * predicate, so later pages report the rows still ahead of the cursor, not the total.
-   */
+  // Page 0 only: later pages count the rows still ahead of the cursor.
   readonly totalResults: number | undefined
   readonly isEmpty: boolean
   readonly isEmptyBecauseFiltered: boolean
   readonly isPending: boolean
-  /**
-   * These rows answer the PREVIOUS query — a filter changed and its page has not
-   * landed. Anything rendering them owes the reader a busy state, because they do
-   * not yet match what the query bar says.
-   */
+  // The rows answer the previous query; a screen showing them owes a busy state.
   readonly isPlaceholder: boolean
   readonly isError: boolean
   readonly error: unknown
+  readonly isFetchNextPageError: boolean
   readonly hasNextPage: boolean
   readonly isFetchingNextPage: boolean
   readonly isFetching: boolean
-  readonly fetchNextPage: () => void
+  readonly fetchNextPage: () => Promise<void>
   readonly refetch: () => void
+}
+
+function fetchedAssetRefs(
+  results: readonly { data: AssetDetail | undefined }[]
+): AssetRef[] {
+  return results.flatMap(({ data }) =>
+    data === undefined
+      ? []
+      : [
+          {
+            assetId: data.assetId,
+            ticker: data.ticker,
+            name: data.name,
+            assetTypeId: data.assetType.id,
+          },
+        ]
+  )
 }
 
 export function useLedger(input: LedgerQueryInput): LedgerResult {
   const plan = useMemo(
-    () => planLedgerQuery(input.tokens ?? []),
-    [input.tokens]
+    () => planLedgerQuery(input.tokens ?? [], { combine: input.combine }),
+    [input.tokens, input.combine]
+  )
+  const filters = useMemo(
+    (): CombinedLedgerFilters => ({
+      accountIds: plan.accountIds,
+      assetId: plan.assetId ?? undefined,
+      categoryIds: plan.categoryIds,
+      types: plan.types,
+      dateFrom: plan.dateFrom ?? undefined,
+      dateTo: plan.dateTo ?? undefined,
+    }),
+    [plan]
   )
   const combined = useInfiniteQuery({
     ...combinedLedgerInfiniteQueryOptions({
       userId: input.userId,
       query: plan.query,
+      filters,
       limit: input.limit,
       keepPreviousPage: input.keepPreviousPage === true,
     }),
@@ -275,37 +335,63 @@ export function useLedger(input: LedgerQueryInput): LedgerResult {
   const scoped = plan.source === "asset" ? assetScoped : accountScoped
   const active = plan.source === "combined" ? combined : scoped
 
-  const { rows, lookup, totalResults } = useMemo(() => {
+  const loaded = useMemo(() => {
     if (plan.source !== "combined") {
       const pages = scoped.data?.pages ?? []
-      const merged = mergeLookupIndexes(
-        pages.map((page) => toLookupIndex(page.lookup_tables))
-      )
+      const items = pages.flatMap((page) => page.results)
       return {
-        lookup: merged,
-        rows: toTransactionRows(
-          pages.flatMap((page) => page.results),
-          merged
+        lookup: mergeLookupIndexes(
+          pages.map((page) => toLookupIndex(page.lookup_tables))
         ),
+        toRows: (lookup: LookupIndex): LedgerRow[] =>
+          toTransactionRows(items, lookup),
         totalResults: pages[0]?.total_results,
       }
     }
 
     const pages = combined.data?.pages ?? []
-    const merged = mergeLookupIndexes(
-      pages.map((page) => toLookupIndex(page.lookup_tables))
-    )
+    const items = pages.flatMap((page) => page.results)
     return {
-      lookup: merged,
-      rows: toLedgerRows(
-        pages.flatMap((page) => page.results),
-        merged
+      lookup: mergeLookupIndexes(
+        pages.map((page) => toLookupIndex(page.lookup_tables))
       ),
+      toRows: (lookup: LookupIndex): LedgerRow[] => toLedgerRows(items, lookup),
       totalResults: pages[0]?.total_results ?? undefined,
     }
   }, [combined.data, scoped.data, plan.source])
 
-  const days = useMemo(() => groupRowsByDay(rows), [rows])
+  const pageRows = useMemo(() => loaded.toRows(loaded.lookup), [loaded])
+  const missingOrigins = useMemo(
+    () => missingDividendOrigins(pageRows, loaded.lookup),
+    [pageRows, loaded.lookup]
+  )
+  const origins = useQueries({
+    queries: missingOrigins.map((assetId) => {
+      const options = assetQueryOptions(assetId)
+      return {
+        ...options,
+        meta: { ...options.meta, suppressGlobalError: true },
+      }
+    }),
+    combine: fetchedAssetRefs,
+  })
+  const lookup = useMemo(
+    () => withAssets(loaded.lookup, origins),
+    [loaded.lookup, origins]
+  )
+  const rows = useMemo(
+    () => (lookup === loaded.lookup ? pageRows : loaded.toRows(lookup)),
+    [lookup, loaded, pageRows]
+  )
+  const { totalResults } = loaded
+
+  // A day's net is that of one account only while the list shows exactly one.
+  const netAccountId =
+    plan.accountIds.length === 1 ? (plan.accountIds[0] ?? null) : null
+  const days = useMemo(
+    () => groupRowsByDay(rows, netAccountId),
+    [rows, netAccountId]
+  )
   const unreviewedLoadedCount = useMemo(
     () => rows.filter((row) => row.isUnreviewed).length,
     [rows]
@@ -328,11 +414,12 @@ export function useLedger(input: LedgerQueryInput): LedgerResult {
     isPlaceholder: active.isPlaceholderData,
     isError: active.isError,
     error: active.error,
+    isFetchNextPageError: active.isFetchNextPageError,
     hasNextPage: active.hasNextPage,
     isFetchingNextPage: active.isFetchingNextPage,
     isFetching: active.isFetching,
-    fetchNextPage: () => {
-      void active.fetchNextPage()
+    fetchNextPage: async () => {
+      await active.fetchNextPage()
     },
     refetch: () => {
       void active.refetch()
@@ -350,8 +437,10 @@ export function useTransactionDetail(input: {
   transactionId: TransactionId
   enabled?: boolean
 }) {
+  // The server answers 500 for an id it does not hold, so a retry only delays "not found".
   const query = useQuery({
     ...transactionDetailQueryOptions(input),
+    retry: false,
     ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
   })
 
@@ -375,23 +464,72 @@ export function useTransactionDetail(input: {
   }
 }
 
-export async function fetchLedgerPage(input: {
+const GROUP_LOOKUP_PAGE_SIZE = 100
+
+interface FoundGroup {
+  readonly results: GroupTransactionItem[]
+  readonly lookup_tables: MetadataLookupTables
+}
+
+// No endpoint answers one group by id, so the group listing is read until it turns up. The
+// result keeps the page shape so the ledger's cache writes reach it too.
+export function transactionGroupQueryOptions(input: {
   userId: UserId
-  query: string | undefined
-  limit?: number
-  cursor?: string
-  signal?: AbortSignal
-}): Promise<CombinedTransactionsPage> {
-  return withNormalizedErrors(async () => {
-    const response = await api(TransactionsApiFactory).getTransactions(
-      input.userId,
-      input.limit ?? LEDGER_PAGE_SIZE,
-      input.cursor,
-      undefined,
-      undefined,
-      input.query,
-      input.signal === undefined ? {} : { signal: input.signal }
-    )
-    return response.data
+  groupId: TransactionGroupId
+}) {
+  return apiQueryOptions({
+    queryKey: [
+      ...queryKeys.user(input.userId).transactions.groups.all(),
+      "detail",
+      input.groupId,
+    ] as const,
+    staleTime: STALE_TIMES.short,
+    fetch: async ({ signal }): Promise<FoundGroup> => {
+      let cursor: string | undefined
+      for (;;) {
+        const { data: page } = await api(
+          TransactionGroupsApiFactory
+        ).getTransactionGroups(
+          input.userId,
+          GROUP_LOOKUP_PAGE_SIZE,
+          cursor,
+          undefined,
+          undefined,
+          undefined,
+          { signal }
+        )
+        const found = page.results.find(
+          (group) => group.group_id === input.groupId
+        )
+        if (found !== undefined) {
+          return {
+            results: [{ item_type: "group", ...found } as GroupTransactionItem],
+            lookup_tables: page.lookup_tables,
+          }
+        }
+        if (!page.has_more || !page.next_cursor) {
+          return { results: [], lookup_tables: page.lookup_tables }
+        }
+        cursor = page.next_cursor
+      }
+    },
   })
+}
+
+export function useTransactionGroup(input: {
+  userId: UserId
+  groupId: TransactionGroupId
+  enabled: boolean
+}): { group: LedgerGroupRow | null | undefined; isError: boolean } {
+  const query = useQuery({
+    ...transactionGroupQueryOptions(input),
+    enabled: input.enabled,
+  })
+  const group = useMemo(() => {
+    if (query.data === undefined) return undefined
+    const [item] = query.data.results
+    if (item === undefined) return null
+    return toGroupRow(item, toLookupIndex(query.data.lookup_tables))
+  }, [query.data])
+  return { group, isError: query.isError }
 }

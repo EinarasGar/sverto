@@ -2,17 +2,12 @@ import { describe, expect, it } from "vitest"
 
 import {
   checkTransactionRules,
-  getTransactionInputSchema,
-  getTransactionTypeConfig,
   impliedUnitPrice,
-  isInternalTransfer,
   isTransactionTypeTag,
   TRANSACTION_TYPE_CONFIG,
   TRANSACTION_TYPE_GROUPS,
   TRANSACTION_TYPES,
-  transactionFlowTone,
   transactionInputSchemas,
-  validateTransactionInput,
   validateTransactionInputOfType,
   type TransactionTypeTag,
 } from "./transaction-types"
@@ -42,40 +37,6 @@ describe("transaction type inventory", () => {
 
   it("includes cash_balance_transfer, the type the design brief omits", () => {
     expect(TRANSACTION_TYPES).toContain("cash_balance_transfer")
-  })
-
-  it("gives every type its own icon", () => {
-    const icons = TRANSACTION_TYPES.map(
-      (type) => TRANSACTION_TYPE_CONFIG[type].icon
-    )
-    expect(new Set(icons).size).toBe(TRANSACTION_TYPES.length)
-  })
-
-  it("keeps the icons inside one direction group visually apart", () => {
-    const byDirection = new Map<string, string[]>()
-    for (const type of TRANSACTION_TYPES) {
-      const config = TRANSACTION_TYPE_CONFIG[type]
-      const names = byDirection.get(config.direction) ?? []
-      names.push(config.icon.displayName ?? "")
-      byDirection.set(config.direction, names)
-    }
-    for (const names of byDirection.values()) {
-      const families = names.map((name) => name.replace(/(Plus|Minus)$/, ""))
-      expect(new Set(families).size).toBe(families.length)
-    }
-  })
-
-  it("resolves the tone of a both-direction type from the row, not the type", () => {
-    expect(transactionFlowTone("regular", -12)).toBe("out")
-    expect(transactionFlowTone("regular", 12)).toBe("in")
-    expect(transactionFlowTone("regular", 0)).toBe("neutral")
-    expect(transactionFlowTone("regular", null)).toBe("neutral")
-  })
-
-  it("takes the tone from the type wherever the type fixes the direction", () => {
-    expect(transactionFlowTone("cash_transfer_in", -1)).toBe("in")
-    expect(transactionFlowTone("cash_transfer_out", 1)).toBe("out")
-    expect(transactionFlowTone("asset_trade", 1)).toBe("neutral")
   })
 
   it("keys every config entry to its own discriminator", () => {
@@ -123,22 +84,6 @@ describe("transaction type inventory", () => {
     }
   })
 
-  it("treats reallocations and asset movements as cash-flow neutral", () => {
-    const neutral = TRANSACTION_TYPES.filter(isInternalTransfer).sort()
-    expect(neutral).toEqual(
-      [
-        "asset_balance_transfer",
-        "asset_dividend",
-        "asset_purchase",
-        "asset_sale",
-        "asset_trade",
-        "asset_transfer_in",
-        "asset_transfer_out",
-        "cash_balance_transfer",
-      ].sort()
-    )
-  })
-
   it("never colours an internal movement as income or spending", () => {
     for (const type of TRANSACTION_TYPES) {
       const config = TRANSACTION_TYPE_CONFIG[type]
@@ -152,13 +97,6 @@ describe("transaction type inventory", () => {
     expect(isTransactionTypeTag("regular_transaction")).toBe(false)
     expect(isTransactionTypeTag("toString")).toBe(false)
     expect(isTransactionTypeTag(undefined)).toBe(false)
-  })
-
-  it("resolves a config by tag", () => {
-    expect(getTransactionTypeConfig("asset_purchase").name).toBe("Buy asset")
-    expect(getTransactionInputSchema("asset_purchase")).toBe(
-      transactionInputSchemas.asset_purchase
-    )
   })
 })
 
@@ -278,7 +216,7 @@ describe("cross-field rules", () => {
 
 describe("input schemas", () => {
   it("parses a valid regular transaction and trims the description", () => {
-    const result = validateTransactionInput({
+    const result = validateTransactionInputOfType("regular", {
       type: "regular",
       date: DATE,
       entry: entry(-42.18),
@@ -325,7 +263,7 @@ describe("input schemas", () => {
   })
 
   it("reports domain issues under server-shaped field paths", () => {
-    const result = validateTransactionInput({
+    const result = validateTransactionInputOfType("cash_balance_transfer", {
       type: "cash_balance_transfer",
       date: DATE,
       outgoing_change: entry(-100, ACCOUNT_A, 1),
@@ -339,7 +277,7 @@ describe("input schemas", () => {
   })
 
   it("reports a missing account under the entry path", () => {
-    const result = validateTransactionInput({
+    const result = validateTransactionInputOfType("cash_transfer_in", {
       type: "cash_transfer_in",
       date: DATE,
       entry: { asset_id: 1, amount: 10 },
@@ -350,7 +288,7 @@ describe("input schemas", () => {
   })
 
   it("indexes fee errors like the error layer does", () => {
-    const result = validateTransactionInput({
+    const result = validateTransactionInputOfType("cash_transfer_in", {
       type: "cash_transfer_in",
       date: DATE,
       entry: entry(10),
@@ -365,19 +303,12 @@ describe("input schemas", () => {
 
   it("accepts an omitted fees list", () => {
     expect(
-      validateTransactionInput({
+      validateTransactionInputOfType("account_fees", {
         type: "account_fees",
         date: DATE,
         entry: entry(-2.5),
       }).ok
     ).toBe(true)
-  })
-
-  it("refuses an unknown discriminator", () => {
-    const result = validateTransactionInput({ type: "regular_transaction" })
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(Object.keys(result.fieldErrors)).toContain("type")
   })
 
   it("validates every type through its own schema", () => {

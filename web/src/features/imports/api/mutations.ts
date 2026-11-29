@@ -262,7 +262,7 @@ export function useRetryImportClassification(params: ImportSessionParams) {
         ),
       ],
       invalidate: [queryKeys.user(userId).imports.all()],
-      meta: { errorContext: "Categorizing could not be retried" },
+      meta: { errorContext: "Categorising could not be retried" },
     }),
   })
 }
@@ -332,6 +332,9 @@ export interface AskAnswer {
 
 export interface AnswerAsksVariables {
   readonly answers: readonly AskAnswer[]
+  // The asks may already be closed: an account created with the statement's own
+  // identifier answers its question by existing.
+  readonly mayBeSettled?: boolean
 }
 
 export function useAnswerAsks(params: ImportSessionParams) {
@@ -340,7 +343,7 @@ export function useAnswerAsks(params: ImportSessionParams) {
 
   return useMutation({
     mutationKey: mutationKeys.user(userId).imports(),
-    mutationFn: async ({ answers }: AnswerAsksVariables) => {
+    mutationFn: async ({ answers, mayBeSettled }: AnswerAsksVariables) => {
       for (const [index, { askKey, answer }] of answers.entries()) {
         try {
           await api(ImportsApiFactory).answerAsk(
@@ -351,7 +354,10 @@ export function useAnswerAsks(params: ImportSessionParams) {
           )
         } catch (error) {
           const normalized = normalizeError(error)
-          if (index === 0 || normalized.kind !== "notFound") throw normalized
+          const settled = normalized.kind === "notFound"
+          if (!settled || (index === 0 && mayBeSettled !== true)) {
+            throw normalized
+          }
         }
       }
     },

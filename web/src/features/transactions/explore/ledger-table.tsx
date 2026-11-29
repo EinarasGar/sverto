@@ -1,877 +1,527 @@
-import { useMemo } from "react"
-import type { KeyboardEvent, ReactNode } from "react"
+import { useMemo, useRef, type ReactNode } from "react"
+import { Button } from "@ui-sdk/react/button"
+import { ArrowRightIcon, ChevronRightIcon } from "lucide-react"
 
-import { ShareBar } from "@/components/chart"
-import { Figure, type FigureIntent } from "@/components/figure"
+import { useShellWidth } from "@/components/layout/breakpoints"
+import { Figure } from "@/components/figure"
 import {
-  ChildSeam,
-  CountChip,
-  DataCell,
-  DataRow,
   DataTable,
-  DataTableBody,
-  DataTableHead,
-  DataTableHeaderCell,
-  DataTableHeaderRow,
-  DayBandRow,
-  DisclosureCaret,
-  EntityMarkGroup,
-  FigureCell,
-  focusRing,
-  GlyphCell,
-  HIT_TARGET,
-  InfiniteLoadFooter,
-  InlineRowAction,
-  rowActivation,
-  RowGlyph,
-  StatusChip,
-  Truncate,
+  Row,
+  Stack,
+  useLoadMoreSentinel,
+  type DataTableColumn,
+  type DataTableSelection,
 } from "@/components/primitives"
-import { Checkbox } from "@/components/ui/checkbox"
 import type { AccountRef, Category } from "@/lib/domain/refs"
 import { accountLabel } from "@/lib/domain/refs"
 import {
-  getTransactionTypeConfig,
-  transactionFlowTone,
-} from "@/lib/domain/transaction-types"
-import { EM_DASH, formatDateStamp } from "@/lib/format"
+  countOf,
+  formatCount,
+  formatDateStamp,
+  formatDayLabel,
+  formatFigure,
+  formatMoney,
+} from "@/lib/format"
 import type { TransactionGroupId, TransactionId } from "@/lib/query"
-import { cn } from "@/lib/utils"
 
 import type {
+  LedgerDay,
   LedgerGroupRow,
   LedgerRow,
   LedgerTransactionRow,
-  NativeAmount,
 } from "../api"
-import { assetUnitsOf, isGroupRow, nativeFigureProps } from "../api"
-
-import { NO_CATEGORY_TITLE } from "./copy"
-import type { PivotGroup, PivotResult } from "./pivot"
-import type { LedgerColumns } from "./presentation"
 import {
-  DAY_NET_FIGURE_LIMIT,
-  LEDGER_COLUMNS,
-  LEDGER_GAP,
-  LEDGER_PADDING,
-  ledgerCellCount,
-  ledgerChildSize,
-  ledgerRowSize,
-} from "./presentation"
+  counterAmount,
+  isGroupRow,
+  nativeFigureProps,
+  sumByAsset,
+  unitPriceOf,
+} from "../api"
+
+import { AccountMark } from "./account-mark"
+import { AmountStack, MoreFigures } from "./amount-stack"
+import { DAY_NET_FIGURE_LIMIT, isOwnTransfer } from "./presentation"
+import { RowIcon } from "./row-icon"
 import type { LedgerSelection } from "./selection"
 
-export type CategoryNameResolver = (category: Category) => string
+type TableRow =
+  | { readonly kind: "row"; readonly row: LedgerRow; readonly band: LedgerDay }
+  | {
+      readonly kind: "child"
+      readonly row: LedgerTransactionRow
+      readonly parent: LedgerGroupRow
+    }
 
-function activationProps(activate: () => void) {
-  return {
-    interactive: true,
-    ...rowActivation<HTMLTableRowElement>(activate),
-  }
+function tableRowKey(item: TableRow): string {
+  return item.kind === "row"
+    ? item.row.rowId
+    : `${item.parent.rowId}/${item.row.rowId}`
 }
 
-function amountIntent(intent: FigureIntent, units: number): FigureIntent {
-  if (intent === "inflow" && units < 0) return "neutral"
-  if (intent === "negative" && units > 0) return "neutral"
-  return intent
+function leadAccount(row: LedgerRow): AccountRef | undefined {
+  return (isGroupRow(row) ? null : row.account) ?? row.accounts[0]
 }
 
-function AmountStack({
-  amounts,
-  intent,
-  size = "base",
-}: {
-  amounts: readonly NativeAmount[]
-  intent: FigureIntent
-  size?: "base" | "micro"
-}) {
-  if (amounts.length === 0) return <Figure value={null} size={size} />
-
-  const shown = amounts.slice(0, DAY_NET_FIGURE_LIMIT)
-  return (
-    <span className="flex flex-col items-end gap-[2px]">
-      {shown.map((amount, index) => (
-        <Figure
-          key={`${String(amount.asset.assetId)}-${String(index)}`}
-          {...nativeFigureProps(amount)}
-          intent={amountIntent(intent, assetUnitsOf(amount))}
-          size={index === 0 ? size : "micro"}
-        />
-      ))}
-      {amounts.length > shown.length ? (
-        <span className="text-[10px] leading-none text-ink-3">
-          +{amounts.length - shown.length} more
-        </span>
-      ) : null}
-    </span>
-  )
+function accountText(row: LedgerRow): string {
+  const lead = leadAccount(row)
+  if (lead === undefined) return ""
+  const others = row.accounts.filter(
+    (account) => account.accountId !== lead.accountId
+  ).length
+  return others === 0
+    ? accountLabel(lead)
+    : `${accountLabel(lead)} +${String(others)}`
 }
 
-function RowCheckbox({
+function NamedAccount({
+  account,
   label,
-  checked,
-  onToggle,
 }: {
+  account: AccountRef
   label: string
-  checked: boolean
-  onToggle: () => void
 }) {
   return (
-    <Checkbox
-      aria-label={label}
-      checked={checked}
-      onCheckedChange={onToggle}
-      className="mx-0"
-    />
-  )
-}
-
-function TypeGlyph({
-  row,
-  categoryName,
-}: {
-  row: LedgerTransactionRow
-  categoryName: CategoryNameResolver
-}) {
-  const config = getTransactionTypeConfig(row.type)
-  const units =
-    row.primaryAmount === null ? null : assetUnitsOf(row.primaryAmount)
-  const category = row.category
-  return (
-    <RowGlyph
-      icon={category === null ? config.icon : category.icon}
-      label={
-        category === null
-          ? config.name
-          : `${categoryName(category)} · ${config.name}`
-      }
-      tone={transactionFlowTone(row.type, units)}
-      muted={row.isUnreviewed}
-    />
-  )
-}
-
-function metaLine(row: LedgerRow, categoryName: CategoryNameResolver): string {
-  const account = isGroupRow(row) ? (row.accounts[0] ?? null) : row.account
-  return [
-    formatDateStamp(row.date),
-    account === null ? "" : accountLabel(account),
-    row.category === null ? "" : categoryName(row.category),
-  ]
-    .filter(Boolean)
-    .join(" · ")
-}
-
-function Description({
-  row,
-  columns,
-  categoryName,
-  emphasis = false,
-  trailing,
-}: {
-  row: LedgerRow
-  columns: LedgerColumns
-  categoryName: CategoryNameResolver
-  emphasis?: boolean
-  trailing?: ReactNode
-}) {
-  const secondary = columns.twoLine
-    ? (row.description.detail ?? metaLine(row, categoryName))
-    : row.description.detail
-
-  return (
-    <DataCell className="whitespace-normal">
-      <span className="flex items-center gap-[7px]">
-        <Truncate
-          text={row.description.primary}
-          className={cn(
-            "min-w-0 text-[13px] leading-[1.3]",
-            emphasis ? "font-semibold" : "font-medium",
-            row.isUnreviewed && "text-ghost"
-          )}
-        />
-        {trailing}
-        {row.isUnreviewed ? (
-          <StatusChip status="unreviewed" size="row" className="flex-none" />
-        ) : null}
-      </span>
-      {secondary === null || secondary === undefined ? null : (
-        <Truncate
-          text={secondary}
-          className="mt-[2px] block font-mono text-[11px] leading-[1.4] text-ink-3"
-        />
-      )}
-    </DataCell>
-  )
-}
-
-function CategoryCell({
-  row,
-  categoryName,
-  onMarkReviewed,
-}: {
-  row: LedgerRow
-  categoryName: CategoryNameResolver
-  onMarkReviewed: (() => void) | null
-}) {
-  if (onMarkReviewed !== null) {
-    return (
-      <DataCell>
-        <InlineRowAction onClick={onMarkReviewed}>
-          Mark reviewed
-        </InlineRowAction>
-      </DataCell>
-    )
-  }
-
-  if (row.category !== null) {
-    return (
-      <DataCell className="text-[12px] leading-none text-ink-3">
-        {categoryName(row.category)}
-      </DataCell>
-    )
-  }
-
-  return (
-    <DataCell
-      title={row.categorySupported ? undefined : NO_CATEGORY_TITLE}
-      className="text-[12px] leading-none text-ink-3"
-    >
-      {row.categorySupported ? "Uncategorised" : EM_DASH}
-    </DataCell>
-  )
-}
-
-function accountMarks(accounts: readonly AccountRef[]) {
-  return accounts.map((account) => ({
-    seed: account.accountId,
-    label: accountLabel(account),
-  }))
-}
-
-function AccountCell({
-  row,
-  className,
-}: {
-  row: LedgerRow
-  className: string
-}) {
-  const accounts = row.accounts
-  const first = accounts[0]
-  if (first === undefined)
-    return <DataCell className={className}>{EM_DASH}</DataCell>
-
-  const label =
-    accounts.length > 1
-      ? `${accountLabel(first)} +${String(accounts.length - 1)}`
-      : accountLabel(first)
-
-  return (
-    <DataCell className={className}>
-      <span className="flex min-w-0 items-center gap-[7px]">
-        <EntityMarkGroup entities={accountMarks(accounts)} />
-        <Truncate className="min-w-0 flex-1">{label}</Truncate>
-      </span>
-    </DataCell>
-  )
-}
-
-function LedgerTransactionRowView({
-  row,
-  columns,
-  selection,
-  categoryName,
-  onMarkReviewed,
-  onOpen,
-}: {
-  row: LedgerTransactionRow
-  columns: LedgerColumns
-  selection: LedgerSelection
-  categoryName: CategoryNameResolver
-  onMarkReviewed: (transactionIds: readonly string[]) => void
-  onOpen: (transactionId: TransactionId) => void
-}) {
-  const amounts = row.primaryAmount === null ? [] : [row.primaryAmount]
-
-  return (
-    <DataRow
-      data-slot="ledger-row"
-      data-row-id={row.rowId}
-      size={ledgerRowSize(columns)}
-      variant={row.isUnreviewed ? "ghost" : "default"}
-      className={columns.twoLine ? "h-[58px]" : undefined}
-      aria-label={`Open ${row.description.primary}`}
-      {...activationProps(() => {
-        onOpen(row.transactionId)
-      })}
-    >
-      {columns.select ? (
-        <DataCell>
-          <RowCheckbox
-            label={`Select ${row.description.primary}`}
-            checked={selection.isSelected(row.rowId)}
-            onToggle={() => {
-              selection.toggle(row.rowId)
-            }}
-          />
-        </DataCell>
-      ) : null}
-      {columns.glyph ? (
-        <GlyphCell>
-          <TypeGlyph row={row} categoryName={categoryName} />
-        </GlyphCell>
-      ) : null}
-
-      <Description row={row} columns={columns} categoryName={categoryName} />
-
-      {columns.date ? (
-        <DataCell className="font-mono text-[11px] leading-none font-medium text-ink-3">
-          {formatDateStamp(row.date)}
-        </DataCell>
-      ) : null}
-      {columns.type ? (
-        <DataCell className="text-[11px] leading-none font-medium text-ink-2">
-          {row.typeName}
-        </DataCell>
-      ) : null}
-      {columns.account ? (
-        <AccountCell
-          row={row}
-          className="text-[12px] leading-none text-ink-2"
-        />
-      ) : null}
-      {columns.category ? (
-        <CategoryCell
-          row={row}
-          categoryName={categoryName}
-          onMarkReviewed={
-            row.isUnreviewed
-              ? () => {
-                  onMarkReviewed([row.transactionId])
-                }
-              : null
-          }
-        />
-      ) : null}
-
-      <FigureCell>
-        <AmountStack amounts={amounts} intent={row.figureIntent} />
-      </FigureCell>
-    </DataRow>
-  )
-}
-
-function LedgerChildRow({
-  child,
-  columns,
-  categoryName,
-  onOpen,
-}: {
-  child: LedgerTransactionRow
-  columns: LedgerColumns
-  categoryName: CategoryNameResolver
-  onOpen: (transactionId: TransactionId) => void
-}) {
-  const amounts = child.primaryAmount === null ? [] : [child.primaryAmount]
-
-  return (
-    <DataRow
-      data-slot="ledger-child-row"
-      size={ledgerChildSize(columns)}
-      variant="child"
-      aria-label={`Open ${child.description.primary}`}
-      {...activationProps(() => {
-        onOpen(child.transactionId)
-      })}
-    >
-      {columns.select ? <DataCell /> : null}
-      {columns.glyph ? (
-        <DataCell className="h-full self-stretch">
-          <span className="flex h-full items-center gap-[3px]">
-            <ChildSeam className="shrink-0" />
-            <TypeGlyph row={child} categoryName={categoryName} />
-          </span>
-        </DataCell>
-      ) : null}
-      <DataCell className="text-[12.5px] leading-[1.3] text-ink-2">
-        <Truncate text={child.description.primary} />
-      </DataCell>
-      {columns.date ? <DataCell /> : null}
-      {columns.type ? (
-        <DataCell className="text-[11px] leading-none font-medium text-ink-3">
-          {child.typeName}
-        </DataCell>
-      ) : null}
-      {columns.account ? (
-        <AccountCell
-          row={child}
-          className="text-[12px] leading-none text-ink-3"
-        />
-      ) : null}
-      {columns.category ? (
-        <DataCell className="text-[12px] leading-none text-ink-3">
-          {child.category === null ? EM_DASH : categoryName(child.category)}
-        </DataCell>
-      ) : null}
-      <FigureCell>
-        <AmountStack
-          amounts={amounts}
-          intent={child.isUnreviewed ? "ghost" : "secondary"}
-          size="micro"
-        />
-      </FigureCell>
-    </DataRow>
-  )
-}
-
-export interface GroupRowOffer {
-  readonly label: string
-  readonly onAccept: () => void
-}
-
-export type GroupRowOfferResolver = (
-  row: LedgerGroupRow
-) => GroupRowOffer | null
-
-function LedgerGroupRowView({
-  row,
-  columns,
-  selection,
-  categoryName,
-  expanded,
-  onToggleExpanded,
-  onOpen,
-  onOpenChild,
-  offer,
-}: {
-  row: LedgerGroupRow
-  columns: LedgerColumns
-  selection: LedgerSelection
-  categoryName: CategoryNameResolver
-  expanded: boolean
-  onToggleExpanded: () => void
-  onOpen: (groupId: TransactionGroupId) => void
-  onOpenChild: (transactionId: TransactionId) => void
-  offer?: GroupRowOffer | null
-}) {
-  const activation = activationProps(() => {
-    onOpen(row.groupId)
-  })
-  const disclosureLabel = `${expanded ? "Collapse" : "Expand"} ${row.description.primary}`
-
-  return (
-    <>
-      <DataRow
-        data-slot="ledger-row"
-        data-row-id={row.rowId}
-        data-group="true"
-        size={ledgerRowSize(columns)}
-        variant={row.isUnreviewed ? "ghost" : "group"}
-        className={columns.twoLine ? "h-[58px]" : undefined}
-        aria-label={`Open ${row.description.primary}`}
-        aria-expanded={expanded}
-        {...activation}
-        onKeyDown={(event: KeyboardEvent<HTMLTableRowElement>) => {
-          if (event.target === event.currentTarget) {
-            if (event.key === "ArrowRight") {
-              event.preventDefault()
-              if (!expanded) onToggleExpanded()
-              return
-            }
-            if (event.key === "ArrowLeft") {
-              event.preventDefault()
-              if (expanded) onToggleExpanded()
-              return
-            }
-          }
-          activation.onKeyDown(event)
-        }}
-      >
-        {columns.select ? (
-          <DataCell>
-            <RowCheckbox
-              label={`Select ${row.description.primary}`}
-              checked={selection.isSelected(row.rowId)}
-              onToggle={() => {
-                selection.toggle(row.rowId)
-              }}
-            />
-          </DataCell>
-        ) : null}
-        {columns.glyph ? (
-          <DataCell className="h-full self-stretch overflow-visible">
-            <button
-              type="button"
-              data-slot="group-disclosure"
-              aria-expanded={expanded}
-              aria-label={disclosureLabel}
-              onClick={(event) => {
-                event.stopPropagation()
-                onToggleExpanded()
-              }}
-              className={cn(
-                "flex h-full w-full items-center justify-center outline-none",
-                HIT_TARGET,
-                focusRing.sm
-              )}
-            >
-              <DisclosureCaret expanded={expanded} />
-            </button>
-          </DataCell>
-        ) : null}
-
-        <Description
-          row={row}
-          columns={columns}
-          categoryName={categoryName}
-          emphasis
-          trailing={
-            <>
-              <CountChip className="flex-none">{row.childCount}</CountChip>
-              {offer === null || offer === undefined ? null : (
-                <InlineRowAction
-                  data-slot="group-row-offer"
-                  className="flex-none"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    offer.onAccept()
-                  }}
-                >
-                  {offer.label}
-                </InlineRowAction>
-              )}
-            </>
-          }
-        />
-
-        {columns.date ? (
-          <DataCell className="font-mono text-[11px] leading-none font-medium text-ink-3">
-            {formatDateStamp(row.date)}
-          </DataCell>
-        ) : null}
-        {columns.type ? (
-          <DataCell className="text-[11px] leading-none font-medium text-ink-2">
-            Group
-          </DataCell>
-        ) : null}
-        {columns.account ? (
-          <AccountCell
-            row={row}
-            className="text-[12px] leading-none text-ink-2"
-          />
-        ) : null}
-        {columns.category ? (
-          <DataCell className="text-[12px] leading-none text-ink-3">
-            {row.category === null ? EM_DASH : categoryName(row.category)}
-          </DataCell>
-        ) : null}
-
-        <FigureCell>
-          <AmountStack amounts={row.amountsByAsset} intent={row.figureIntent} />
-        </FigureCell>
-      </DataRow>
-
-      {expanded
-        ? row.children.map((child) => (
-            <LedgerChildRow
-              key={child.rowId}
-              child={child}
-              columns={columns}
-              categoryName={categoryName}
-              onOpen={onOpenChild}
-            />
-          ))
-        : null}
-    </>
-  )
-}
-
-export type BandScope = "complete" | "partial" | "pending"
-
-function BandTotals({
-  group,
-  scope,
-  loadedCount,
-}: {
-  group: PivotGroup
-  scope: BandScope
-  loadedCount: number
-}) {
-  if (scope === "pending") {
-    return (
-      <span className="text-[10px] leading-none text-ink-3">
-        still loading this day
-      </span>
-    )
-  }
-
-  const shown = group.totals.slice(0, DAY_NET_FIGURE_LIMIT)
-
-  return (
-    <span className="flex items-center gap-[10px]">
-      {scope === "partial" ? (
-        <span
-          data-slot="band-scope"
-          className="flex items-center gap-[4px] text-[10px] leading-none text-ink-3"
-        >
-          over the{" "}
-          <Figure value={loadedCount} kind="plain" intent="meta" size="micro" />{" "}
-          rows loaded
-        </span>
-      ) : group.share === null ? null : (
-        <ShareBar
-          value={group.share}
-          variant="pivot"
-          label={`${group.label} share of the largest group`}
-          className="flex-none"
-        />
-      )}
-      {shown.map((amount, index) => (
-        <Figure
-          key={`${String(amount.asset.assetId)}-${String(index)}`}
-          {...nativeFigureProps(amount)}
-          intent="meta"
-          size="micro"
-          className="text-[10.5px]"
-        />
-      ))}
-      {group.totals.length > shown.length ? (
-        <span className="text-[10px] leading-none text-ink-3">
-          +{group.totals.length - shown.length} more
-        </span>
-      ) : null}
+    <span data-slot="ledger-account">
+      <AccountMark account={account} />
+      {label}
     </span>
   )
 }
 
-export interface LedgerTableProps {
-  pivot: PivotResult
-  columns: LedgerColumns
-  selection: LedgerSelection
-  categoryName: CategoryNameResolver
-  onMarkReviewed: (transactionIds: readonly string[]) => void
+// Where the money sits. A move between two of the user's accounts names both ends, and
+// breaks before the arrow when the column is too narrow for one line.
+function AccountCell({ row }: { row: LedgerRow }) {
+  const from = isOwnTransfer(row)
+    ? row.legs.find((leg) => leg.placement !== "incoming")
+    : undefined
+  const to = isOwnTransfer(row)
+    ? row.legs.find((leg) => leg.placement === "incoming")
+    : undefined
+  if (from !== undefined && to !== undefined) {
+    return (
+      <span data-slot="ledger-route">
+        <NamedAccount
+          account={from.account}
+          label={accountLabel(from.account)}
+        />
+        <span data-slot="ledger-route-end">
+          <ArrowRightIcon aria-label="to" />
+          <NamedAccount account={to.account} label={accountLabel(to.account)} />
+        </span>
+      </span>
+    )
+  }
+  const lead = leadAccount(row)
+  return lead === undefined ? null : (
+    <NamedAccount account={lead} label={accountText(row)} />
+  )
+}
+
+// The amount column shows both sides of an exchange, so the line under its description
+// keeps only what that leaves unsaid: the price each unit went for.
+function exchangeNote(row: LedgerTransactionRow): string | null {
+  if (counterAmount(row) === null) return row.description.detail
+  const unitPrice = unitPriceOf(row)
+  return unitPrice === null
+    ? null
+    : `${formatMoney(unitPrice.price, { currency: unitPrice.currency })} per unit`
+}
+
+// An amount that does not change what the user has: a move between two of their accounts
+// seen from the whole ledger.
+function isUncounted(
+  row: LedgerRow,
+  scopedAccountId: string | undefined
+): boolean {
+  if (isGroupRow(row)) return false
+  return scopedAccountId === undefined && isOwnTransfer(row)
+}
+
+// Fees are part of each day's total, so a row that carries one says so.
+function feeNote(row: LedgerTransactionRow): string | null {
+  const fees = sumByAsset(row.fees.map((fee) => fee.amount))
+  if (fees.length === 0) return null
+  const amounts = fees.map((fee) => {
+    const figure = nativeFigureProps(fee)
+    return formatFigure(
+      Math.abs(figure.value),
+      figure.kind === "money"
+        ? { kind: "money", currency: figure.currency }
+        : {
+            kind: "units",
+            ticker: "ticker" in figure ? figure.ticker : figure.text,
+          }
+    )
+  })
+  return `${amounts.join(" + ")} ${fees.length > 1 ? "fees" : "fee"}`
+}
+
+function statusWord(row: LedgerRow): string | null {
+  return row.isUnreviewed ? "Unreviewed" : null
+}
+
+function BandLabel({ band }: { band: LedgerDay }) {
+  const label = formatDayLabel(band.date)
+  const stamp = formatDateStamp(band.date)
+  return label === stamp ? (
+    <span>{stamp}</span>
+  ) : (
+    <Row gap={2} align="baseline">
+      <span>{label}</span>
+      <span data-slot="cell-muted">{stamp}</span>
+    </Row>
+  )
+}
+
+function BandContent({
+  band,
+  complete,
+}: {
+  band: LedgerDay
+  complete: boolean
+}) {
+  const totals = complete ? band.netByCurrency : []
+  return (
+    <Row justify="between" gap={3} wrap>
+      <BandLabel band={band} />
+      {complete ? (
+        <div data-slot="ledger-band-totals">
+          <Row gap={3} wrap>
+            {totals.slice(0, DAY_NET_FIGURE_LIMIT).map((amount) => (
+              <Figure
+                key={amount.asset.assetId}
+                {...nativeFigureProps(amount)}
+                sign="always"
+              />
+            ))}
+            <MoreFigures total={totals.length} />
+          </Row>
+        </div>
+      ) : null}
+    </Row>
+  )
+}
+
+interface LedgerTableProps {
+  days: readonly LedgerDay[]
+  selection: LedgerSelection | null
+  categoryName: (category: Category) => string
+  // Left out where the list offers no one-click review.
+  onMarkReviewed?: (transactionId: TransactionId) => void
   onOpenTransaction: (transactionId: TransactionId) => void
-  onOpenGroup?: (groupId: TransactionGroupId) => void
+  onOpenGroup: (groupId: TransactionGroupId) => void
+  openId: string | null
   expanded: ReadonlySet<string>
   onToggleExpanded: (rowId: string) => void
-  loadedCount: number
-  totalResults: number | undefined
-  hasNextPage: boolean
-  isFetchingNextPage: boolean
-  onLoadMore: () => void
-  groupRowOffer?: GroupRowOfferResolver
-}
-
-function bandScope(
-  group: PivotGroup,
-  pivot: PivotResult,
-  hasNextPage: boolean
-): BandScope {
-  if (!hasNextPage) return "complete"
-  if (pivot.mode !== "day") return "partial"
-  return group.key === pivot.groups[pivot.groups.length - 1]?.key
-    ? "pending"
-    : "complete"
+  // The oldest day on screen may have more rows than are shown, so its total is held back.
+  oldestDayIsPartial: boolean
+  // The one account the list shows, if any. A transfer changes that account's balance, so
+  // there it is signed and not played down as it is in the whole ledger.
+  scopedAccountId: string | undefined
+  // For a list that shares the page's width with something else: the category moves
+  // under the description at every width.
+  compact?: boolean
 }
 
 export function LedgerTable({
-  pivot,
-  columns,
+  days,
   selection,
   categoryName,
   onMarkReviewed,
   onOpenTransaction,
   onOpenGroup,
+  openId,
   expanded,
   onToggleExpanded,
+  oldestDayIsPartial,
+  scopedAccountId,
+  compact = false,
+}: LedgerTableProps) {
+  const width = useShellWidth()
+  const hasAccountColumn = width === "tight" || width === "full"
+  const hasCategoryColumn = width === "full" && !compact
+
+  const rows = useMemo<TableRow[]>(
+    () =>
+      days.flatMap((band) =>
+        band.rows.map((row) => ({ kind: "row" as const, row, band }))
+      ),
+    [days]
+  )
+
+  const oldestBand = days.at(-1)?.key
+  const isComplete = (band: LedgerDay) =>
+    !oldestDayIsPartial || band.key !== oldestBand
+
+  const categoryOf = (row: LedgerRow) =>
+    row.category === null ? "" : categoryName(row.category)
+
+  // The one-click review sits in its own column, where the table is wide enough to give
+  // it one, and only on rows that stand on their own: a group and the rows inside it are
+  // reviewed from the group.
+  const canMarkReviewed = (item: TableRow): boolean =>
+    onMarkReviewed !== undefined &&
+    hasCategoryColumn &&
+    item.kind === "row" &&
+    !isGroupRow(item.row) &&
+    item.row.isUnreviewed
+
+  // The line under a description: what the row is made of, then anything the columns on
+  // screen do not already say.
+  const notesOf = (item: TableRow): string[] => {
+    const { row } = item
+    const detail =
+      isGroupRow(row) || (hasAccountColumn && isOwnTransfer(row))
+        ? null
+        : exchangeNote(row)
+    const status = canMarkReviewed(item) ? null : statusWord(row)
+    return [
+      isGroupRow(row) ? countOf(row.childCount, "transaction") : null,
+      status,
+      detail,
+      isGroupRow(row) ? null : feeNote(row),
+      hasCategoryColumn || !hasAccountColumn ? null : categoryOf(row),
+      hasAccountColumn || detail !== null ? null : accountText(row),
+    ].filter((part): part is string => part !== null && part !== "")
+  }
+
+  const describe = (item: TableRow): ReactNode => {
+    const { row } = item
+    const group = item.kind === "row" && isGroupRow(row) ? row : null
+    const isExpanded = group !== null && expanded.has(group.rowId)
+    const notes = notesOf(item)
+    return (
+      <div data-slot="ledger-description">
+        <span
+          data-slot="ledger-lead"
+          data-unreviewed={row.isUnreviewed ? "" : undefined}
+        >
+          {group === null ? (
+            <RowIcon row={row} />
+          ) : (
+            <button
+              type="button"
+              data-slot="row-expander"
+              aria-expanded={isExpanded}
+              aria-label={`${isExpanded ? "Hide" : "Show"} ${countOf(group.childCount, "transaction")}`}
+              onClick={() => {
+                onToggleExpanded(group.rowId)
+              }}
+            >
+              <ChevronRightIcon aria-hidden="true" />
+            </button>
+          )}
+        </span>
+        <Stack gap={0}>
+          <span>
+            {row.description.primary}
+            {canMarkReviewed(item) ? (
+              <span data-slot="visually-hidden"> Unreviewed</span>
+            ) : null}
+          </span>
+          {notes.length === 0 ? null : (
+            <span data-slot="cell-note">{notes.join(" · ")}</span>
+          )}
+        </Stack>
+      </div>
+    )
+  }
+
+  const amount = (item: TableRow): ReactNode => (
+    <AmountStack
+      row={item.row}
+      quiet={isUncounted(item.row, scopedAccountId)}
+      bothSides
+      scopedAccountId={scopedAccountId}
+    />
+  )
+
+  const columns: DataTableColumn<TableRow>[] = [
+    {
+      id: "description",
+      header: "Description",
+      rowHeader: true,
+      cell: describe,
+    },
+    ...(compact
+      ? []
+      : [
+          {
+            id: "category",
+            header: "Category",
+            showFrom: "full" as const,
+            cell: (item: TableRow) => {
+              const name = categoryOf(item.row)
+              if (name !== "") return name
+              return isGroupRow(item.row) ? null : (
+                <span data-slot="cell-muted">{item.row.typeName}</span>
+              )
+            },
+          },
+        ]),
+    {
+      id: "account",
+      header: "Account",
+      showFrom: "tight",
+      cell: (item) => <AccountCell row={item.row} />,
+    },
+    ...(rows.some(canMarkReviewed)
+      ? [
+          {
+            id: "review",
+            header: <span data-slot="visually-hidden">Review</span>,
+            cell: (item: TableRow) => {
+              const { row } = item
+              if (!canMarkReviewed(item) || isGroupRow(row)) return null
+              return (
+                <Button
+                  data-size="xs"
+                  onClick={(event) => {
+                    const tableRow = event.currentTarget.closest("tr")
+                    onMarkReviewed?.(row.transactionId)
+                    tableRow?.focus()
+                  }}
+                >
+                  Mark reviewed
+                </Button>
+              )
+            },
+          },
+        ]
+      : []),
+    {
+      id: "amount",
+      header: "Amount",
+      numeric: true,
+      cell: amount,
+    },
+  ]
+
+  const currentRowKey = useMemo(() => {
+    if (openId === null) return null
+    for (const item of rows) {
+      if (item.row.rowId === openId) return item.row.rowId
+      if (!isGroupRow(item.row) || !expanded.has(item.row.rowId)) continue
+      const child = item.row.children.find(
+        (candidate) => candidate.transactionId === openId
+      )
+      if (child !== undefined) return `${item.row.rowId}/${child.rowId}`
+    }
+    return null
+  }, [openId, rows, expanded])
+
+  const groupOf = (item: TableRow): LedgerGroupRow | null =>
+    item.kind === "row" && isGroupRow(item.row) ? item.row : null
+
+  const tableSelection: DataTableSelection<TableRow> | undefined =
+    selection === null
+      ? undefined
+      : {
+          isSelected: (item) => selection.isSelected(item.row.rowId),
+          isSelectable: (item) => item.kind === "row",
+          onSelectedChange: (items, selected) => {
+            selection.setMany(
+              items.map((item) => item.row.rowId),
+              selected
+            )
+          },
+          rowLabel: (item) => `Select ${item.row.description.primary}`,
+        }
+
+  return (
+    <div data-slot="ledger-table">
+      <DataTable<TableRow>
+        caption="Transactions"
+        columns={columns}
+        rows={rows}
+        rowKey={tableRowKey}
+        rowLabel={(item) => item.row.description.primary}
+        rowExpanded={(item) => {
+          const group = groupOf(item)
+          return group === null ? undefined : expanded.has(group.rowId)
+        }}
+        onRowKeyDown={(item, event) => {
+          const group = groupOf(item)
+          if (group === null) return
+          if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
+          if ((event.key === "ArrowRight") === expanded.has(group.rowId)) return
+          event.preventDefault()
+          onToggleExpanded(group.rowId)
+        }}
+        currentRowKey={currentRowKey}
+        selection={tableSelection}
+        onRowActivate={(item) => {
+          const group = groupOf(item)
+          if (group !== null) {
+            onOpenGroup(group.groupId)
+            return
+          }
+          if (!isGroupRow(item.row)) onOpenTransaction(item.row.transactionId)
+        }}
+        band={(item, previous) =>
+          item.kind === "row" &&
+          (previous?.kind !== "row" || previous.band.key !== item.band.key) ? (
+            <BandContent band={item.band} complete={isComplete(item.band)} />
+          ) : null
+        }
+        childRows={(item) => {
+          const group = groupOf(item)
+          return group !== null && expanded.has(group.rowId)
+            ? group.children.map((child) => ({
+                kind: "child" as const,
+                row: child,
+                parent: group,
+              }))
+            : undefined
+        }}
+      />
+    </div>
+  )
+}
+
+export function LedgerFooter({
   loadedCount,
   totalResults,
   hasNextPage,
   isFetchingNextPage,
+  loadFailed,
   onLoadMore,
-  groupRowOffer,
-}: LedgerTableProps) {
-  const cells = ledgerCellCount(columns)
-  const allRowIds = useMemo(
-    () => pivot.groups.flatMap((group) => group.rows.map((row) => row.rowId)),
-    [pivot.groups]
-  )
-  const allSelected = useMemo(
-    () =>
-      allRowIds.length > 0 &&
-      allRowIds.every((rowId) => selection.isSelected(rowId)),
-    [allRowIds, selection]
-  )
-
-  return (
-    <>
-      <DataTable
-        aria-label="Transactions"
-        columns={LEDGER_COLUMNS[columns.banding]}
-        gap={LEDGER_GAP[columns.banding]}
-        padding={LEDGER_PADDING}
-      >
-        <DataTableHead>
-          <DataTableHeaderRow>
-            {columns.select ? (
-              <DataTableHeaderCell>
-                <Checkbox
-                  aria-label="Select every loaded transaction"
-                  checked={allSelected}
-                  onCheckedChange={() => {
-                    selection.setMany(allRowIds, !allSelected)
-                  }}
-                />
-              </DataTableHeaderCell>
-            ) : null}
-            {columns.glyph ? <DataTableHeaderCell /> : null}
-            <DataTableHeaderCell>Description</DataTableHeaderCell>
-            {columns.date ? (
-              <DataTableHeaderCell>Date</DataTableHeaderCell>
-            ) : null}
-            {columns.type ? (
-              <DataTableHeaderCell>Type</DataTableHeaderCell>
-            ) : null}
-            {columns.account ? (
-              <DataTableHeaderCell>Account</DataTableHeaderCell>
-            ) : null}
-            {columns.category ? (
-              <DataTableHeaderCell>Category</DataTableHeaderCell>
-            ) : null}
-            <DataTableHeaderCell numeric>Amount</DataTableHeaderCell>
-          </DataTableHeaderRow>
-        </DataTableHead>
-
-        <DataTableBody>
-          {pivot.groups.map((group) => (
-            <BandGroup
-              key={group.key}
-              group={group}
-              cells={cells}
-              columns={columns}
-              selection={selection}
-              categoryName={categoryName}
-              onMarkReviewed={onMarkReviewed}
-              onOpenTransaction={onOpenTransaction}
-              onOpenGroup={onOpenGroup ?? onOpenTransaction}
-              expanded={expanded}
-              onToggleExpanded={onToggleExpanded}
-              loadedCount={loadedCount}
-              scope={bandScope(group, pivot, hasNextPage)}
-              {...(groupRowOffer === undefined ? {} : { groupRowOffer })}
-            />
-          ))}
-        </DataTableBody>
-      </DataTable>
-
-      <InfiniteLoadFooter
-        hasNextPage={hasNextPage}
-        isFetchingNextPage={isFetchingNextPage}
-        onLoadMore={onLoadMore}
-        label="Load more rows"
-        note={
-          totalResults === undefined ? (
-            <>
-              <Figure
-                value={loadedCount}
-                kind="plain"
-                intent="meta"
-                size="micro"
-              />{" "}
-              loaded
-            </>
-          ) : (
-            <>
-              <Figure
-                value={loadedCount}
-                kind="plain"
-                intent="meta"
-                size="micro"
-              />{" "}
-              of{" "}
-              <Figure
-                value={totalResults}
-                kind="plain"
-                intent="meta"
-                size="micro"
-              />{" "}
-              loaded
-            </>
-          )
-        }
-      />
-    </>
-  )
-}
-
-function BandGroup({
-  group,
-  cells,
-  columns,
-  selection,
-  categoryName,
-  onMarkReviewed,
-  onOpenTransaction,
-  onOpenGroup,
-  expanded,
-  onToggleExpanded,
-  loadedCount,
-  scope,
-  groupRowOffer,
 }: {
-  group: PivotGroup
-  cells: number
-  columns: LedgerColumns
-  selection: LedgerSelection
-  categoryName: CategoryNameResolver
-  onMarkReviewed: (transactionIds: readonly string[]) => void
-  onOpenTransaction: (transactionId: TransactionId) => void
-  onOpenGroup: (groupId: TransactionGroupId) => void
-  expanded: ReadonlySet<string>
-  onToggleExpanded: (rowId: string) => void
   loadedCount: number
-  scope: BandScope
-  groupRowOffer?: GroupRowOfferResolver
+  totalResults: number | undefined
+  hasNextPage: boolean
+  isFetchingNextPage: boolean
+  loadFailed: boolean
+  onLoadMore: () => Promise<void>
 }) {
+  const button = useRef<HTMLButtonElement>(null)
+  // The sentinel presses the button rather than fetching itself, so both paths show the
+  // button's own pending state. After a failure only the button retries.
+  const sentinel = useLoadMoreSentinel<HTMLSpanElement>({
+    enabled: hasNextPage && !isFetchingNextPage && !loadFailed,
+    onLoadMore: () => {
+      button.current?.click()
+    },
+  })
+
   return (
-    <>
-      <DayBandRow
-        span={cells}
-        data-band={group.key}
-        data-scope={scope}
-        label={group.label}
-        date={group.meta}
-        net={
-          <BandTotals group={group} scope={scope} loadedCount={loadedCount} />
-        }
-      />
-      {group.rows.map((row) =>
-        isGroupRow(row) ? (
-          <LedgerGroupRowView
-            key={row.rowId}
-            row={row}
-            columns={columns}
-            selection={selection}
-            categoryName={categoryName}
-            expanded={expanded.has(row.rowId)}
-            onToggleExpanded={() => {
-              onToggleExpanded(row.rowId)
-            }}
-            onOpen={onOpenGroup}
-            onOpenChild={onOpenTransaction}
-            offer={groupRowOffer?.(row) ?? null}
-          />
-        ) : (
-          <LedgerTransactionRowView
-            key={row.rowId}
-            row={row}
-            columns={columns}
-            selection={selection}
-            categoryName={categoryName}
-            onMarkReviewed={onMarkReviewed}
-            onOpen={onOpenTransaction}
-          />
-        )
-      )}
-    </>
+    <div data-slot="ledger-footer">
+      <p>
+        {hasNextPage && totalResults !== undefined
+          ? `${formatCount(loadedCount)} of ${countOf(totalResults, "transaction")}`
+          : countOf(loadedCount, "transaction")}
+      </p>
+      {loadFailed ? (
+        <p role="alert">Sverto could not load more transactions.</p>
+      ) : null}
+      {hasNextPage ? (
+        <>
+          <Button ref={button} data-size="sm" onClick={onLoadMore}>
+            Load more
+          </Button>
+          <span ref={sentinel} aria-hidden data-slot="load-more-sentinel" />
+        </>
+      ) : null}
+    </div>
   )
 }

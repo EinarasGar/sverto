@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 
+import type { GroupTransactionItem } from "@/api"
+
 import type { LedgerGroupRow, LedgerTransactionRow } from "../api"
 import { toGroupRow, toLookupIndex, toTransactionRow } from "../api"
 import {
@@ -9,11 +11,10 @@ import {
   lookupTables,
   regular,
 } from "../api/fixtures"
-import type { GroupTransactionItem } from "@/api"
 
 import {
   CATEGORY_REQUIRED,
-  DATE_UNREADABLE,
+  DATE_REQUIRED,
   DESCRIPTION_REQUIRED,
   MEMBERS_TOO_FEW,
 } from "./copy"
@@ -49,12 +50,23 @@ function group(): LedgerGroupRow {
 }
 
 describe("seedGroupDraft", () => {
-  it("takes the latest of the members' dates", () => {
+  it("takes the latest of the members' dates and keeps its exact timestamp", () => {
     const draft = seedGroupDraft(
       [row("tx-a", { date: DAY - 86_400 }), row("tx-b", { date: DAY })],
       NOW
     )
-    expect(draft.date).toBe(DAY)
+    expect(
+      resolveGroupDraft({ ...draft, description: "Shop" }, "create")?.date
+    ).toBe(DAY)
+  })
+
+  it("sends local midnight once the day is changed", () => {
+    const draft = seedGroupDraft([row("tx-a"), row("tx-b")], NOW)
+    const resolved = resolveGroupDraft(
+      { ...draft, date: "2026-03-04" },
+      "create"
+    )
+    expect(resolved?.date).toBe(new Date(2026, 2, 4).getTime() / 1000)
   })
 
   it("carries a description over only when every member shares it", () => {
@@ -87,8 +99,7 @@ describe("seedGroupDraft", () => {
   it("falls back to today when nothing is picked yet", () => {
     const draft = seedGroupDraft([], NOW)
     expect(draft.members).toHaveLength(0)
-    expect(draft.date).not.toBeNull()
-    expect(new Date((draft.date ?? 0) * 1000).toDateString()).toBe(
+    expect(new Date(`${draft.date}T00:00:00`).toDateString()).toBe(
       NOW.toDateString()
     )
   })
@@ -107,13 +118,10 @@ describe("groupDraftErrors", () => {
     ).toBe(DESCRIPTION_REQUIRED)
   })
 
-  it("refuses a date it could not read", () => {
-    expect(
-      groupDraftErrors(
-        { ...valid, dateText: "when pigs fly", date: null },
-        "create"
-      ).date
-    ).toBe(DATE_UNREADABLE)
+  it("refuses a missing date", () => {
+    expect(groupDraftErrors({ ...valid, date: "" }, "create").date).toBe(
+      DATE_REQUIRED
+    )
   })
 
   it("refuses a group with no category", () => {
@@ -150,15 +158,17 @@ describe("member editing", () => {
 describe("projectedGroup", () => {
   it("sends the whole membership, existing rows first", () => {
     const target = group()
-    const draft = seedAddDraft(target, [row("tx-new")])
-    const resolved = resolveGroupDraft(draft, "add")
-    expect(resolved).not.toBeNull()
-    if (resolved === null) return
+    const resolved = resolveGroupDraft(
+      seedAddDraft(target, [row("tx-new")]),
+      "add"
+    )
+    if (resolved === null) throw new Error("draft should resolve")
 
     const projected = projectedGroup(target, resolved)
     expect(projected.transactions.map((child) => child.transaction_id)).toEqual(
       ["tx-held", "tx-new"]
     )
+    expect(projected.date).toBe(target.raw.date)
     expect(addedMemberIds(target, resolved)).toEqual(["tx-new"])
   })
 
@@ -173,15 +183,5 @@ describe("projectedGroup", () => {
         (child) => child.transaction_id
       )
     ).toEqual(["tx-held", "tx-new"])
-  })
-
-  it("carries the edited description, date and category onto the group", () => {
-    const target = group()
-    const resolved = resolveGroupDraft(
-      { ...seedAddDraft(target, [row("tx-new")]), description: "Renamed" },
-      "add"
-    )
-    if (resolved === null) throw new Error("draft should resolve")
-    expect(projectedGroup(target, resolved).description).toBe("Renamed")
   })
 })

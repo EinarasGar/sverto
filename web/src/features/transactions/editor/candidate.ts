@@ -8,7 +8,6 @@ import { TRANSACTION_TYPE_CONFIG } from "@/lib/domain/transaction-types"
 
 import type { EditorDraft } from "./draft"
 import {
-  emptyDraft,
   magnitudeOf,
   signedAmountOf,
   slotKeyOfField,
@@ -25,12 +24,8 @@ type WireWithEntryIds<T extends TransactionTypeTag> = Extract<
   { type: T }
 >
 
-/**
- * Every wire field of a type, with the leaves widened to `unknown` so a half-filled draft
- * can be assembled before it is valid. Required keys are what carries the guarantee: a
- * type whose payload gains a field, or a fourteenth type, cannot be assembled until this
- * module names it.
- */
+// Leaves are `unknown` so a half-filled draft assembles; the required keys make a new wire
+// field or type fail to compile here.
 export type TransactionCandidate<T extends TransactionTypeTag> = {
   readonly [K in keyof WireInput<T>]-?: K extends "type" ? T : unknown
 }
@@ -43,11 +38,8 @@ type SameKeys<A, B> = [keyof A] extends [keyof B]
 
 type AllTrue<T extends Record<string, true>> = T
 
-/**
- * The update payload reuses the create candidate with `entry_id` added to each entry.
- * That is only sound while the two wire shapes carry the same field names, which this
- * asserts per type at compile time.
- */
+// The update payload is the create candidate plus `entry_id`s, sound only while both wire
+// shapes share field names.
 export type EntryIdKeyParity = AllTrue<{
   [T in TransactionTypeTag]: SameKeys<WireInput<T>, WireWithEntryIds<T>>
 }>
@@ -210,18 +202,8 @@ export function buildCandidate<T extends TransactionTypeTag>(
   })
 }
 
-export function candidateFieldNames(type: TransactionTypeTag): string[] {
-  const draft = emptyDraft({ date: 0, dateText: "", type })
-  return Object.keys(buildCandidate(type, draft)).sort((a, b) =>
-    a.localeCompare(b)
-  )
-}
-
-/**
- * SAFETY: the candidate carries exactly the wire field names of `type` (enforced by
- * `TransactionCandidate`) and, with `withEntryIds`, an `entry_id` on every entry and fee.
- * `EntryIdKeyParity` asserts the two payload shapes share those field names per type.
- */
+// SAFETY: `TransactionCandidate` pins the wire field names and `EntryIdKeyParity` asserts
+// the update shape shares them.
 export function buildUpdatePayload(
   type: TransactionTypeTag,
   draft: EditorDraft

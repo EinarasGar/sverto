@@ -20,17 +20,5 @@ export default defineConfig({
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     css: false,
     restoreMocks: true,
-    coverage: {
-      provider: "v8",
-      reportsDirectory: "./coverage",
-      include: ["src/**/*.{ts,tsx}"],
-      exclude: [
-        "src/api/**",
-        "src/routeTree.gen.ts",
-        "src/components/ui/**",
-        "src/test/**",
-        "src/**/*.{test,spec}.{ts,tsx}",
-      ],
-    },
   },
 })

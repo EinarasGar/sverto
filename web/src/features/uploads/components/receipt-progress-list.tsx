@@ -1,17 +1,14 @@
-import { CheckCircle2, FileWarning, ScanLine } from "lucide-react"
+import { Button } from "@ui-sdk/react/button"
 
 import type { IdentifiableQuickUploadResponse } from "@/api"
-import { cn } from "@/lib/utils"
-import { Truncate } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
+import { Row, Stack } from "@/components/primitives"
 import {
   isReceiptFailed,
   isReceiptReady,
-  QUICK_UPLOAD_STATUS,
-} from "@/features/transactions/review/api"
+} from "@/features/transactions/pending/api"
+import { formatDateTimeStamp } from "@/lib/format"
 
-import { RECEIPT_READY_NOTE, receiptStepLabel } from "../copy"
+import { receiptStepLabel } from "../copy"
 
 function receiptTitle(upload: IdentifiableQuickUploadResponse): string {
   const data: unknown = upload.proposal_data
@@ -21,77 +18,49 @@ function receiptTitle(upload: IdentifiableQuickUploadResponse): string {
       return description
     }
   }
-  return "Receipt"
+  return `Receipt, ${formatDateTimeStamp(upload.created_at)}`
 }
 
-function ReceiptGlyph({ upload }: { upload: IdentifiableQuickUploadResponse }) {
-  if (isReceiptFailed(upload)) {
-    return <FileWarning aria-hidden className="size-4 text-negative" />
-  }
-  if (isReceiptReady(upload)) {
-    return <CheckCircle2 aria-hidden className="size-4 text-positive" />
-  }
-  if (upload.status === QUICK_UPLOAD_STATUS.processing) {
-    return <Spinner className="size-4 text-brand" />
-  }
-  return <ScanLine aria-hidden className="size-4 text-ink-3" />
+function receiptStatus(
+  upload: IdentifiableQuickUploadResponse,
+  step: string | undefined
+): string {
+  if (isReceiptFailed(upload)) return "Myra could not read this receipt."
+  if (isReceiptReady(upload)) return "Ready in Transactions"
+  return step === undefined ? "Waiting for Myra" : receiptStepLabel(step)
 }
 
-export function ReceiptProgressRow({
+function ReceiptProgressRow({
   upload,
   step,
-  failure,
   onRetry,
   onDiscard,
   busy = false,
 }: {
   upload: IdentifiableQuickUploadResponse
   step?: string | undefined
-  failure?: string | undefined
   onRetry: () => void
   onDiscard: () => void
   busy?: boolean
 }) {
-  const failed = isReceiptFailed(upload)
-  const ready = isReceiptReady(upload)
-  const note = failed
-    ? (failure ?? "Myra could not read this one.")
-    : ready
-      ? RECEIPT_READY_NOTE
-      : step === undefined
-        ? "Queued for Myra"
-        : receiptStepLabel(step)
-
   return (
-    <li
-      data-slot="receipt-progress-row"
-      data-status={upload.status}
-      className="flex min-w-0 items-center gap-[11px] rounded-md border border-border px-[13px] py-[10px]"
-    >
-      <ReceiptGlyph upload={upload} />
-      <div className="min-w-0 flex-1">
-        <Truncate
-          text={receiptTitle(upload)}
-          className="block text-[12.5px] leading-[1.35] font-medium text-ink"
-        />
-        <Truncate
-          text={note}
-          className={cn(
-            "mt-[2px] block text-[11px] leading-[1.45]",
-            failed ? "text-negative" : ready ? "text-positive" : "text-ink-3"
-          )}
-        />
-      </div>
-      {failed ? (
-        <Button variant="outline" size="sm" disabled={busy} onClick={onRetry}>
-          Try again
-        </Button>
-      ) : null}
-      {failed || ready ? (
-        <Button variant="ghost" size="sm" disabled={busy} onClick={onDiscard}>
-          Discard
-        </Button>
-      ) : null}
+    <li data-slot="receipt-progress-row" data-status={upload.status}>
+      <Row justify="between" wrap>
+        <Stack gap={0}>
+          <span>{receiptTitle(upload)}</span>
+          <span role="status">{receiptStatus(upload, step)}</span>
+        </Stack>
+        {isReceiptFailed(upload) ? (
+          <Row>
+            <Button disabled={busy} onClick={onRetry}>
+              Try again
+            </Button>
+            <Button disabled={busy} onClick={onDiscard}>
+              Discard
+            </Button>
+          </Row>
+        ) : null}
+      </Row>
     </li>
   )
 }
@@ -99,7 +68,6 @@ export function ReceiptProgressRow({
 export function ReceiptProgressList({
   uploads,
   steps,
-  failures,
   onRetry,
   onDiscard,
   busy = false,
@@ -107,7 +75,6 @@ export function ReceiptProgressList({
 }: {
   uploads: readonly IdentifiableQuickUploadResponse[]
   steps: Readonly<Record<string, string>>
-  failures: Readonly<Record<string, string>>
   onRetry: (quickUploadId: string) => void
   onDiscard: (quickUploadId: string) => void
   busy?: boolean
@@ -115,26 +82,23 @@ export function ReceiptProgressList({
 }) {
   if (uploads.length === 0) return null
   return (
-    <ul
-      data-slot="receipt-progress-list"
-      aria-label={label}
-      className="flex flex-col gap-[8px]"
-    >
-      {uploads.map((upload) => (
-        <ReceiptProgressRow
-          key={upload.id}
-          upload={upload}
-          step={steps[upload.id]}
-          failure={failures[upload.id]}
-          busy={busy}
-          onRetry={() => {
-            onRetry(upload.id)
-          }}
-          onDiscard={() => {
-            onDiscard(upload.id)
-          }}
-        />
-      ))}
-    </ul>
+    <div data-slot="receipt-progress-list">
+      <Stack gap={3} render={<ul aria-label={label} />}>
+        {uploads.map((upload) => (
+          <ReceiptProgressRow
+            key={upload.id}
+            upload={upload}
+            step={steps[upload.id]}
+            busy={busy}
+            onRetry={() => {
+              onRetry(upload.id)
+            }}
+            onDiscard={() => {
+              onDiscard(upload.id)
+            }}
+          />
+        ))}
+      </Stack>
+    </div>
   )
 }

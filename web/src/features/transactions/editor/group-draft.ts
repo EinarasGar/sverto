@@ -2,11 +2,10 @@ import type { GroupTransactionItem } from "@/api"
 
 import type { LedgerGroupRow } from "../api"
 
-import { formatEditorDate, parseEditorDate } from "./date-input"
+import { parseEditorDate } from "./date-input"
 import {
   CATEGORY_REQUIRED,
   DATE_REQUIRED,
-  DATE_UNREADABLE,
   DESCRIPTION_REQUIRED,
   DESCRIPTION_TOO_LONG,
   GROUP_DESCRIPTION_MAX,
@@ -14,7 +13,6 @@ import {
 
 export interface GroupEditorDraft {
   readonly description: string
-  readonly dateText: string
   readonly date: number | null
   readonly categoryId: number | null
 }
@@ -26,7 +24,6 @@ export type GroupEditorErrors = Partial<Record<GroupEditorField, string>>
 export function groupEditorDraft(group: LedgerGroupRow): GroupEditorDraft {
   return {
     description: group.raw.description,
-    dateText: formatEditorDate(group.raw.date),
     date: group.raw.date,
     categoryId: group.raw.category_id,
   }
@@ -34,10 +31,10 @@ export function groupEditorDraft(group: LedgerGroupRow): GroupEditorDraft {
 
 export function withGroupDate(
   draft: GroupEditorDraft,
-  dateText: string,
+  day: string,
   now: Date
 ): GroupEditorDraft {
-  return { ...draft, dateText, date: parseEditorDate(dateText, now).date }
+  return { ...draft, date: parseEditorDate(day, now).date }
 }
 
 export function groupEditorErrors(draft: GroupEditorDraft): GroupEditorErrors {
@@ -48,8 +45,7 @@ export function groupEditorErrors(draft: GroupEditorDraft): GroupEditorErrors {
   else if (description.length > GROUP_DESCRIPTION_MAX)
     errors.description = DESCRIPTION_TOO_LONG
 
-  if (draft.dateText.trim() === "") errors.date = DATE_REQUIRED
-  else if (draft.date === null) errors.date = DATE_UNREADABLE
+  if (draft.date === null) errors.date = DATE_REQUIRED
 
   if (draft.categoryId === null) errors.category = CATEGORY_REQUIRED
 
@@ -71,11 +67,8 @@ export function isGroupEditorDraftDirty(
   )
 }
 
-/**
- * `PUT /transactions/groups/{id}` takes the whole group and deletes any member its
- * `transactions` array omits, so the children are carried across by reference: the editor
- * has no control that could change one, and passing the same array makes that checkable.
- */
+// The group PUT deletes any member its `transactions` omits, so the children are passed
+// through by reference.
 export function editedGroup(
   group: LedgerGroupRow,
   draft: GroupEditorDraft

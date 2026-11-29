@@ -22,10 +22,11 @@ export {
 
 export type { NativeFigureProps } from "./amounts"
 export {
+  counterAmount,
   legDirection,
-  nativeDirection,
   nativeFigureProps,
   sumByAsset,
+  unitPriceOf,
 } from "./amounts"
 
 export type { LookupIndex } from "./lookup"
@@ -34,7 +35,6 @@ export {
   mergeLookupIndexes,
   resolveAccount,
   resolveAsset,
-  resolveCategory,
   toLookupIndex,
 } from "./lookup"
 
@@ -43,23 +43,24 @@ export { asTransaction, isGroupItem } from "./narrow"
 export type { RawLeg } from "./legs"
 export { rawLegs, transactionCategoryId } from "./legs"
 
-export { describeGroup, describeTransaction } from "./descriptions"
+export {
+  describeGroup,
+  describeTransaction,
+  FEE_TYPES,
+  feeTypeLabel,
+} from "./descriptions"
 
 export {
   groupRowsByDay,
+  ledgerCurrencyAmounts,
   toGroupRow,
   toLedgerRows,
   toTransactionRow,
   toTransactionRows,
 } from "./normalise"
 
-export type {
-  LedgerFilterCapability,
-  LedgerFilterKey,
-  LedgerFilterToken,
-  LedgerQueryPlan,
-} from "./filters"
-export { LEDGER_FILTER_SUPPORT, planLedgerQuery, tokenLabel } from "./filters"
+export type { LedgerFilterToken, LedgerQueryPlan } from "./filters"
+export { planLedgerQuery } from "./filters"
 
 export type {
   LedgerQueryInput,
@@ -69,16 +70,16 @@ export type {
 export {
   accountLedgerInfiniteQueryOptions,
   combinedLedgerInfiniteQueryOptions,
-  fetchLedgerPage,
   individualLedgerInfiniteQueryOptions,
   LEDGER_PAGE_SIZE,
   transactionDetailQueryOptions,
+  transactionGroupQueryOptions,
   useLedger,
   useTransactionDetail,
+  useTransactionGroup,
 } from "./queries"
 
 export type {
-  AddToGroupVariables,
   ApplyVisibilityOptions,
   ApplyVisibilityVariables,
   DeleteTransactionGroupVariables,
@@ -108,17 +109,13 @@ export {
 export type {
   VisibilityIntent,
   VisibilityPlan,
-  VisibilityRefusal,
   VisibilitySubject,
   VisibilityTransition,
   VisibilityWrite,
 } from "./visibility"
 export {
-  HIDING_AN_UNREVIEWED_ROW,
   inverseIntent,
   planVisibility,
-  refusedCount,
-  VISIBILITY_INTENTS,
   visibilityTransition,
   writtenSubjects,
 } from "./visibility"

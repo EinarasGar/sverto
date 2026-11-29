@@ -1,7 +1,7 @@
 import { AxiosError, AxiosHeaders } from "axios"
 import { describe, expect, it } from "vitest"
 
-import { hasFieldError, toFieldErrors, toFormErrors } from "./fields"
+import { toFieldErrors, toFormErrors } from "./fields"
 import {
   interpretFieldMessage,
   SERDE_FALLBACK_MESSAGES,
@@ -67,18 +67,6 @@ describe("toFieldErrors", () => {
 
   it("returns nothing for non-validation errors", () => {
     expect(toFieldErrors(new Error("boom"))).toEqual({})
-  })
-
-  it("answers hasFieldError", () => {
-    const error = validation([
-      {
-        field: "original_name",
-        message: "File name must be between 1 and 255 characters.",
-      },
-    ])
-
-    expect(hasFieldError(error, "original_name")).toBe(true)
-    expect(hasFieldError(error, "mime_type")).toBe(false)
   })
 })
 

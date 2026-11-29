@@ -1,17 +1,13 @@
 import type { ShellWidth } from "@/components/layout/breakpoints"
 
-export type HeroChartSize = "default" | "tall" | "compact"
+export type HeroChartSize = "default" | "tall"
 
-export const HERO_CHART_FULL_HEIGHTS: Record<HeroChartSize, number> = {
+const HERO_CHART_FULL_HEIGHTS: Record<HeroChartSize, number> = {
   default: 164,
   tall: 180,
-  compact: 140,
 }
 
-export const HERO_CHART_HEIGHT_LADDER: Record<
-  Exclude<ShellWidth, "full">,
-  number
-> = {
+const HERO_CHART_HEIGHT_LADDER: Record<Exclude<ShellWidth, "full">, number> = {
   tight: 150,
   stacked: 130,
   phone: 104,

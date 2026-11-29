@@ -21,17 +21,7 @@ export const CHART_PERIOD_LABELS: Record<ChartPeriod, string> = {
   "3m": "3M",
   "6m": "6M",
   "1y": "1Y",
-  all: "ALL",
-}
-
-export const CHART_PERIOD_TITLES: Record<ChartPeriod, string> = {
-  "1d": "Last 24 hours",
-  "1w": "Last week",
-  "1m": "Last month",
-  "3m": "Last 3 months",
-  "6m": "Last 6 months",
-  "1y": "Last year",
-  all: "All time",
+  all: "All",
 }
 
 export function isChartPeriod(value: unknown): value is ChartPeriod {

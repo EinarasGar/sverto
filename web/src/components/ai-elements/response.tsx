@@ -1,42 +1,36 @@
 import { memo } from "react"
 import { cjk } from "@streamdown/cjk"
-import { math } from "@streamdown/math"
-import { Streamdown, type PluginConfig } from "streamdown"
-
-import "katex/dist/katex.min.css"
-
-import { cn } from "@/lib/utils"
+import { defaultRehypePlugins, Streamdown, type PluginConfig } from "streamdown"
 
 import { markdownComponents } from "./markdown-components"
 import { markdownUrlTransform } from "./markdown-url"
 
-const PLUGINS: PluginConfig = { cjk, math }
+const PLUGINS: PluginConfig = { cjk }
+
+// Streamdown's harden step turns a link or image our URL transform refused into
+// "[blocked]" text before our components see it; they render the text alone.
+const REHYPE_PLUGINS = Object.entries(defaultRehypePlugins)
+  .filter(([name]) => name !== "harden")
+  .map(([, plugin]) => plugin)
 
 export interface ResponseProps {
   children: string
   streaming?: boolean
-  className?: string
 }
 
 export const Response = memo(
-  function Response({ children, streaming = false, className }: ResponseProps) {
+  function Response({ children, streaming = false }: ResponseProps) {
     return (
-      <div
-        data-slot="markdown"
-        className={cn(
-          "min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-          className
-        )}
-      >
+      <div data-slot="markdown">
         <Streamdown
           mode={streaming ? "streaming" : "static"}
           parseIncompleteMarkdown
-          controls={false}
-          lineNumbers={false}
-          components={markdownComponents}
-          urlTransform={markdownUrlTransform}
-          plugins={PLUGINS}
           isAnimating={streaming}
+          controls={false}
+          urlTransform={markdownUrlTransform}
+          components={markdownComponents}
+          plugins={PLUGINS}
+          rehypePlugins={REHYPE_PLUGINS}
         >
           {children}
         </Streamdown>
@@ -44,7 +38,5 @@ export const Response = memo(
     )
   },
   (previous, next) =>
-    previous.children === next.children &&
-    previous.streaming === next.streaming &&
-    previous.className === next.className
+    previous.children === next.children && previous.streaming === next.streaming
 )

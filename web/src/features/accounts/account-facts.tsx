@@ -1,148 +1,116 @@
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
+import { Button } from "@ui-sdk/react/button"
 
-import type { AccountIdentifier, AccountIdentifierKind } from "@/api"
+import type { AccountIdentifier } from "@/api"
 import { Figure } from "@/components/figure"
 import {
-  focusRing,
-  Panel,
-  PanelFootnote,
-  PanelHeader,
-  PanelTitle,
-  Truncate,
+  DescriptionList,
+  Row,
+  Section,
+  type DescriptionItem,
 } from "@/components/primitives"
-import { mockAccountMetadata, MockBadge, mockAttributes } from "@/lib/mock"
-import { cn } from "@/lib/utils"
+import type {
+  AccountHoldings,
+  PortfolioOverviewView,
+} from "@/features/portfolio/api"
+import { isCurrencyAssetType } from "@/lib/domain/refs"
+import { formatPercent } from "@/lib/format"
 
+import { IDENTIFIER_KIND_LABELS } from "./account-form"
 import type { AccountDetail } from "./api"
-import { maskIdentifier } from "./presentation"
+import { holdingsBalance, maskIdentifier } from "./presentation"
 
-const METADATA_MOCK = "accounts.financial-metadata"
-
-const IDENTIFIER_LABELS: Record<AccountIdentifierKind, string> = {
-  card_last4: "Card",
-  account_number: "Account number",
-  iban: "IBAN",
-}
-
-function Row({
-  label,
-  value,
-  children,
-  action,
-  mocked = false,
-}: {
-  label: string
-  value?: string
-  children: ReactNode
-  action?: ReactNode
-  mocked?: boolean
-}) {
-  return (
-    <div
-      className="flex items-center gap-4 border-b border-border px-[18px] py-[13px] last:border-b-0"
-      {...(mocked ? mockAttributes(METADATA_MOCK) : {})}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-[6px] text-[9.5px] leading-none font-semibold tracking-[0.1em] text-ink-3 uppercase">
-          {label}
-          {mocked ? <MockBadge id={METADATA_MOCK} /> : null}
-        </div>
-        <div className="mt-[7px] font-mono text-[12.5px] leading-none text-ink">
-          {value === undefined ? (
-            <span className="block truncate">{children}</span>
-          ) : (
-            <Truncate text={value} className="block">
-              {children}
-            </Truncate>
-          )}
-        </div>
-      </div>
-      {action === undefined ? null : <div className="flex-none">{action}</div>}
-    </div>
-  )
-}
-
-function IdentifierRow({ identifier }: { identifier: AccountIdentifier }) {
+function IdentifierValue({ identifier }: { identifier: AccountIdentifier }) {
   const [revealed, setRevealed] = useState(false)
 
+  if (identifier.kind === "card_last4") return maskIdentifier(identifier)
+
   return (
-    <Row
-      label={IDENTIFIER_LABELS[identifier.kind]}
-      value={revealed ? identifier.value : maskIdentifier(identifier)}
-      action={
-        <button
-          type="button"
-          onClick={() => {
-            setRevealed((previous) => !previous)
-          }}
-          className={cn(
-            "text-[11.5px] leading-none font-semibold text-brand outline-none",
-            focusRing.chip
-          )}
-        >
-          {revealed ? "Hide" : "Reveal"}
-        </button>
-      }
-    >
-      {revealed ? identifier.value : maskIdentifier(identifier)}
+    <Row gap={2} wrap>
+      <span>{revealed ? identifier.value : maskIdentifier(identifier)}</span>
+      <Button
+        onClick={() => {
+          setRevealed((previous) => !previous)
+        }}
+      >
+        {revealed ? "Hide" : "Show"}
+        <span data-slot="visually-hidden">
+          {" "}
+          {IDENTIFIER_KIND_LABELS[identifier.kind]}
+        </span>
+      </Button>
     </Row>
   )
 }
 
-export function AccountFacts({ account }: { account: AccountDetail }) {
-  const metadata = mockAccountMetadata(account.name)
+export function AccountFacts({
+  account,
+  overview,
+  shared,
+}: {
+  account: AccountDetail
+  overview: PortfolioOverviewView
+  shared: AccountHoldings | undefined
+}) {
+  const { totals } = overview
+  const priced = overview.positions.some(
+    (position) => !isCurrencyAssetType(position.asset?.assetTypeId)
+  )
+
+  const items: DescriptionItem[] = [
+    ...(account.isJoint
+      ? [
+          {
+            id: "share",
+            term: `Your ${formatPercent(account.ownershipSharePercent, { scale: "percent", decimals: 0 })} share`,
+            details: <Figure value={holdingsBalance(shared)} />,
+          },
+        ]
+      : []),
+    ...(priced
+      ? [
+          {
+            id: "cost-basis",
+            term: "Cost basis",
+            details: <Figure value={totals.totalCostBasis} />,
+          },
+          {
+            id: "unrealised",
+            term: "Unrealised gain",
+            details: (
+              <Figure value={totals.unrealisedGains} intent="gainLoss" />
+            ),
+          },
+          {
+            id: "return",
+            term: "Return",
+            details: (
+              <Figure
+                value={totals.returnRatio}
+                kind="percent"
+                scale="ratio"
+                intent="gainLoss"
+              />
+            ),
+          },
+          {
+            id: "fees",
+            term: "Fees",
+            details: <Figure value={totals.totalFees} />,
+          },
+        ]
+      : []),
+    ...account.identifiers.map((identifier) => ({
+      id: `${identifier.kind}-${identifier.value}`,
+      term: IDENTIFIER_KIND_LABELS[identifier.kind],
+      details: <IdentifierValue identifier={identifier} />,
+    })),
+  ]
+  if (items.length === 0) return null
 
   return (
-    <Panel>
-      <PanelHeader>
-        <PanelTitle>Account</PanelTitle>
-      </PanelHeader>
-      <Row label="Type">
-        {account.accountTypeName}
-        <span className="text-ink-3">
-          {" · "}
-          {account.isLiability ? "liability" : "asset"}
-          {" · "}
-          {account.isLiquid ? "liquid" : "illiquid"}
-        </span>
-      </Row>
-      <Row label="Ownership share">
-        <Figure
-          value={account.ownershipSharePercent}
-          kind="percent"
-          scale="percent"
-          size="base"
-          className="text-[12.5px]"
-        />
-        {account.isJoint ? (
-          <span className="ms-2 font-sans text-[11px] text-ink-3">
-            joint — the rest belongs to someone else
-          </span>
-        ) : null}
-      </Row>
-      {metadata?.institution === undefined ? null : (
-        <Row label="Institution" value={metadata.institution} mocked>
-          {metadata.institution}
-        </Row>
-      )}
-      {metadata?.reference === undefined ? null : (
-        <Row label="Reference" value={metadata.reference} mocked>
-          {metadata.reference}
-        </Row>
-      )}
-      {account.identifiers.map((identifier) => (
-        <IdentifierRow
-          key={`${identifier.kind}-${identifier.value}`}
-          identifier={identifier}
-        />
-      ))}
-      <PanelFootnote>
-        Identifiers are how imported transactions get matched to this account.
-        They are stored encrypted and masked until you reveal them.
-        {account.isLiability
-          ? " A liability holds negative value, so paying it down raises your net worth and the chart climbs toward zero."
-          : ""}
-      </PanelFootnote>
-    </Panel>
+    <Section title="Details">
+      <DescriptionList items={items} />
+    </Section>
   )
 }

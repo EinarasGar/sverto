@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { assetOverviewFixture, VWRP } from "./fixtures"
-import { buildLotRows, buildLotTotals, monthsHeld, ratioOf } from "./lots"
+import { buildLotRows } from "./lots"
 
 const overview = assetOverviewFixture()
 const holding = overview.assetsById[VWRP]
@@ -18,9 +18,8 @@ describe("buildLotRows", () => {
     expect([...dates].sort((a, b) => a - b)).toEqual(dates)
   })
 
-  it("keeps a closed lot in the table and flags it", () => {
+  it("keeps a closed lot in the table", () => {
     const rows = buildLotRows(holding!, overview)
-    expect(rows[0]?.isClosed).toBe(true)
     expect(rows[0]?.lot.unitsRemaining).toBe(0)
   })
 
@@ -36,44 +35,5 @@ describe("buildLotRows", () => {
       lookups: { assetsById: {}, accountsById: {} },
     })
     expect(rows[0]?.accountLabel).toBe("Unknown account")
-  })
-})
-
-describe("buildLotTotals", () => {
-  const totals = buildLotTotals(holding!)
-
-  it("counts open and closed lots separately", () => {
-    expect(totals.lotCount).toBe(3)
-    expect(totals.openCount).toBe(2)
-    expect(totals.closedCount).toBe(1)
-  })
-
-  it("counts the events it can see rather than the ones the API never returns", () => {
-    expect(totals.lotsWithSales).toBe(1)
-    expect(totals.lotsChargedFees).toBe(3)
-    expect(totals.dividendLots).toBe(0)
-  })
-
-  it("carries the holding's own figures rather than re-deriving them", () => {
-    expect(totals.totalGains).toBe(holding!.totalGains)
-    expect(totals.averageUnitCost).toBe(holding!.averageUnitCost)
-    expect(totals.unitsRemaining).toBe(holding!.unitsRemaining)
-  })
-})
-
-describe("ratioOf", () => {
-  it("refuses to divide by a zero cost basis", () => {
-    expect(ratioOf(100, 0)).toBeNull()
-    expect(ratioOf(100, 400)).toBeCloseTo(0.25)
-  })
-})
-
-describe("monthsHeld", () => {
-  it("counts whole months from the oldest lot", () => {
-    expect(monthsHeld(Date.parse("2025-11-08"), new Date("2026-07-31"))).toBe(8)
-  })
-
-  it("has nothing to say without a lot", () => {
-    expect(monthsHeld(null, new Date())).toBeNull()
   })
 })

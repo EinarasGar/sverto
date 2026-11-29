@@ -6,6 +6,7 @@ import {
   formatDateTimeStamp,
   formatDayLabel,
   formatMonthStamp,
+  formatTimeAgo,
   formatTimeStamp,
   toDate,
 } from "./datetime"
@@ -151,5 +152,17 @@ describe("formatDayLabel", () => {
 
   it("renders an em dash for a missing date", () => {
     expect(formatDayLabel(null)).toBe(EM_DASH)
+  })
+})
+
+describe("formatTimeAgo", () => {
+  it("counts a date-only value in calendar days, a timestamp from the minute", () => {
+    expect(formatTimeAgo("2026-07-30", NOW)).toBe("today")
+    expect(formatTimeAgo("2026-07-29", NOW)).toBe("yesterday")
+    expect(formatTimeAgo(new Date(2026, 6, 30, 9, 7), NOW)).toBe(
+      "5 minutes ago"
+    )
+    expect(formatTimeAgo(new Date(2026, 6, 30, 0, 0), NOW)).toBe("9 hours ago")
+    expect(formatTimeAgo("2025-12-30", NOW)).toBe("7 months ago")
   })
 })

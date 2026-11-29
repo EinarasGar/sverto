@@ -4,29 +4,14 @@ export type {
   UsageWindowId,
   UsageWindowView,
 } from "./usage"
-export {
-  aiUsageQueryOptions,
-  buildAiUsage,
-  QUOTA_ATTENTION_RATIO,
-  QUOTA_CRITICAL_RATIO,
-  quotaTone,
-  useAiUsage,
-  useAiUsageSuspense,
-} from "./usage"
+export { aiUsageQueryOptions, buildAiUsage, useAiUsageSuspense } from "./usage"
 
 export type {
   ProviderCatalogueEntry,
   ProviderCredential,
   ProviderKind,
 } from "./providers"
-export {
-  isProviderKind,
-  PROVIDER_CATALOGUE,
-  PROVIDER_KINDS,
-  providerEntry,
-  providerMark,
-  providerName,
-} from "./providers"
+export { PROVIDER_CATALOGUE, PROVIDER_KINDS, providerName } from "./providers"
 
 export type {
   ConnectionStatus,
@@ -38,7 +23,6 @@ export {
   buildConnections,
   buildProviderAccounts,
   CONNECTION_STATUSES,
-  connectionStatusWord,
   connectionsQueryOptions,
   providerAccountsQueryOptions,
   toConnectionStatus,
@@ -73,13 +57,6 @@ export {
   useSyncBinding,
   useUpdateBinding,
 } from "./mutations"
-
-export type {
-  CurrencyOption,
-  CurrencyOptionsView,
-  CurrencyRateStatus,
-} from "./currencies"
-export { CURRENCY_OPTION_PAGE_SIZE, useCurrencyOptions } from "./currencies"
 
 export type { CreateExportVariables } from "./exports"
 export {

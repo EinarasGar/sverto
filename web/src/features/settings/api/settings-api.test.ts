@@ -3,12 +3,8 @@ import { describe, expect, it } from "vitest"
 import type { AiUsageResponse, ConnectorBinding } from "@/api"
 import { buildAccountConnectors } from "@/features/accounts/api"
 
-import {
-  buildConnections,
-  connectionStatusWord,
-  toConnectionStatus,
-} from "./connections"
-import { buildAiUsage, quotaTone } from "./usage"
+import { buildConnections, toConnectionStatus } from "./connections"
+import { buildAiUsage } from "./usage"
 
 function usage(overrides: Partial<AiUsageResponse> = {}): AiUsageResponse {
   return {
@@ -61,7 +57,6 @@ describe("buildAiUsage", () => {
       })
     )
     expect(view.windows[0]?.input.ratio).toBeNull()
-    expect(view.windows[0]?.peakRatio).toBeNull()
   })
 
   it("turns an unparseable reset stamp into null, never NaN", () => {
@@ -76,37 +71,12 @@ describe("buildAiUsage", () => {
     )
     expect(view.windows[0]?.resetAt).toBeNull()
   })
-
-  it("reports the worst bar across both windows", () => {
-    const view = buildAiUsage(usage())
-    expect(view.peakRatio).toBeCloseTo(412_400 / 600_000, 6)
-  })
-})
-
-describe("quotaTone", () => {
-  it("stays brand while there is room and escalates as it fills", () => {
-    expect(quotaTone(null)).toBe("brand")
-    expect(quotaTone(0.32)).toBe("brand")
-    expect(quotaTone(0.69)).toBe("attention")
-    expect(quotaTone(0.95)).toBe("negative")
-  })
 })
 
 describe("connection status", () => {
-  it("maps an unrecognised server status to a state the UI shouts about", () => {
+  it("maps an unrecognised server status to unknown", () => {
     expect(toConnectionStatus("something-new")).toBe("unknown")
-    expect(connectionStatusWord("unknown")).toBe("needsAttention")
-  })
-
-  it("never renders a revoked connection as quiet", () => {
-    expect(connectionStatusWord("revoked")).toBe("needsAttention")
-    expect(connectionStatusWord("error")).toBe("needsAttention")
-  })
-
-  it("keeps pending, paused and active distinct", () => {
-    expect(connectionStatusWord("pending_oauth")).toBe("pending")
-    expect(connectionStatusWord("paused")).toBe("paused")
-    expect(connectionStatusWord("active")).toBe("active")
+    expect(toConnectionStatus("revoked")).toBe("revoked")
   })
 })
 
@@ -158,8 +128,7 @@ describe("buildConnections", () => {
     expect(view.byId.c2?.bindings.map((b) => b.bindingId)).toEqual(["b3"])
   })
 
-  it("counts connections per provider so a card can say how many", () => {
-    expect(view.countByProvider).toEqual({ truelayer: 1, trading212: 1 })
+  it("counts every connection", () => {
     expect(view.count).toBe(2)
   })
 
@@ -176,11 +145,6 @@ describe("buildConnections", () => {
       "pa1",
       "pa2",
     ])
-  })
-
-  it("surfaces a failing binding as a count the rail can badge", () => {
-    expect(view.byId.c1?.needsAttentionCount).toBe(1)
-    expect(view.needsAttentionCount).toBe(1)
   })
 
   it("converts consent expiry to milliseconds and null when absent", () => {

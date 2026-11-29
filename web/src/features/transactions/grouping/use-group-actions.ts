@@ -12,6 +12,7 @@ import {
   addedToGroupToast,
   groupedToast,
   removedFromGroupToast,
+  removeFailedToast,
   returnedToGroupToast,
   undoFailedToast,
   ungroupedToast,
@@ -24,16 +25,21 @@ function provisionalGroupId(): string {
   return `provisional-group-${String(provisionalCount)}`
 }
 
+export interface GroupWriteOptions {
+  readonly onSuccess?: () => void
+  readonly onError?: (error: unknown) => void
+}
+
 export interface GroupActions {
   readonly createGroup: (
     resolved: ResolvedGroupDraft,
-    options?: { onSuccess?: () => void }
-  ) => void
+    options?: GroupWriteOptions
+  ) => Promise<boolean>
   readonly addToGroup: (
     group: LedgerGroupRow,
     resolved: ResolvedGroupDraft,
-    options?: { onSuccess?: () => void }
-  ) => void
+    options?: GroupWriteOptions
+  ) => Promise<boolean>
   readonly removeFromGroup: (
     row: LedgerTransactionRow,
     group: LedgerGroupRow
@@ -43,27 +49,20 @@ export interface GroupActions {
   readonly isRemoving: boolean
 }
 
-/**
- * Undo never deletes anything. Every one of these writes is reversed by moving transactions
- * back out of — or back into — a group, because deleting a group deletes the transactions
- * inside it and a reversal that destroys a row is not a reversal.
- */
+// Undo never deletes: deleting a group deletes the transactions inside it, so every reversal
+// moves transactions back out of, or back into, a group.
 export function useGroupActions(userId: UserId): GroupActions {
   const group = useGroupTransactions(userId)
   const add = useAddToGroup(userId)
   const remove = useRemoveFromGroup(userId)
 
   const detachAll = useCallback(
-    async (
-      groupId: string,
-      members: readonly LedgerTransactionRow[],
-      onDone: () => void
-    ) => {
+    async (groupId: string, members: readonly LedgerTransactionRow[]) => {
       try {
         for (const member of members) {
           await remove.mutateAsync({ groupId, transaction: member.raw })
         }
-        onDone()
+        ungroupedToast(members.length)
       } catch (error) {
         undoFailedToast(getErrorMessage(normalizeError(error)))
       }
@@ -72,43 +71,38 @@ export function useGroupActions(userId: UserId): GroupActions {
   )
 
   const createGroup = useCallback(
-    (
-      resolved: ResolvedGroupDraft,
-      options: { onSuccess?: () => void } = {}
-    ) => {
-      group.mutate(
-        {
+    async (resolved: ResolvedGroupDraft, options: GroupWriteOptions = {}) => {
+      const response = await group
+        .mutateAsync({
           provisionalGroupId: provisionalGroupId(),
           categoryId: resolved.categoryId,
           date: resolved.date,
           description: resolved.description,
           transactions: resolved.members.map((member) => member.raw),
+        })
+        .catch((error: unknown) => {
+          options.onError?.(error)
+          return null
+        })
+      if (response === null) return false
+      const created = response.group.group_id
+      groupedToast({
+        count: resolved.members.length,
+        onUndo: () => {
+          void detachAll(created, resolved.members)
         },
-        {
-          onSuccess: (response) => {
-            const created = response.group.group_id
-            groupedToast({
-              count: resolved.members.length,
-              description: resolved.description,
-              onUndo: () => {
-                void detachAll(created, resolved.members, () => {
-                  ungroupedToast(resolved.members.length)
-                })
-              },
-            })
-            options.onSuccess?.()
-          },
-        }
-      )
+      })
+      options.onSuccess?.()
+      return true
     },
     [group, detachAll]
   )
 
   const addToGroup = useCallback(
-    (
+    async (
       target: LedgerGroupRow,
       resolved: ResolvedGroupDraft,
-      options: { onSuccess?: () => void } = {}
+      options: GroupWriteOptions = {}
     ) => {
       const added = new Set(addedMemberIds(target, resolved))
       const addedMembers = resolved.members.filter((member) =>
@@ -116,26 +110,26 @@ export function useGroupActions(userId: UserId): GroupActions {
       )
       if (addedMembers.length === 0) {
         options.onSuccess?.()
-        return
+        return true
       }
 
-      add.mutate(
-        { group: projectedGroup(target, resolved) },
-        {
-          onSuccess: () => {
-            addedToGroupToast({
-              count: addedMembers.length,
-              description: resolved.description,
-              onUndo: () => {
-                void detachAll(target.groupId, addedMembers, () => {
-                  ungroupedToast(addedMembers.length)
-                })
-              },
-            })
-            options.onSuccess?.()
-          },
-        }
-      )
+      const saved = await add
+        .mutateAsync({ group: projectedGroup(target, resolved) })
+        .then(() => true)
+        .catch((error: unknown) => {
+          options.onError?.(error)
+          return false
+        })
+      if (!saved) return false
+      addedToGroupToast({
+        count: addedMembers.length,
+        description: resolved.description,
+        onUndo: () => {
+          void detachAll(target.groupId, addedMembers)
+        },
+      })
+      options.onSuccess?.()
+      return true
     },
     [add, detachAll]
   )
@@ -163,6 +157,9 @@ export function useGroupActions(userId: UserId): GroupActions {
                 )
               },
             })
+          },
+          onError: (error) => {
+            removeFailedToast(getErrorMessage(error))
           },
         }
       )

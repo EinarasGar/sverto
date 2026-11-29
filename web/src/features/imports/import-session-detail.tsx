@@ -1,28 +1,23 @@
-import { useState, type ReactNode } from "react"
-import { RotateCw, Trash2 } from "lucide-react"
+import { useState } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
+import { Button } from "@ui-sdk/react/button"
+import { LoaderCircleIcon } from "lucide-react"
 
 import type {
   ImportBankAccountSource,
-  ImportClassification,
   ImportFileSource,
-  ImportSessionCounts,
   ImportSessionDetailResponse,
 } from "@/api"
 import { useUserId } from "@/auth"
 import {
-  focusRing,
   PageHeader,
   PageHeaderBackLink,
-  Panel,
-  PanelFootnote,
-  PanelHeader,
-  PanelTitle,
+  Section,
+  Stack,
 } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
-import { EM_DASH, formatCount, formatDateTimeStamp } from "@/lib/format"
+import { ErrorState } from "@/components/states"
+import { countOf, formatDateTimeStamp } from "@/lib/format"
 import type { ImportSessionId } from "@/lib/query"
-import { cn } from "@/lib/utils"
 
 import type { ImportSessionParams } from "./api"
 import {
@@ -36,150 +31,74 @@ import { ImportBankSources } from "./import-bank-sources"
 import { ImportDeleteDialog } from "./import-delete-dialog"
 import { ImportFiles } from "./import-files"
 import { type BalanceAsk, ImportItems } from "./import-items"
-import { ImportPending } from "./import-pending"
 import { ImportQuestions } from "./import-questions"
-import { ImportStatusChip } from "./import-status-chip"
 import { importSessionTitle, useAccountNames } from "./session-title"
 import {
   acceptsFiles,
   BANK_SOURCE_COPY,
-  CLASSIFICATION_COPY,
   FILE_SOURCE_COPY,
   isFinished,
-  SESSION_STATUS_COPY,
+  type OpenInput,
   type SourceCopy,
 } from "./status"
 
-type CountKey = Exclude<keyof ImportSessionCounts, "staged_available">
-
-const COUNT_LABELS: Record<CountKey, string> = {
-  add: "To add",
-  amend: "To amend",
-  delete: "To delete",
-  skip: "Skipped",
-  unstageable: "Couldn't import",
-  pending: "Waiting on you",
-}
-
-function FactRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="border-b border-border px-[18px] py-[13px] last:border-b-0">
-      <div className="text-[9.5px] leading-none font-semibold tracking-[0.1em] text-ink-3 uppercase">
-        {label}
-      </div>
-      <div className="mt-[7px] text-[12.5px] leading-[1.4] text-ink">
-        {children}
-      </div>
-    </div>
-  )
-}
-
-function ClassificationFact({
-  params,
-  classification,
-}: {
-  params: ImportSessionParams
-  classification: ImportClassification
-}) {
-  const retry = useRetryImportClassification(params)
-  const copy = CLASSIFICATION_COPY[classification.status]
-
-  return (
-    <FactRow label="Categories">
-      <div data-slot="import-classification">
-        <div className="flex items-start justify-between gap-3">
-          <span className="text-ink-2">{copy.summary}</span>
-          <ImportStatusChip tone={copy.tone} label={copy.label} />
-        </div>
-        {classification.status === "failed" ? (
-          <div className="mt-2 flex items-start justify-between gap-3">
-            <span className="text-[11px] leading-[1.5] text-pretty text-negative">
-              {classification.error_message}
-            </span>
-            <button
-              type="button"
-              aria-label="Retry categorizing"
-              disabled={retry.isPending}
-              onClick={() => {
-                retry.mutate()
-              }}
-              className={cn(
-                "flex h-7 flex-none items-center gap-1 rounded-button px-2 text-[11px] font-medium text-ink-2 outline-none hover:bg-surface-2 hover:text-ink disabled:opacity-50",
-                focusRing.sm
-              )}
-            >
-              <RotateCw aria-hidden className="size-3.5" />
-              Retry
-            </button>
-          </div>
-        ) : null}
-      </div>
-    </FactRow>
-  )
-}
-
-function SessionFacts({
+// What the server is doing while the person waits. Nothing is shown once it is their turn:
+// the first section on the page is then the thing to do.
+function WorkingNotice({
   params,
   detail,
-  accountNames,
   sourceCopy,
 }: {
   params: ImportSessionParams
   detail: ImportSessionDetailResponse
-  accountNames: readonly string[]
   sourceCopy: SourceCopy
 }) {
-  const { session, counts } = detail
-  const unavailable = (key: CountKey) =>
-    !counts.staged_available && key !== "pending"
-  const proposal = (Object.keys(COUNT_LABELS) as CountKey[]).filter(
-    (key) => counts[key] > 0 || unavailable(key)
-  )
+  const retry = useRetryImportClassification(params)
+  const { status, classification } = detail.session
+  if (!acceptsFiles(status)) return null
+
+  if (classification.status === "failed") {
+    return (
+      <ErrorState
+        headingLevel="none"
+        headline="Categorising failed"
+        {...(classification.error_message
+          ? { body: classification.error_message }
+          : {})}
+        actions={[
+          {
+            label: "Retry categorising",
+            onClick: () => {
+              if (!retry.isPending) retry.mutate()
+            },
+          },
+        ]}
+      />
+    )
+  }
+
+  const reading = detail.sources.filter(
+    (source) =>
+      source.kind === "file" &&
+      (source.status === "pending" || source.status === "processing")
+  ).length
+  const categorising =
+    classification.status === "waiting" || classification.status === "running"
+  if (reading === 0 && !categorising) return null
 
   return (
-    <Panel data-slot="import-facts">
-      <PanelHeader>
-        <PanelTitle>Import</PanelTitle>
-      </PanelHeader>
-      <FactRow label="Started">
-        <span className="font-mono">
-          {formatDateTimeStamp(session.created_at)}
-        </span>
-      </FactRow>
-      <FactRow label="Accounts">
-        {accountNames.length === 1 ? (
-          <>
-            This import is for your{" "}
-            <strong className="font-semibold">{accountNames[0]}</strong> account
-          </>
-        ) : accountNames.length > 1 ? (
-          accountNames.join(", ")
-        ) : (
-          <span className="text-ink-3">None linked yet</span>
-        )}
-      </FactRow>
-      <ClassificationFact
-        params={params}
-        classification={session.classification}
-      />
-      {proposal.length > 0 ? (
-        <FactRow label="Proposal">
-          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
-            {proposal.map((key) => (
-              <div key={key} className="contents">
-                <dt className="text-ink-2">{COUNT_LABELS[key]}</dt>
-                <dd className="text-right font-mono tabular-nums">
-                  {unavailable(key) ? EM_DASH : formatCount(counts[key])}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </FactRow>
-      ) : null}
-      {isFinished(session.status) ? null : (
-        <PanelFootnote>{sourceCopy.linkingFootnote}</PanelFootnote>
-      )}
-    </Panel>
+    <div role="status" data-slot="alert">
+      <LoaderCircleIcon data-slot="import-spinner" aria-hidden="true" />
+      <div data-slot="alert-title">
+        {reading > 0
+          ? `Reading ${countOf(reading, "file")}`
+          : "Categorising transactions"}
+      </div>
+      <div data-slot="alert-description">
+        {reading > 0 ? "" : `${sourceCopy.reconciling} `}
+        This continues if you leave the page.
+      </div>
+    </div>
   )
 }
 
@@ -189,8 +108,9 @@ export function ImportSessionDetail({
   sessionId: ImportSessionId
 }) {
   const userId = useUserId()
-  const detail = useImportSessionSuspense({ userId, sessionId })
-  useRefetchWithDetail({ userId, sessionId }, detail)
+  const params = { userId, sessionId }
+  const detail = useImportSessionSuspense(params)
+  useRefetchWithDetail(params, detail)
   const { session } = detail
   const accountNames = useAccountNames(session.accounts)
   const files = detail.sources.filter(
@@ -212,89 +132,111 @@ export function ImportSessionDetail({
   }
   const bankOnly = files.length === 0 && banks.length > 0
   const sourceCopy = bankOnly ? BANK_SOURCE_COPY : FILE_SOURCE_COPY
-  const status = SESSION_STATUS_COPY[session.status]
+  const editable = acceptsFiles(session.status)
+  const openInput: OpenInput = {
+    questions: detail.open_asks.some((ask) => ask.kind !== "no_checkpoint"),
+    failedFiles: files.some((file) => file.status === "failed"),
+  }
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
 
-  return (
-    <>
-      <PageHeader
-        back={
-          <PageHeaderBackLink render={<Link to="/imports" />}>
-            Imports
-          </PageHeaderBackLink>
-        }
-        eyebrow="Import"
-        title={importSessionTitle(session.created_at, accountNames)}
-        meta={<ImportStatusChip tone={status.tone} label={status.label} />}
-        intro={
-          session.status === "reconciling"
-            ? sourceCopy.reconciling
-            : status.summary
-        }
-        actions={
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={() => {
-              setDeleting(true)
-            }}
-          >
-            <Trash2 data-icon="inline-start" />
-            Delete import
-          </Button>
-        }
-      />
+  const filesSection = bankOnly ? null : (
+    <ImportFiles params={params} files={files} acceptsFiles={editable} />
+  )
+  // A file that could not be read is the thing to deal with, so its section leads.
+  const filesLead = editable && openInput.failedFiles
 
-      <div className="grid gap-[26px] xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
-        <div className="flex min-w-0 flex-col gap-[26px]">
+  return (
+    <div data-slot="import-session">
+      <Stack gap={6}>
+        <PageHeader
+          back={
+            <PageHeaderBackLink render={<Link to="/imports" />}>
+              Imports
+            </PageHeaderBackLink>
+          }
+          title={importSessionTitle(session.created_at, accountNames)}
+          {...(accountNames.length === 0
+            ? {}
+            : {
+                description: `Started ${formatDateTimeStamp(session.created_at)}`,
+              })}
+          actions={
+            <Button
+              onClick={() => {
+                setDeleting(true)
+              }}
+            >
+              Delete import
+            </Button>
+          }
+        />
+        <WorkingNotice
+          params={params}
+          detail={detail}
+          sourceCopy={sourceCopy}
+        />
+        {isFinished(session.status) ? (
+          <div data-slot="import-outcome">
+            <Section
+              title="Import applied"
+              actions={
+                <Button
+                  render={
+                    <Link
+                      to="/transactions"
+                      search={
+                        session.accounts.length === 1
+                          ? { account: session.accounts[0] }
+                          : {}
+                      }
+                    />
+                  }
+                >
+                  View in Transactions
+                </Button>
+              }
+            >
+              {null}
+            </Section>
+          </div>
+        ) : null}
+        {filesLead ? filesSection : null}
+        {editable ? (
           <ImportQuestions
-            params={{ userId, sessionId }}
+            params={params}
             asks={detail.open_asks}
             sourceNames={sourceNames}
             pending={detail.counts.pending}
           />
-          <ImportPending
-            params={{ userId, sessionId }}
-            pending={detail.counts.pending}
-          />
-          <ImportItems
-            params={{ userId, sessionId }}
-            status={session.status}
-            classification={session.classification}
-            balanceAsks={detail.open_asks.filter(
-              (ask): ask is BalanceAsk => ask.kind === "no_checkpoint"
-            )}
-            sourceCopy={sourceCopy}
-          />
-          <ImportBankSources sources={banks} />
-          {bankOnly ? null : (
-            <ImportFiles
-              params={{ userId, sessionId }}
-              files={files}
-              acceptsFiles={acceptsFiles(session.status)}
-            />
+        ) : null}
+        <ImportItems
+          params={params}
+          status={session.status}
+          classification={session.classification}
+          balanceAsks={detail.open_asks.filter(
+            (ask): ask is BalanceAsk => ask.kind === "no_checkpoint"
           )}
-        </div>
-        <SessionFacts
-          params={{ userId, sessionId }}
-          detail={detail}
-          accountNames={accountNames}
           sourceCopy={sourceCopy}
+          editable={editable}
+          hasBankSource={banks.length > 0}
+          openInput={openInput}
         />
-      </div>
-
-      <ImportDeleteDialog
-        userId={userId}
-        sessionId={sessionId}
-        lost={sourceCopy.deleted}
-        pendingBankLinks={isFinished(session.status) ? 0 : banks.length}
-        open={deleting}
-        onOpenChange={setDeleting}
-        onDeleted={() => {
-          void navigate({ to: "/imports" })
-        }}
-      />
-    </>
+        <ImportBankSources sources={banks} />
+        {filesLead ? null : filesSection}
+        <ImportDeleteDialog
+          userId={userId}
+          sessionId={sessionId}
+          lost={sourceCopy.deleted}
+          pendingBankLinks={isFinished(session.status) ? 0 : banks.length}
+          completed={isFinished(session.status)}
+          open={deleting}
+          onOpenChange={setDeleting}
+          onDeleted={() => {
+            void navigate({ to: "/imports" })
+          }}
+        />
+      </Stack>
+    </div>
   )
 }

@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { z } from "zod"
 
+import { SETTINGS_SECTIONS, SettingsScreen } from "@/features/settings"
 import {
   RouteErrorPanel,
   RoutePending,
 } from "@/components/layout/route-boundaries"
-import { SETTINGS_SECTIONS, SettingsScreen } from "@/features/settings"
 
 import { optionalText } from "../../-search"
 

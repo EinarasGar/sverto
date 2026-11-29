@@ -1,262 +1,266 @@
-import { useState } from "react"
-import { Link } from "@tanstack/react-router"
-import { Wallet } from "lucide-react"
+import { useSuspenseQueries } from "@tanstack/react-query"
+import { Link, useNavigate } from "@tanstack/react-router"
 
-import { useBaseCurrency, useUserId } from "@/auth"
+import { useUserId } from "@/auth"
 import { Figure } from "@/components/figure"
+import { usePeriodSearch } from "@/components/layout/search-state"
 import {
-  CountChip,
-  DisclosureCaret,
-  EntityMark,
-  focusRing,
-  Panel,
-  PanelFooter,
-  PanelFootnote,
-  PanelHeader,
-  PanelNote,
-  PanelTitle,
-  ROW_ACTIVATION_CLASS,
-  SyncDot,
-  HIT_TARGET_ROW,
-  Truncate,
+  DataTable,
+  Section,
+  Stack,
+  STATUS_WORDS,
+  type StatusWord,
 } from "@/components/primitives"
-import { EmptyState } from "@/components/states/empty-state"
-import { LoadingState, SkeletonRows } from "@/components/states/loading-state"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import { EmptyState } from "@/components/states"
 import type {
+  AccountBalance,
   AccountBalancesView,
-  AccountClassBalanceGroup,
 } from "@/features/accounts/api"
-import { useAccountBalancesSuspense } from "@/features/accounts/api"
-import { useRequiredBaseAssetId } from "@/features/portfolio/api"
-import { cn } from "@/lib/utils"
+import {
+  useAccountBalancesSuspense,
+  useAccountsSuspense,
+} from "@/features/accounts/api"
+import { valuedSum } from "@/features/accounts/presentation"
+import {
+  accountPortfolioHistoryQueryOptions,
+  useRequiredBaseAssetId,
+} from "@/features/portfolio/api"
+import { AccountMark } from "@/features/transactions/explore/account-mark"
+import { unresolvedAccountRef } from "@/lib/domain/refs"
 
 import type { AccountSyncIndex } from "../api"
 import { isSyncTrouble, useAccountSync } from "../api"
 
-export const LIQUID_FOOTNOTE =
-  "Liquid today sums current, savings and cash accounts. Liquidity is Sverto's own classification, not your provider's."
+type DeactivatedAccount = AccountBalancesView["deactivated"][number]
 
-function ratelessNote(count: number): string {
-  return `${count} ${count === 1 ? "holding has" : "holdings have"} no exchange rate, so these totals are short by that much.`
+interface Valued {
+  value: number
+  holdingCount: number
+  ratelessCount: number
 }
 
-function deactivatedNote(count: number): string {
-  return `${count} deactivated ${count === 1 ? "account" : "accounts"} still hold value. It counts towards net worth but is not listed here.`
+type PanelRow =
+  | {
+      kind: "account"
+      key: string
+      account: AccountBalance
+      change: number | null
+    }
+  | { kind: "deactivated"; key: string; account: DeactivatedAccount }
+
+const NO_RATE = "No exchange rate"
+
+function worth(valued: Valued): number | null {
+  return valuedSum(valued.value, valued.holdingCount, valued.ratelessCount)
 }
 
-function accountsFootnote(view: AccountBalancesView): string {
-  return [
-    LIQUID_FOOTNOTE,
-    view.ratelessCount > 0 ? ratelessNote(view.ratelessCount) : "",
-    view.unmatchedAccountIds.length > 0
-      ? deactivatedNote(view.unmatchedAccountIds.length)
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" ")
+// A property's row carries its loans, as its value does.
+function changeOf(
+  account: AccountBalance,
+  changes: Readonly<Record<string, number | null | undefined>>
+): number | null {
+  const parts = [account.accountId, ...(account.property?.loanAccountIds ?? [])]
+    .map((accountId) => changes[accountId])
+    .filter((change) => change !== null && change !== undefined)
+  return parts.length === 0 ? null : parts.reduce((sum, part) => sum + part, 0)
 }
 
-function AccountsGroup({
-  group,
-  currency,
-  sync,
-  defaultOpen,
-}: {
-  group: AccountClassBalanceGroup
-  currency: string
+function magnitude(row: PanelRow): number {
+  return row.kind === "account" && row.change !== null
+    ? Math.abs(row.change)
+    : -1
+}
+
+function syncTrouble(
+  account: AccountBalance,
   sync: AccountSyncIndex
-  defaultOpen: boolean
-}) {
-  const [open, setOpen] = useState(defaultOpen)
+): StatusWord | undefined {
+  return [account.accountId, ...(account.property?.loanAccountIds ?? [])]
+    .map((accountId) => sync[accountId])
+    .find(isSyncTrouble)
+}
 
+// The value already has the ownership share applied; the note says the figure is the
+// user's part.
+function AccountName({
+  account,
+  sync,
+}: {
+  account: AccountBalance
+  sync: AccountSyncIndex
+}) {
+  const trouble = syncTrouble(account, sync)
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger
-        data-slot="account-group-header"
-        className={cn(
-          "flex w-full items-center gap-[10px] border-b border-border bg-background px-[18px] py-[10px] text-start outline-none",
-          focusRing.row
-        )}
-      >
-        <DisclosureCaret expanded={open} className="w-3 flex-none" />
-        <span className="flex-none text-[10px] leading-none font-semibold tracking-[0.09em] whitespace-nowrap uppercase">
-          {group.label}
-        </span>
-        <Figure
-          value={group.accounts.length}
-          kind="plain"
-          intent="meta"
-          size="micro"
-          className="flex-none text-[10px]"
-        />
-        <span aria-hidden className="flex-1" />
-        <Figure
-          value={group.subtotal}
-          currency={currency}
-          size="micro"
-          className="text-[12px] font-semibold"
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <ul>
-          {group.accounts.map((account) => {
-            const status = [
-              account.accountId,
-              ...(account.property?.loanAccountIds ?? []),
-            ]
-              .map((accountId) => sync[accountId])
-              .find(isSyncTrouble)
-            const target =
-              account.property === null
-                ? ({
-                    to: "/accounts/$accountId",
-                    params: { accountId: account.accountId },
-                  } as const)
-                : ({
-                    to: "/properties/$propertyId",
-                    params: { propertyId: account.property.propertyId },
-                  } as const)
-            return (
-              <li key={account.accountId}>
-                <Link
-                  {...target}
-                  data-slot="account-row"
-                  className={cn(
-                    "flex h-[44px] items-center gap-3 border-b border-border px-[18px]",
-                    ROW_ACTIVATION_CLASS
-                  )}
-                >
-                  <EntityMark
-                    seed={account.accountId}
-                    label={account.name}
-                    size="sm"
-                  />
-                  <Truncate
-                    text={account.name}
-                    className="min-w-0 flex-1 text-[12.5px] leading-[1.3] font-medium"
-                  />
-                  {account.isJoint ? (
-                    <CountChip className="flex-none">
-                      <Figure
-                        value={account.ownershipSharePercent}
-                        kind="percent"
-                        intent="secondary"
-                        decimals={0}
-                        size="micro"
-                        className="text-[9.5px]"
-                        aria-label={`your share of ${account.name}`}
-                      />
-                    </CountChip>
-                  ) : null}
-                  {isSyncTrouble(status) ? (
-                    <SyncDot status={status} className="flex-none" />
-                  ) : null}
-                  <Figure
-                    value={account.value}
-                    currency={currency}
-                    size="base"
-                    className="flex-none text-[12.5px]"
-                  />
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-export function AccountsPanelView({
-  view,
-  currency,
-  sync,
-}: {
-  view: AccountBalancesView
-  currency: string
-  sync: AccountSyncIndex
-}) {
-  const groups = view.groups.filter((group) => group.accounts.length > 0)
-
-  if (groups.length === 0) {
-    return (
-      <EmptyState
-        data-slot="accounts-panel"
-        icon={<Wallet />}
-        headline="No accounts yet"
-        body="An account is where a balance lives. Add one, or connect a bank and Sverto will create them for you."
-        footnote={
-          <Link to="/accounts" className="font-semibold text-brand">
-            Add an account →
+    <span data-slot="ledger-account">
+      <AccountMark account={account} />
+      <Stack gap={0} align="start">
+        {account.property === null ? (
+          <Link
+            to="/accounts/$accountId"
+            params={{ accountId: account.accountId }}
+          >
+            {account.name}
           </Link>
-        }
-      />
-    )
-  }
-
-  return (
-    <Panel data-slot="accounts-panel">
-      <PanelHeader>
-        <PanelTitle>Accounts</PanelTitle>
-        <PanelNote>
-          {view.accounts.length}{" "}
-          {view.accounts.length === 1 ? "account" : "accounts"}
-        </PanelNote>
-      </PanelHeader>
-
-      {groups.map((group) => (
-        <AccountsGroup
-          key={group.accountClass}
-          group={group}
-          currency={currency}
-          sync={sync}
-          defaultOpen={group.accountClass === "cash"}
-        />
-      ))}
-
-      <PanelFooter>
-        <Link
-          to="/accounts"
-          className={cn("outline-none", HIT_TARGET_ROW, focusRing.chip)}
-        >
-          Manage accounts →
-        </Link>
-        <span aria-hidden className="flex-1" />
-        <span className="flex items-center gap-[6px] text-[11px] leading-none font-normal text-ink-3">
-          <Figure
-            value={view.liquidTotal}
-            currency={currency}
-            size="micro"
-            intent="secondary"
-          />
-          liquid today
+        ) : (
+          <Link
+            to="/properties/$propertyId"
+            params={{ propertyId: account.property.propertyId }}
+          >
+            {account.name}
+          </Link>
+        )}
+        <span data-slot="cell-note">
+          <Figure value={worth(account)} emptyLabel={NO_RATE} />
+          {account.isJoint ? (
+            <>
+              {" · "}
+              <Figure
+                value={account.ownershipSharePercent}
+                kind="percent"
+                scale="percent"
+                decimals={0}
+              />
+              {" share"}
+            </>
+          ) : null}
         </span>
-      </PanelFooter>
-
-      <PanelFootnote>{accountsFootnote(view)}</PanelFootnote>
-    </Panel>
-  )
-}
-
-export function AccountsPanelSkeleton() {
-  return (
-    <LoadingState label="Loading accounts">
-      <SkeletonRows count={6} height={30} />
-    </LoadingState>
+        {trouble === undefined ? null : (
+          <span
+            data-slot="badge"
+            data-variant={
+              trouble === "needsAttention" || trouble === "revoked"
+                ? "destructive"
+                : "outline"
+            }
+          >
+            {STATUS_WORDS[trouble]}
+          </span>
+        )}
+      </Stack>
+    </span>
   )
 }
 
 export function AccountsPanel() {
   const userId = useUserId()
-  const currency = useBaseCurrency()
   const defaultAssetId = useRequiredBaseAssetId()
+  const navigate = useNavigate()
+  const [period] = usePeriodSearch()
   const view = useAccountBalancesSuspense({ userId, defaultAssetId })
   const sync = useAccountSync(userId)
 
-  return <AccountsPanelView view={view} currency={currency} sync={sync} />
+  // The history is the whole account's, so each change is scaled to the user's share, as
+  // the values are. Scaled this way the rows add up to the change above the chart.
+  const listed = useAccountsSuspense(userId).accounts
+  const histories = useSuspenseQueries({
+    queries: listed.map((account) =>
+      accountPortfolioHistoryQueryOptions({
+        userId,
+        accountId: account.accountId,
+        defaultAssetId,
+        range: period,
+      })
+    ),
+  })
+  const changes: Record<string, number | null | undefined> = {}
+  listed.forEach((account, index) => {
+    const change = histories[index]?.data.change ?? null
+    changes[account.accountId] =
+      change === null ? null : change * account.ownershipShare
+  })
+
+  const rows: PanelRow[] = [
+    ...view.accounts
+      .map((account): PanelRow => ({
+        kind: "account",
+        key: account.accountId,
+        account,
+        change: changeOf(account, changes),
+      }))
+      .sort((a, b) => magnitude(b) - magnitude(a)),
+    // Without them the values would not add up to the net worth above.
+    ...view.deactivated.map((account): PanelRow => ({
+      kind: "deactivated",
+      key: account.accountId,
+      account,
+    })),
+  ]
+
+  return (
+    <div data-slot="dashboard-accounts">
+      <Section title="Accounts">
+        {rows.length === 0 ? (
+          <EmptyState
+            headline="No accounts yet"
+            headingLevel="none"
+            actions={[
+              {
+                label: "Add account",
+                kind: "primary",
+                onClick: () => {
+                  void navigate({ to: "/accounts" })
+                },
+              },
+            ]}
+          />
+        ) : (
+          <DataTable<PanelRow>
+            caption="Accounts, by how much each changed over the chart's period"
+            rows={rows}
+            rowKey={(row) => row.key}
+            rowOpen={(row) => {
+              if (row.kind === "deactivated") return undefined
+              const { account } = row
+              return () => {
+                void (account.property === null
+                  ? navigate({
+                      to: "/accounts/$accountId",
+                      params: { accountId: account.accountId },
+                    })
+                  : navigate({
+                      to: "/properties/$propertyId",
+                      params: { propertyId: account.property.propertyId },
+                    }))
+              }
+            }}
+            columns={[
+              {
+                id: "account",
+                header: "Account",
+                rowHeader: true,
+                cell: (row) =>
+                  row.kind === "account" ? (
+                    <AccountName account={row.account} sync={sync} />
+                  ) : (
+                    <span data-slot="ledger-account">
+                      <AccountMark
+                        account={unresolvedAccountRef(row.account.accountId)}
+                      />
+                      <Stack gap={0} align="start">
+                        {row.account.name}
+                        <span data-slot="cell-note">
+                          <Figure
+                            value={worth(row.account)}
+                            emptyLabel={NO_RATE}
+                          />
+                        </span>
+                      </Stack>
+                    </span>
+                  ),
+              },
+              {
+                id: "change",
+                header: "Change",
+                numeric: true,
+                cell: (row) =>
+                  row.kind === "account" ? (
+                    <Figure value={row.change} intent="gainLoss" />
+                  ) : null,
+              },
+            ]}
+          />
+        )}
+      </Section>
+    </div>
+  )
 }

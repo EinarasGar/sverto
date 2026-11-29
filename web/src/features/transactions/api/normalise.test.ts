@@ -115,7 +115,6 @@ describe("toTransactionRow", () => {
     expect(toTransactionRow(regular(), lookup).visibility).toBe("default")
     const ghost = toTransactionRow(ghostTransfer(), lookup)
     expect(ghost.isUnreviewed).toBe(true)
-    expect(ghost.figureIntent).toBe("ghost")
   })
 
   it("lists every account a multi-leg transaction touches, once", () => {
@@ -144,12 +143,6 @@ describe("toGroupRow", () => {
     const item = groupItem([regular(), assetPurchase()])
     if (!isGroupItem(item)) throw new Error("expected a group item")
     expect(toGroupRow(item, lookup).figureIntent).toBe("neutral")
-  })
-
-  it("stays ghost while any child is unreviewed", () => {
-    const item = groupItem([regular(), ghostTransfer()])
-    if (!isGroupItem(item)) throw new Error("expected a group item")
-    expect(toGroupRow(item, lookup).figureIntent).toBe("ghost")
   })
 
   it("normalises children and totals them per asset", () => {
@@ -251,16 +244,6 @@ describe("groupRowsByDay", () => {
     })
     const day = at(groupRowsByDay([toTransactionRow(withFee, lookup)]), 0)
     expect(assetUnitsOf(at(day.netByCurrency, 0))).toBeCloseTo(-674, 5)
-  })
-
-  it("leaves hidden rows out of the net but keeps them in the day", () => {
-    const hidden = toTransactionRow(
-      regular({ transaction_id: "tx-hidden", visibility: "hidden" }),
-      lookup
-    )
-    const day = at(groupRowsByDay([hidden]), 0)
-    expect(day.rows).toHaveLength(1)
-    expect(day.netByCurrency).toEqual([])
   })
 
   it("splits rows across calendar days in order of arrival", () => {

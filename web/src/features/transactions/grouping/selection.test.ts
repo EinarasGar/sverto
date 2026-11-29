@@ -6,12 +6,7 @@ import type { LedgerRow } from "../api"
 import { toGroupRow, toLookupIndex, toTransactionRow } from "../api"
 import { groupItem, lookupTables, regular } from "../api/fixtures"
 
-import {
-  GROUP_NEEDS_MEMBERS,
-  groupingActionFor,
-  NEEDS_TWO,
-  ONE_GROUP_AT_A_TIME,
-} from "./selection"
+import { groupingActionFor } from "./selection"
 
 const LOOKUP = toLookupIndex(lookupTables)
 
@@ -32,22 +27,16 @@ function group(groupId: string): LedgerRow {
 }
 
 describe("groupingActionFor", () => {
-  it("offers nothing, and says nothing, on an empty selection", () => {
-    expect(groupingActionFor([])).toEqual({ kind: "none", reason: null })
-  })
-
-  it("refuses a single transaction and explains why", () => {
-    expect(groupingActionFor([transaction("tx-a")])).toEqual({
-      kind: "none",
-      reason: NEEDS_TWO,
-    })
+  it("offers nothing on an empty selection or a single transaction", () => {
+    expect(groupingActionFor([])).toEqual({ kind: "none" })
+    expect(groupingActionFor([transaction("tx-a")])).toEqual({ kind: "none" })
   })
 
   it("offers a new group for two or more loose transactions", () => {
     const action = groupingActionFor([transaction("tx-a"), transaction("tx-b")])
     expect(action.kind).toBe("create")
     if (action.kind !== "create") return
-    expect(action.label).toBe("Group these 2")
+    expect(action.label).toBe("Group 2 transactions")
     expect(action.members).toHaveLength(2)
   })
 
@@ -60,17 +49,14 @@ describe("groupingActionFor", () => {
     expect(action.members).toHaveLength(1)
   })
 
-  it("refuses two groups at once", () => {
-    expect(groupingActionFor([group("group-1"), group("group-2")])).toEqual({
-      kind: "none",
-      reason: ONE_GROUP_AT_A_TIME,
-    })
-  })
-
-  it("asks for members when only a group is selected", () => {
-    expect(groupingActionFor([group("group-1")])).toEqual({
-      kind: "none",
-      reason: GROUP_NEEDS_MEMBERS,
-    })
+  it("offers nothing for two groups, or a group alone", () => {
+    expect(
+      groupingActionFor([
+        group("group-1"),
+        group("group-2"),
+        transaction("tx-a"),
+      ])
+    ).toEqual({ kind: "none" })
+    expect(groupingActionFor([group("group-1")])).toEqual({ kind: "none" })
   })
 })

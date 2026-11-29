@@ -9,11 +9,8 @@ type CachedItem = Record<string, unknown>
 
 type ResultsEdit = (results: readonly CachedItem[]) => readonly CachedItem[]
 
-/**
- * Only a listing whose every row is tagged `item_type` can hold a group, so the
- * account-scoped pages — which return bare transactions and are unaffected by grouping —
- * are left exactly as they were.
- */
+// Account- and asset-scoped pages hold bare transactions with no `item_type`; grouping
+// never touches them.
 function isLedgerPage(page: unknown): page is { results: CachedItem[] } {
   return (
     isRecord(page) &&
@@ -64,11 +61,6 @@ function memberIdsOf(group: GroupTransactionItem): ReadonlySet<string> {
   return new Set(group.transactions.map((child) => child.transaction_id))
 }
 
-/**
- * N selected rows become one parent row holding N transactions: the members are lifted out
- * of the listing and the group takes the position of the first of them, so the row count
- * falls by N-1 while the transaction count — and therefore every day-band net — is unmoved.
- */
 export function collapseIntoGroupInCache(
   data: unknown,
   group: GroupTransactionItem
@@ -97,10 +89,7 @@ export function collapseIntoGroupInCache(
   })
 }
 
-/**
- * A page that does not carry the group is left alone: moving a row out of the listing
- * without the parent it joined would show a transaction that belongs nowhere.
- */
+// A page without the group is left alone, or a moved row would vanish with no parent shown.
 export function updateGroupInCache(
   data: unknown,
   group: GroupTransactionItem

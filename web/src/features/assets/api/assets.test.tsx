@@ -12,11 +12,8 @@ import { queryKeys } from "@/lib/query"
 const stubs = vi.hoisted(() => ({
   searchAssets: vi.fn(),
   getAsset: vi.fn(),
-  getAssetPair: vi.fn(),
-  getAssetPairConverted: vi.fn(),
   getUserAssets: vi.fn(),
   postCustomAsset: vi.fn(),
-  putCustomAsset: vi.fn(),
   deleteAsset: vi.fn(),
   clientGet: vi.fn(),
 }))
@@ -27,21 +24,16 @@ vi.mock("@/lib/api", () => ({
       ? {
           searchAssets: stubs.searchAssets,
           getAsset: stubs.getAsset,
-          getAssetPair: stubs.getAssetPair,
-          getAssetPairConverted: stubs.getAssetPairConverted,
         }
       : {
           getUserAssets: stubs.getUserAssets,
           postCustomAsset: stubs.postCustomAsset,
-          putCustomAsset: stubs.putCustomAsset,
           deleteAsset: stubs.deleteAsset,
         },
   apiClient: { get: stubs.clientGet },
 }))
 
 const {
-  assetPairQueryOptions,
-  assetQuoteQueryOptions,
   toAssetSearchResult,
   useCustomAssetValuations,
   userAssetConvertedRatesQueryOptions,
@@ -207,33 +199,6 @@ describe("normalisers", () => {
     expect(result.assets.map((asset) => asset.ticker)).toEqual(["GBP", "USD"])
     expect(result.totalResults).toBe(2)
     expect(toAssetSearchResult(undefined).assets).toEqual([])
-  })
-})
-
-describe("pair queries", () => {
-  it("returns no quote when the shared pair has never been priced", async () => {
-    stubs.getAssetPair.mockResolvedValue({
-      data: {
-        main_asset: {},
-        reference_asset: {},
-        metadata: { volume: 27_681_777 },
-      },
-    })
-    const detail = await runQuery<{ quote: unknown; volume: number | null }>(
-      assetPairQueryOptions(4, 1)
-    )
-    expect(detail.quote).toBeNull()
-    expect(detail.volume).toBe(27_681_777)
-  })
-
-  it("returns a quote from the shared converted route", async () => {
-    stubs.getAssetPairConverted.mockResolvedValue({
-      data: { latest_rate: 84.1, last_updated: 1_752_000 },
-    })
-    const quote = await runQuery<{ rate: number } | null>(
-      assetQuoteQueryOptions(4, 1)
-    )
-    expect(quote?.rate).toBe(84.1)
   })
 })
 

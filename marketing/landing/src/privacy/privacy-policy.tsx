@@ -20,14 +20,13 @@ const POLICY_SECTIONS = [
 
 export function PrivacyPolicy() {
   return (
-    <div className="min-h-dvh bg-background text-ink">
+    <div data-slot="landing">
       <a className="legal-skip-link" href="#privacy-policy">
         Skip to privacy policy
       </a>
       <LandingHeader />
       <main className="legal-document" id="privacy-policy">
         <header className="legal-heading">
-          <p className="legal-eyebrow">Privacy at Sverto</p>
           <h1>Privacy policy</h1>
           <p className="legal-lead">
             How we handle your account, financial records and device
@@ -107,7 +106,7 @@ export function PrivacyPolicy() {
                 <li>
                   <strong>Account information:</strong> account identifiers,
                   email address, profile name when supplied, authentication and
-                  session information, and preferences such as your reference
+                  session information, and preferences such as your base
                   currency and whether AI features are turned on.
                 </li>
                 <li>
@@ -199,7 +198,7 @@ export function PrivacyPolicy() {
                 <li>
                   <strong>Providing the requested service:</strong> processing
                   necessary to perform our agreement with you under the{" "}
-                  <a href="/terms">terms of service</a>, including account
+                  <a href="/terms/">terms of service</a>, including account
                   access, financial tracking and features you request.
                 </li>
                 <li>

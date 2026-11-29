@@ -1,726 +1,732 @@
-import { Fragment, type KeyboardEvent } from "react"
-import { Link } from "@tanstack/react-router"
+import type { ReactNode } from "react"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { Meter, MeterIndicator, MeterTrack } from "@ui-sdk/react/meter"
+import {
+  ArrowDownIcon,
+  ArrowUpDownIcon,
+  ArrowUpIcon,
+  ChevronRightIcon,
+} from "lucide-react"
 
-import type { SeriesColors } from "@/components/chart"
-import { SeriesSwatch, ShareBar } from "@/components/chart"
+import { useBaseCurrency } from "@/auth"
 import { Figure } from "@/components/figure"
 import { useShellWidth } from "@/components/layout/breakpoints"
 import {
-  DataCell,
-  DataRow,
   DataTable,
-  DataTableBody,
-  DataTableHead,
-  DataTableHeaderCell,
-  DataTableHeaderRow,
-  DisclosureCaret,
-  EntityMark,
-  FigureCell,
-  focusRing,
-  Panel,
-  PanelFootnote,
-  SectionHeader,
-  TableFoldRow,
-  Truncate,
+  Section,
+  Stack,
+  type DataTableColumn,
+  type DataTableProps,
 } from "@/components/primitives"
-import { TableCell, TableRow } from "@/components/ui/table"
 import { PROPERTY_KIND_LABELS } from "@/features/properties/presentation"
-import { mockAttributes, MockBadge } from "@/lib/mock"
-import { countOf } from "@/lib/format"
-import { cn } from "@/lib/utils"
 
-import {
-  HOLDINGS_FOOTNOTE,
-  PERIOD_COLUMN_FOOTNOTE,
-  PERIOD_COLUMN_UNAVAILABLE_FOOTNOTE,
-  SHARE_BASIS_FOOTNOTE,
-} from "./copy"
 import type {
+  HoldingAccountRow,
   HoldingsSummary,
   LiabilityRow,
   PortfolioHoldingRow,
-  PropertyRowPart,
 } from "./holdings"
-import { lotSummaryOf } from "./holdings"
-import type { PeriodColumn } from "./period"
-import type { HoldingsColumns } from "./presentation"
+import { hasLifetimeGain, printedMoney } from "./holdings"
 import {
-  HOLDINGS_COLUMNS,
-  HOLDINGS_GAP,
-  HOLDINGS_PADDING,
-  holdingsColumns,
-  holdingsRowHeight,
-  holdingsTrackCount,
-} from "./presentation"
+  holdingGain,
+  holdingReturn,
+  shareOf,
+  sortHoldings,
+  type HoldingsSort,
+  type HoldingsSortKey,
+} from "./holdings-view"
 
-export interface HoldingsTableProps {
-  summary: HoldingsSummary
-  period: PeriodColumn
-  colors: SeriesColors
-  currency: string
-  expanded: ReadonlySet<string>
+type PositionRow =
+  | { kind: "holding"; key: string; holding: PortfolioHoldingRow }
+  | {
+      kind: "account"
+      key: string
+      holding: PortfolioHoldingRow
+      account: HoldingAccountRow
+    }
+  | { kind: "total"; key: string }
+
+type LiabilitiesTableRow =
+  { kind: "liability"; row: LiabilityRow } | { kind: "total" }
+
+// A total under a single row would only repeat it.
+function withTotal<Row>(rows: readonly Row[], total: Row): Row[] {
+  return rows.length > 1 ? [...rows, total] : [...rows]
+}
+
+function positionRows(holdings: readonly PortfolioHoldingRow[]): PositionRow[] {
+  return withTotal<PositionRow>(
+    holdings.map((holding) => ({
+      kind: "holding",
+      key: holding.key,
+      holding,
+    })),
+    { kind: "total", key: "total" }
+  )
+}
+
+function useOpeners() {
+  const navigate = useNavigate()
+  return {
+    asset: (assetId: number) => () => {
+      void navigate({
+        to: "/portfolio/$assetId",
+        params: { assetId: String(assetId) },
+      })
+    },
+    account: (accountId: string) => () => {
+      void navigate({ to: "/accounts/$accountId", params: { accountId } })
+    },
+    property: (propertyId: string) => () => {
+      void navigate({ to: "/properties/$propertyId", params: { propertyId } })
+    },
+  }
+}
+
+type Openers = ReturnType<typeof useOpeners>
+
+function openHolding(openers: Openers, holding: PortfolioHoldingRow) {
+  return holding.property === null
+    ? openers.asset(holding.assetId)
+    : openers.property(holding.property.propertyId)
+}
+
+// A click on a holding opens its page; its chevron opens the accounts that hold it.
+function positionRowProps(
+  expanded: ReadonlySet<string>,
+  openers: Openers
+): Pick<DataTableProps<PositionRow>, "isSummary" | "rowOpen" | "childRows"> {
+  return {
+    isSummary: (row) => row.kind === "total",
+    rowOpen: (row) => {
+      if (row.kind === "holding") return openHolding(openers, row.holding)
+      return row.kind === "account"
+        ? openers.account(row.account.accountId)
+        : undefined
+    },
+    childRows: (row) =>
+      row.kind === "holding" && expanded.has(row.key)
+        ? row.holding.accounts.map((account): PositionRow => ({
+            kind: "account",
+            key: account.key,
+            holding: row.holding,
+            account,
+          }))
+        : undefined,
+  }
+}
+
+function sumValues(holdings: readonly PortfolioHoldingRow[]): number {
+  return holdings.reduce(
+    (total, holding) => total + printedMoney(holding.value ?? 0),
+    0
+  )
+}
+
+function AssetName({ holding }: { holding: PortfolioHoldingRow }) {
+  const property = holding.property
+  return (
+    <Stack gap={0}>
+      {property === null ? (
+        <Link
+          to="/portfolio/$assetId"
+          params={{ assetId: String(holding.assetId) }}
+        >
+          {holding.label}
+        </Link>
+      ) : (
+        <Link
+          to="/properties/$propertyId"
+          params={{ propertyId: property.propertyId }}
+        >
+          {holding.label}
+        </Link>
+      )}
+      {property === null ? (
+        holding.subLabel === null ? null : (
+          <span data-slot="cell-note">{holding.subLabel}</span>
+        )
+      ) : (
+        <span data-slot="cell-note">{PROPERTY_KIND_LABELS[property.kind]}</span>
+      )}
+    </Stack>
+  )
+}
+
+function nameCell(
+  expanded: ReadonlySet<string>,
   onToggle: (key: string) => void
-  shown: number
-  onShowAll: () => void
+): (row: PositionRow) => ReactNode {
+  return (row) => positionName(row, expanded, onToggle)
 }
 
-function activate(event: KeyboardEvent<HTMLTableRowElement>, run: () => void) {
-  if (event.key !== "Enter" && event.key !== " ") return
-  event.preventDefault()
-  run()
+function positionName(
+  row: PositionRow,
+  expanded: ReadonlySet<string>,
+  onToggle: (key: string) => void
+): ReactNode {
+  switch (row.kind) {
+    case "holding":
+      return (
+        <div data-slot="expander-cell">
+          <button
+            type="button"
+            data-slot="row-expander"
+            aria-expanded={expanded.has(row.key)}
+            aria-label={`Accounts holding ${row.holding.label}`}
+            onClick={() => {
+              onToggle(row.key)
+            }}
+          >
+            <ChevronRightIcon />
+          </button>
+          <AssetName holding={row.holding} />
+        </div>
+      )
+    case "account":
+      return (
+        <Link
+          to="/accounts/$accountId"
+          params={{ accountId: row.account.accountId }}
+        >
+          {row.account.label}
+        </Link>
+      )
+    case "total":
+      return "Total"
+  }
 }
 
-const ROW_LINK_CLASS = cn(
-  "min-w-0 text-[13px] leading-[1.3] font-medium outline-none",
-  "after:absolute after:inset-0 after:z-10 after:content-['']",
-  focusRing.row
-)
+const NO_RATE = "No exchange rate"
 
-export function SectionTotal({
+function unitsFigure(
+  holding: PortfolioHoldingRow,
+  units: number | null
+): ReactNode {
+  if (units === null) return null
+  const currency = holding.isCash ? (holding.asset?.ticker ?? null) : null
+  return currency === null ? (
+    <Figure value={units} kind="units" />
+  ) : (
+    <Figure value={units} currency={currency} />
+  )
+}
+
+function ShareCell({ share, label }: { share: number | null; label: string }) {
+  if (share === null) return null
+  const percent = share * 100
+  return (
+    <div data-slot="share-cell">
+      <Figure value={percent} kind="percent" decimals={1} />
+      <Meter value={percent} aria-label={`${label}, share of holdings`}>
+        <MeterTrack>
+          <MeterIndicator />
+        </MeterTrack>
+      </Meter>
+    </div>
+  )
+}
+
+function SortHeader({
   label,
-  total,
-  currency,
+  sortKey,
+  sort,
+  onSort,
 }: {
   label: string
+  sortKey: HoldingsSortKey
+  sort: HoldingsSort
+  onSort: (key: HoldingsSortKey) => void
+}) {
+  const active = sort.key === sortKey
+  const Icon = !active
+    ? ArrowUpDownIcon
+    : sort.direction === "asc"
+      ? ArrowUpIcon
+      : ArrowDownIcon
+  return (
+    <button
+      type="button"
+      data-slot="table-sort"
+      onClick={() => {
+        onSort(sortKey)
+      }}
+    >
+      {label}
+      <Icon />
+    </button>
+  )
+}
+
+function sortedState(
+  sort: HoldingsSort,
+  key: HoldingsSortKey
+): "ascending" | "descending" | "none" {
+  if (sort.key !== key) return "none"
+  return sort.direction === "asc" ? "ascending" : "descending"
+}
+
+function shareColumn<Row>(
+  share: (row: Row) => { value: number | null; label: string } | null,
   total: number
-  currency: string
-}) {
-  return (
-    <SectionHeader
-      label={label}
-      action={
-        <Figure
-          value={total}
-          currency={currency}
-          size="base"
-          className="text-[12.5px] font-semibold"
-          aria-label={`${label} total`}
-        />
-      }
-    />
-  )
+): DataTableColumn<Row> {
+  return {
+    id: "share",
+    header: "% of holdings",
+    numeric: true,
+    showFrom: "tight",
+    cell: (row) => {
+      const entry = share(row)
+      return entry === null ? null : (
+        <ShareCell share={shareOf(entry.value, total)} label={entry.label} />
+      )
+    },
+  }
 }
 
-function PropertyMeta({
-  property,
-  currency,
-}: {
-  property: PropertyRowPart
-  currency: string
-}) {
-  return (
-    <Truncate className="block ps-[19px] text-[11px] leading-[1.4] text-ink-3">
-      {PROPERTY_KIND_LABELS[property.kind]}
-      {property.loanBalance === 0 ? null : (
-        <>
-          {" · Value "}
-          <Figure
-            value={property.assetValue}
-            currency={currency}
-            intent="meta"
-            size="micro"
-            className="text-[11px]"
-          />
-          {" · Loan "}
-          <Figure
-            value={Math.abs(property.loanBalance)}
-            currency={currency}
-            intent="meta"
-            size="micro"
-            className="text-[11px]"
-          />
-        </>
-      )}
-    </Truncate>
-  )
+function positionShare(
+  section: string,
+  sectionTotal: number
+): (row: PositionRow) => { value: number | null; label: string } | null {
+  return (row) => {
+    if (row.kind === "holding") {
+      return { value: row.holding.value, label: row.holding.label }
+    }
+    return row.kind === "total" ? { value: sectionTotal, label: section } : null
+  }
 }
 
-export function HoldingsTable({
-  summary,
-  period,
-  colors,
-  currency,
+function InvestmentsTable({
+  holdings,
+  holdingsTotal,
+  totalGains,
+  sort,
+  onSort,
   expanded,
   onToggle,
-  shown,
-  onShowAll,
-}: HoldingsTableProps) {
-  const width = useShellWidth()
-  const columns = holdingsColumns(width)
-  const tracks = holdingsTrackCount(width)
-  const rowHeight = holdingsRowHeight(width)
-  const rows = summary.rows.slice(0, shown)
+}: {
+  holdings: readonly PortfolioHoldingRow[]
+  holdingsTotal: number
+  totalGains: number | null
+  sort: HoldingsSort
+  onSort: (key: HoldingsSortKey) => void
+  expanded: ReadonlySet<string>
+  onToggle: (key: string) => void
+}) {
+  const openers = useOpeners()
+  const total = sumValues(holdings)
+  const sortable = (label: string, key: HoldingsSortKey) => ({
+    header: (
+      <SortHeader label={label} sortKey={key} sort={sort} onSort={onSort} />
+    ),
+    sorted: sortedState(sort, key),
+  })
+
+  const columns: DataTableColumn<PositionRow>[] = [
+    {
+      id: "asset",
+      ...sortable("Asset", "asset"),
+      rowHeader: true,
+      cell: nameCell(expanded, onToggle),
+    },
+    {
+      id: "units",
+      header: "Units",
+      numeric: true,
+      showFrom: "tight",
+      cell: (row) => {
+        if (row.kind === "holding") {
+          return unitsFigure(row.holding, row.holding.units)
+        }
+        return row.kind === "account"
+          ? unitsFigure(row.holding, row.account.units)
+          : null
+      },
+    },
+    {
+      id: "value",
+      ...sortable("Value", "value"),
+      numeric: true,
+      cell: (row) => {
+        switch (row.kind) {
+          case "holding":
+            return <Figure value={row.holding.value} emptyLabel={NO_RATE} />
+          case "account":
+            return <Figure value={row.account.value} emptyLabel={NO_RATE} />
+          case "total":
+            return <Figure value={total} />
+        }
+      },
+    },
+    shareColumn(positionShare("Investments", total), holdingsTotal),
+    {
+      id: "gain",
+      ...sortable("Total gain", "gain"),
+      numeric: true,
+      showFrom: "stacked",
+      cell: (row) => {
+        switch (row.kind) {
+          case "holding":
+            return <Figure value={holdingGain(row.holding)} intent="gainLoss" />
+          case "account":
+            return hasLifetimeGain(row.holding) ? (
+              <Figure
+                value={row.account.position?.totalGains ?? null}
+                intent="gainLoss"
+              />
+            ) : null
+          case "total":
+            return <Figure value={totalGains} intent="gainLoss" />
+        }
+      },
+    },
+    {
+      id: "return",
+      ...sortable("Return", "return"),
+      numeric: true,
+      showFrom: "full",
+      cell: (row) =>
+        row.kind === "holding" ? (
+          <Figure
+            value={holdingReturn(row.holding)}
+            kind="percent"
+            scale="ratio"
+            intent="gainLoss"
+          />
+        ) : null,
+    },
+  ]
 
   return (
-    <Panel>
-      <DataTable
-        columns={HOLDINGS_COLUMNS}
-        gap={HOLDINGS_GAP}
-        padding={HOLDINGS_PADDING}
-        aria-label="Holdings"
-      >
-        <DataTableHead>
-          <DataTableHeaderRow>
-            <DataTableHeaderCell>Asset</DataTableHeaderCell>
-            {columns.showUnits ? (
-              <DataTableHeaderCell numeric>Units</DataTableHeaderCell>
-            ) : null}
-            <DataTableHeaderCell numeric>Value</DataTableHeaderCell>
-            {columns.showShare ? (
-              <DataTableHeaderCell numeric>Share</DataTableHeaderCell>
-            ) : null}
-            {columns.showPeriod ? (
-              <DataTableHeaderCell numeric {...mockAttributes(period.mockId)}>
-                <span className="inline-flex items-center gap-[5px]">
-                  {period.label}
-                  <MockBadge id={period.mockId} />
-                </span>
-              </DataTableHeaderCell>
-            ) : null}
-            {columns.showLifetime ? (
-              <DataTableHeaderCell numeric>
-                Since you bought
-              </DataTableHeaderCell>
-            ) : null}
-            {columns.showCaret ? <DataTableHeaderCell /> : null}
-          </DataTableHeaderRow>
-        </DataTableHead>
+    <div data-slot="holdings">
+      <Section title="Investments">
+        <DataTable<PositionRow>
+          caption="Investments"
+          rows={positionRows(sortHoldings(holdings, sort))}
+          rowKey={(row) => row.key}
+          columns={columns}
+          {...positionRowProps(expanded, openers)}
+        />
+      </Section>
+    </div>
+  )
+}
 
-        <DataTableBody>
-          {rows.map((row) => {
-            const property = row.property
-            const open = property === null && expanded.has(row.key)
-            const change = period.byHolding[row.key]
-            const colour = colors.colorFor(row.key)
-            const toggle =
-              property === null
-                ? {
-                    tabIndex: 0,
-                    "aria-expanded": open,
-                    onClick: () => {
-                      onToggle(row.key)
-                    },
-                    onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
-                      activate(event, () => {
-                        onToggle(row.key)
-                      })
-                    },
-                  }
-                : {}
+function CashTable({
+  holdings,
+  holdingsTotal,
+  expanded,
+  onToggle,
+}: {
+  holdings: readonly PortfolioHoldingRow[]
+  holdingsTotal: number
+  expanded: ReadonlySet<string>
+  onToggle: (key: string) => void
+}) {
+  const baseCurrency = useBaseCurrency()
+  const openers = useOpeners()
+  const total = sumValues(holdings)
 
-            return (
-              <Fragment key={row.key}>
-                <DataRow
-                  size="two-line"
-                  variant={open ? "group" : "default"}
-                  interactive
-                  {...toggle}
-                  className={cn(
-                    rowHeight,
-                    property === null
-                      ? undefined
-                      : "relative focus-within:bg-surface-2"
-                  )}
-                >
-                  <DataCell
-                    className={
-                      property === null ? undefined : "overflow-visible"
-                    }
-                  >
-                    <div className="flex min-w-0 items-center gap-[11px]">
-                      <SeriesSwatch color={colour} />
-                      {property === null ? (
-                        <Truncate
-                          text={row.label}
-                          className="min-w-0 text-[13px] leading-[1.3] font-medium"
-                        />
-                      ) : (
-                        <Link
-                          to="/properties/$propertyId"
-                          params={{ propertyId: property.propertyId }}
-                          className={ROW_LINK_CLASS}
-                        >
-                          <Truncate text={row.label} className="block" />
-                        </Link>
-                      )}
-                    </div>
-                    {property === null ? (
-                      <Truncate className="block ps-[19px] font-mono text-[11px] leading-[1.4] text-ink-3">
-                        {row.subLabel}
-                        {columns.showUnits || row.units === null ? null : (
-                          <>
-                            {" · "}
-                            <Figure
-                              value={row.units}
-                              kind="units"
-                              ticker={row.asset?.ticker ?? null}
-                              intent="meta"
-                              size="micro"
-                              className="text-[11px]"
-                            />
-                          </>
-                        )}
-                      </Truncate>
-                    ) : (
-                      <PropertyMeta property={property} currency={currency} />
-                    )}
-                  </DataCell>
+  const columns: DataTableColumn<PositionRow>[] = [
+    {
+      id: "currency",
+      header: "Currency",
+      rowHeader: true,
+      cell: nameCell(expanded, onToggle),
+    },
+    {
+      id: "balance",
+      header: "Balance",
+      numeric: true,
+      showFrom: "stacked",
+      cell: (row) => {
+        if (row.kind === "holding") {
+          return unitsFigure(row.holding, row.holding.units)
+        }
+        return row.kind === "account"
+          ? unitsFigure(row.holding, row.account.units)
+          : null
+      },
+    },
+    {
+      id: "value",
+      header: `Value in ${baseCurrency}`,
+      numeric: true,
+      cell: (row) => {
+        switch (row.kind) {
+          case "holding":
+            return <Figure value={row.holding.value} emptyLabel={NO_RATE} />
+          case "account":
+            return <Figure value={row.account.value} emptyLabel={NO_RATE} />
+          case "total":
+            return <Figure value={total} />
+        }
+      },
+    },
+    shareColumn(positionShare("Cash", total), holdingsTotal),
+  ]
 
-                  {columns.showUnits ? (
-                    <FigureCell>
-                      <Figure
-                        value={row.units}
-                        kind="units"
-                        intent="secondary"
-                        size="base"
-                        className="text-[12.5px]"
-                        aria-label={`${row.label} units held`}
-                      />
-                    </FigureCell>
-                  ) : null}
+  return (
+    <div data-slot="holdings">
+      <Section title="Cash">
+        <DataTable<PositionRow>
+          caption="Cash"
+          rows={positionRows(holdings)}
+          rowKey={(row) => row.key}
+          columns={columns}
+          {...positionRowProps(expanded, openers)}
+        />
+      </Section>
+    </div>
+  )
+}
 
-                  <FigureCell>
-                    <Figure
-                      value={row.value}
-                      currency={currency}
-                      size="base"
-                      className="font-semibold"
-                    />
-                    {columns.showLifetime ? null : (
-                      <div className="mt-[5px]">
-                        <Figure
-                          value={row.lifetime?.totalGains ?? null}
-                          currency={currency}
-                          intent="gainLoss"
-                          size="micro"
-                        />
-                      </div>
-                    )}
-                  </FigureCell>
+type PropertyTableRow = PortfolioHoldingRow | "total"
 
-                  {columns.showShare ? (
-                    <DataCell className="overflow-visible">
-                      <Figure
-                        value={row.share}
-                        kind="percent"
-                        scale="ratio"
-                        intent="secondary"
-                        size="micro"
-                        className="block text-right text-[11.5px]"
-                      />
-                      {row.share > 0 ? (
-                        <ShareBar
-                          value={row.share}
-                          color={colour}
-                          label={`${row.label} is ${String(Math.round(row.share * 100))}% of everything you hold`}
-                          className="mt-[6px]"
-                        />
-                      ) : null}
-                    </DataCell>
-                  ) : null}
+function PropertyTable({
+  holdings,
+  holdingsTotal,
+}: {
+  holdings: readonly PortfolioHoldingRow[]
+  holdingsTotal: number
+}) {
+  const sum = (pick: (holding: PortfolioHoldingRow) => number) =>
+    holdings.reduce((total, holding) => total + printedMoney(pick(holding)), 0)
+  const equity = sumValues(holdings)
+  const openers = useOpeners()
 
-                  {columns.showPeriod ? (
-                    <FigureCell {...mockAttributes(period.mockId)}>
-                      <Figure
-                        value={change?.amount ?? null}
-                        currency={currency}
-                        intent="gainLoss"
-                        size="base"
-                        className="text-[13px]"
-                      />
-                      <div className="mt-[5px]">
-                        <Figure
-                          value={change?.ratio ?? null}
-                          kind="percent"
-                          scale="ratio"
-                          intent="gainLoss"
-                          size="micro"
-                        />
-                      </div>
-                    </FigureCell>
-                  ) : null}
+  const columns: DataTableColumn<PropertyTableRow>[] = [
+    {
+      id: "property",
+      header: "Property",
+      rowHeader: true,
+      cell: (row) => (row === "total" ? "Total" : <AssetName holding={row} />),
+    },
+    {
+      id: "value",
+      header: "Value",
+      numeric: true,
+      showFrom: "stacked",
+      cell: (row) => (
+        <Figure
+          value={
+            row === "total"
+              ? sum((holding) => holding.property?.assetValue ?? 0)
+              : (row.property?.assetValue ?? null)
+          }
+        />
+      ),
+    },
+    {
+      id: "loan",
+      header: "Loan",
+      numeric: true,
+      showFrom: "stacked",
+      cell: (row) => (
+        <Figure
+          value={
+            row === "total"
+              ? sum((holding) => Math.abs(holding.property?.loanBalance ?? 0))
+              : Math.abs(row.property?.loanBalance ?? 0)
+          }
+        />
+      ),
+    },
+    {
+      id: "equity",
+      header: "Equity",
+      numeric: true,
+      cell: (row) => (
+        <Figure
+          value={row === "total" ? equity : row.value}
+          emptyLabel={NO_RATE}
+        />
+      ),
+    },
+    shareColumn(
+      (row) =>
+        row === "total"
+          ? { value: equity, label: "Property" }
+          : { value: row.value, label: row.label },
+      holdingsTotal
+    ),
+  ]
 
-                  {columns.showLifetime ? (
-                    <FigureCell>
-                      <Figure
-                        value={row.lifetime?.totalGains ?? null}
-                        currency={currency}
-                        intent="gainLoss"
-                        size="base"
-                        className="text-[13px]"
-                      />
-                      <div className="mt-[5px]">
-                        <Figure
-                          value={row.lifetime?.returnRatio ?? null}
-                          kind="percent"
-                          scale="ratio"
-                          intent="gainLoss"
-                          size="micro"
-                        />
-                      </div>
-                    </FigureCell>
-                  ) : null}
+  return (
+    <div data-slot="holdings">
+      <Section title="Property">
+        <DataTable<PropertyTableRow>
+          caption="Property"
+          rows={withTotal<PropertyTableRow>(holdings, "total")}
+          rowKey={(row) => (row === "total" ? "total" : row.key)}
+          isSummary={(row) => row === "total"}
+          rowOpen={(row) =>
+            row === "total" ? undefined : openHolding(openers, row)
+          }
+          columns={columns}
+        />
+      </Section>
+    </div>
+  )
+}
 
-                  {columns.showCaret ? (
-                    <DataCell>
-                      {property === null ? (
-                        <DisclosureCaret expanded={open} />
-                      ) : (
-                        <span
-                          aria-hidden
-                          className="block text-right text-[11px] leading-none text-ink-3"
-                        >
-                          ›
-                        </span>
-                      )}
-                    </DataCell>
-                  ) : null}
-                </DataRow>
-
-                {open ? (
-                  <HoldingDisclosure
-                    row={row}
-                    period={period}
-                    colour={colour}
-                    currency={currency}
-                    columns={columns}
-                    span={tracks}
-                  />
-                ) : null}
-              </Fragment>
-            )
-          })}
-
-          <TableFoldRow
-            total={summary.rows.length}
-            shown={rows.length}
-            span={tracks}
-            onShowAll={onShowAll}
-          />
-
-          <DataRow
-            variant="totals"
-            size="two-line"
-            className={cn(rowHeight, "border-b-0")}
-          >
-            <DataCell className="text-[12px] leading-none font-semibold">
-              Total
-            </DataCell>
-            {columns.showUnits ? <DataCell /> : null}
-            <FigureCell>
-              <Figure
-                value={summary.holdingsTotal}
-                currency={currency}
-                size="base"
-                className="text-[14px] font-bold"
-              />
-            </FigureCell>
-            {columns.showShare ? (
-              <FigureCell>
+// A phone shows the one flat list the mobile apps show.
+function HoldingsList({ summary }: { summary: HoldingsSummary }) {
+  type ListRow = PortfolioHoldingRow | "total"
+  const openers = useOpeners()
+  return (
+    <div data-slot="holdings">
+      <Section title="Holdings">
+        <DataTable<ListRow>
+          caption="Holdings"
+          rows={withTotal<ListRow>(summary.rows, "total")}
+          rowKey={(row) => (row === "total" ? "total" : row.key)}
+          isSummary={(row) => row === "total"}
+          rowOpen={(row) =>
+            row === "total" ? undefined : openHolding(openers, row)
+          }
+          columns={[
+            {
+              id: "asset",
+              header: "Asset",
+              rowHeader: true,
+              cell: (row) =>
+                row === "total" ? "Total" : <AssetName holding={row} />,
+            },
+            {
+              id: "value",
+              header: "Value",
+              numeric: true,
+              cell: (row) => (
                 <Figure
-                  value={
-                    summary.shareBasis === 0
-                      ? null
-                      : summary.holdingsTotal / summary.shareBasis
-                  }
-                  kind="percent"
-                  scale="ratio"
-                  intent="meta"
-                  size="micro"
-                  className="text-[11.5px]"
+                  value={row === "total" ? summary.holdingsTotal : row.value}
+                  emptyLabel={NO_RATE}
                 />
-              </FigureCell>
-            ) : null}
-            {columns.showPeriod ? (
-              <FigureCell {...mockAttributes(period.mockId)}>
-                <Figure
-                  value={period.total}
-                  currency={currency}
-                  intent="gainLoss"
-                  size="base"
-                  className="text-[13px] font-semibold"
-                />
-              </FigureCell>
-            ) : null}
-            {columns.showLifetime ? (
-              <FigureCell>
-                <Figure
-                  value={summary.totalGains}
-                  currency={currency}
-                  intent="gainLoss"
-                  size="base"
-                  className="text-[13px] font-semibold"
-                />
-              </FigureCell>
-            ) : null}
-            {columns.showCaret ? <DataCell /> : null}
-          </DataRow>
-        </DataTableBody>
-      </DataTable>
+              ),
+            },
+          ]}
+        />
+      </Section>
+    </div>
+  )
+}
 
-      <PanelFootnote>
-        {HOLDINGS_FOOTNOTE}
-        {columns.showShare && summary.hasNegativeRow
-          ? ` ${SHARE_BASIS_FOOTNOTE}`
-          : ""}
-        {columns.showPeriod
-          ? ` ${period.total === null ? PERIOD_COLUMN_UNAVAILABLE_FOOTNOTE : PERIOD_COLUMN_FOOTNOTE}`
-          : ""}
-      </PanelFootnote>
-    </Panel>
+// Investments, cash and property each get the columns that mean something for them.
+export function HoldingsTables({
+  summary,
+  sort,
+  onSort,
+  expanded,
+  onToggle,
+}: {
+  summary: HoldingsSummary
+  sort: HoldingsSort
+  onSort: (key: HoldingsSortKey) => void
+  expanded: ReadonlySet<string>
+  onToggle: (key: string) => void
+}) {
+  const width = useShellWidth()
+  if (summary.rows.length === 0) return null
+  if (width === "phone") return <HoldingsList summary={summary} />
+
+  const properties = summary.rows.filter((row) => row.property !== null)
+  const cash = summary.rows.filter((row) => row.isCash)
+  const investments = summary.rows.filter(
+    (row) => !row.isCash && row.property === null
+  )
+  const holdingsTotal = summary.holdingsTotal
+
+  return (
+    <>
+      {investments.length === 0 ? null : (
+        <InvestmentsTable
+          holdings={investments}
+          holdingsTotal={holdingsTotal}
+          totalGains={summary.totalGains}
+          sort={sort}
+          onSort={onSort}
+          expanded={expanded}
+          onToggle={onToggle}
+        />
+      )}
+      {cash.length === 0 ? null : (
+        <CashTable
+          holdings={cash}
+          holdingsTotal={holdingsTotal}
+          expanded={expanded}
+          onToggle={onToggle}
+        />
+      )}
+      {properties.length === 0 ? null : (
+        <PropertyTable holdings={properties} holdingsTotal={holdingsTotal} />
+      )}
+    </>
   )
 }
 
 export function LiabilitiesTable({
   rows,
   total,
-  currency,
 }: {
   rows: readonly LiabilityRow[]
   total: number
-  currency: string
 }) {
-  const width = useShellWidth()
-  const columns = holdingsColumns(width)
-  const rowHeight = holdingsRowHeight(width)
-
-  return (
-    <section data-slot="liabilities-section">
-      <SectionTotal label="Liabilities" total={total} currency={currency} />
-      <Panel>
-        <DataTable
-          columns={HOLDINGS_COLUMNS}
-          gap={HOLDINGS_GAP}
-          padding={HOLDINGS_PADDING}
-          aria-label="Liabilities"
-        >
-          <DataTableHead className="sr-only">
-            <DataTableHeaderRow>
-              <DataTableHeaderCell>Account</DataTableHeaderCell>
-              {columns.showUnits ? <DataTableHeaderCell /> : null}
-              <DataTableHeaderCell numeric>Balance</DataTableHeaderCell>
-              {columns.showShare ? <DataTableHeaderCell /> : null}
-              {columns.showPeriod ? <DataTableHeaderCell /> : null}
-              {columns.showLifetime ? <DataTableHeaderCell /> : null}
-              {columns.showCaret ? <DataTableHeaderCell /> : null}
-            </DataTableHeaderRow>
-          </DataTableHead>
-          <DataTableBody className="[&>tr:last-child]:border-b-0">
-            {rows.map((row) => (
-              <DataRow
-                key={row.key}
-                size="two-line"
-                interactive
-                className={cn(rowHeight, "relative focus-within:bg-surface-2")}
-              >
-                <DataCell className="overflow-visible">
-                  <div className="flex min-w-0 items-center gap-[11px]">
-                    <EntityMark seed={row.accountId} label={row.label} />
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        to="/accounts/$accountId"
-                        params={{ accountId: row.accountId }}
-                        className={cn(ROW_LINK_CLASS, "block truncate")}
-                      >
-                        <Truncate text={row.label} className="block" />
-                      </Link>
-                      <Truncate
-                        text={row.typeLabel}
-                        className="block text-[11px] leading-[1.4] text-ink-3"
-                      />
-                    </div>
-                  </div>
-                </DataCell>
-                {columns.showUnits ? <DataCell /> : null}
-                <FigureCell>
-                  <Figure
-                    value={row.value}
-                    currency={currency}
-                    size="base"
-                    className="font-semibold"
-                  />
-                </FigureCell>
-                {columns.showShare ? <DataCell /> : null}
-                {columns.showPeriod ? <DataCell /> : null}
-                {columns.showLifetime ? <DataCell /> : null}
-                {columns.showCaret ? (
-                  <DataCell
-                    aria-hidden
-                    className="text-right text-[11px] leading-none text-ink-3"
-                  >
-                    ›
-                  </DataCell>
-                ) : null}
-              </DataRow>
-            ))}
-          </DataTableBody>
-        </DataTable>
-      </Panel>
-    </section>
+  const openers = useOpeners()
+  const tableRows = withTotal<LiabilitiesTableRow>(
+    rows.map((row) => ({ kind: "liability", row })),
+    { kind: "total" }
   )
-}
-
-function HoldingDisclosure({
-  row,
-  period,
-  colour,
-  currency,
-  columns,
-  span,
-}: {
-  row: PortfolioHoldingRow
-  period: PeriodColumn
-  colour: string
-  currency: string
-  columns: HoldingsColumns
-  span: number
-}) {
-  const lifetime = row.lifetime
-  const summary = lifetime === null ? null : lotSummaryOf(lifetime)
 
   return (
-    <TableRow
-      data-slot="holding-disclosure"
-      className="block border-b border-border bg-surface-2"
-    >
-      <TableCell
-        aria-colspan={span}
-        className="block px-[var(--dt-pad)] pt-[4px] pb-[14px]"
-      >
-        <div role="list" aria-label={`${row.label} by account`}>
-          {row.accounts.map((account) => (
-            <div
-              key={account.key}
-              role="listitem"
-              data-slot="holding-account"
-              className="grid h-[40px] grid-cols-[var(--dt-cols)] items-center gap-[var(--dt-gap)] border-b border-border"
-            >
-              <div className="flex min-w-0 items-center gap-[11px] ps-[19px]">
-                <span
-                  aria-hidden
-                  className="block h-[40px] w-px flex-none"
-                  style={{ backgroundColor: colour }}
-                />
-                {account.account === null ? null : (
-                  <EntityMark
-                    seed={account.account.accountId}
-                    label={account.label}
-                  />
-                )}
-                <Truncate
-                  text={account.label}
-                  className="min-w-0 text-[12.5px] leading-none text-ink-2"
-                />
-                {columns.showUnits || account.units === null ? null : (
-                  <Figure
-                    value={account.units}
-                    kind="units"
-                    ticker={row.asset?.ticker ?? null}
-                    intent="meta"
-                    size="micro"
-                    className="flex-none text-[11px]"
-                  />
-                )}
-              </div>
-
-              {columns.showUnits ? (
-                <span className="text-right">
-                  <Figure
-                    value={account.units}
-                    kind="units"
-                    ticker={row.asset?.ticker ?? null}
-                    intent="meta"
-                    size="micro"
-                    className="text-[12px]"
-                  />
-                </span>
-              ) : null}
-
-              <span className="text-right">
+    <div data-slot="liabilities">
+      <Section title="Liabilities">
+        <DataTable<LiabilitiesTableRow>
+          caption="Liabilities"
+          rows={tableRows}
+          rowKey={(entry) => (entry.kind === "total" ? "total" : entry.row.key)}
+          isSummary={(entry) => entry.kind === "total"}
+          rowOpen={(entry) =>
+            entry.kind === "total"
+              ? undefined
+              : openers.account(entry.row.accountId)
+          }
+          columns={[
+            {
+              id: "account",
+              header: "Account",
+              rowHeader: true,
+              cell: (entry) =>
+                entry.kind === "total" ? (
+                  "Total"
+                ) : (
+                  <Link
+                    to="/accounts/$accountId"
+                    params={{ accountId: entry.row.accountId }}
+                  >
+                    {entry.row.label}
+                  </Link>
+                ),
+            },
+            {
+              id: "type",
+              header: "Type",
+              showFrom: "stacked",
+              cell: (entry) =>
+                entry.kind === "total" ? null : entry.row.typeLabel,
+            },
+            {
+              id: "balance",
+              header: "Balance",
+              numeric: true,
+              cell: (entry) => (
                 <Figure
-                  value={account.value}
-                  currency={currency}
-                  intent="secondary"
-                  size="micro"
-                  className="text-[12.5px]"
+                  value={entry.kind === "total" ? total : entry.row.value}
                 />
-              </span>
-
-              {columns.showShare ? <span /> : null}
-
-              {columns.showPeriod ? (
-                <span className="text-right" {...mockAttributes(period.mockId)}>
-                  <Figure
-                    value={period.byAccount[account.key]?.amount ?? null}
-                    currency={currency}
-                    intent="gainLoss"
-                    size="micro"
-                    className="text-[12px]"
-                  />
-                </span>
-              ) : null}
-
-              {columns.showLifetime ? (
-                <span className="text-right">
-                  <Figure
-                    value={account.position?.totalGains ?? null}
-                    currency={currency}
-                    intent="gainLoss"
-                    size="micro"
-                    className="text-[12px]"
-                  />
-                </span>
-              ) : null}
-
-              {columns.showCaret ? <span /> : null}
-            </div>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-baseline gap-x-[10px] gap-y-1 ps-[31px] pt-[12px]">
-          {summary === null ? (
-            <span className="text-[11.5px] leading-[1.4] text-ink-3">
-              No purchase lots — this is a balance, not a position, so it has no
-              cost basis and no profit.
-            </span>
-          ) : (
-            <span className="text-[11.5px] leading-[1.4] text-ink-3">
-              {countOf(summary.lotCount, "lot")}
-              {" · average cost "}
-              <Figure
-                value={summary.averageUnitCost}
-                currency={currency}
-                intent="meta"
-                size="micro"
-                className="text-[11.5px]"
-              />
-              {" · realised "}
-              <Figure
-                value={summary.realisedGains}
-                currency={currency}
-                intent="gainLoss"
-                size="micro"
-                className="text-[11.5px]"
-              />
-              {" · fees "}
-              <Figure
-                value={summary.totalFees}
-                currency={currency}
-                intent="meta"
-                size="micro"
-                className="text-[11.5px]"
-              />
-            </span>
-          )}
-          <Link
-            to="/portfolio/$assetId"
-            params={{ assetId: String(row.assetId) }}
-            className="flex-none text-[11.5px] leading-none font-semibold whitespace-nowrap text-brand"
-          >
-            Open asset →
-          </Link>
-        </div>
-      </TableCell>
-    </TableRow>
+              ),
+            },
+          ]}
+        />
+      </Section>
+    </div>
   )
 }

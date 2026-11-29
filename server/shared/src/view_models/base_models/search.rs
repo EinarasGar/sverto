@@ -1,4 +1,6 @@
 #[cfg(feature = "backend")]
+use business::dtos::combined_transaction_filters_dto::TransactionTypeFilterDto;
+#[cfg(feature = "backend")]
 use business::dtos::paging_dto::PaginationModeDto;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -144,6 +146,69 @@ impl Default for CursorOrPaginatedSearchQuery {
             query: None,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TransactionTypeFilter {
+    Regular,
+    CashTransferOut,
+    CashTransferIn,
+    CashDividend,
+    AssetTransferOut,
+    AssetTransferIn,
+    AssetTrade,
+    AssetSale,
+    AssetPurchase,
+    AssetDividend,
+    AssetBalanceTransfer,
+    AccountFees,
+    CashBalanceTransfer,
+}
+
+#[cfg(feature = "backend")]
+impl From<TransactionTypeFilter> for TransactionTypeFilterDto {
+    fn from(value: TransactionTypeFilter) -> Self {
+        match value {
+            TransactionTypeFilter::Regular => Self::Regular,
+            TransactionTypeFilter::CashTransferOut => Self::CashTransferOut,
+            TransactionTypeFilter::CashTransferIn => Self::CashTransferIn,
+            TransactionTypeFilter::CashDividend => Self::CashDividend,
+            TransactionTypeFilter::AssetTransferOut => Self::AssetTransferOut,
+            TransactionTypeFilter::AssetTransferIn => Self::AssetTransferIn,
+            TransactionTypeFilter::AssetTrade => Self::AssetTrade,
+            TransactionTypeFilter::AssetSale => Self::AssetSale,
+            TransactionTypeFilter::AssetPurchase => Self::AssetPurchase,
+            TransactionTypeFilter::AssetDividend => Self::AssetDividend,
+            TransactionTypeFilter::AssetBalanceTransfer => Self::AssetBalanceTransfer,
+            TransactionTypeFilter::AccountFees => Self::AccountFees,
+            TransactionTypeFilter::CashBalanceTransfer => Self::CashBalanceTransfer,
+        }
+    }
+}
+
+/// Narrows a transaction listing. Filters combine: a row must satisfy every one that is set,
+/// and any one value of a filter that takes several.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(default)]
+pub struct TransactionFiltersQuery {
+    /// Only transactions with an entry on one of these accounts
+    pub account_id: Vec<Uuid>,
+    /// Only transactions in this asset, including dividends it paid
+    pub asset_id: Option<i32>,
+    /// Only transactions in one of these categories
+    pub category_id: Vec<i32>,
+    /// Only transactions of one of these types
+    pub transaction_type: Vec<TransactionTypeFilter>,
+    /// Unix seconds. Only transactions dated at or after this moment
+    #[serde(with = "time::serde::timestamp::option")]
+    #[param(value_type = Option<i64>)]
+    pub date_from: Option<time::OffsetDateTime>,
+    /// Unix seconds. Only transactions dated at or before this moment
+    #[serde(with = "time::serde::timestamp::option")]
+    #[param(value_type = Option<i64>)]
+    pub date_to: Option<time::OffsetDateTime>,
 }
 
 #[cfg(feature = "backend")]

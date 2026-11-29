@@ -1,134 +1,107 @@
-export const MYRA_EYEBROW = "Assistant"
+import { capitalise } from "./api/values"
 
 export const MYRA_TITLE = "Myra"
 
-export const MYRA_SUBTITLE =
-  "Myra reads your ledger and proposes. Nothing is written until you approve it."
+export const NEW_CHAT = "New chat"
+
+export const CHATS = "Chats"
+
+export const UNTITLED_CHAT = "Untitled chat"
+
+export const NO_CHATS = "No chats yet"
+
+export const LOADING_CHATS = "Loading chats"
+
+export const CHATS_FAILED = "Chats could not be loaded"
+
+export const TRY_AGAIN = "Try again"
+
+export const LOADING_CHAT = "Loading chat"
+
+export const CHAT_FAILED = "This chat could not be loaded"
 
 export const EMPTY_HEADLINE = "Ask Myra about your money"
 
 export const EMPTY_BODY =
-  "Myra answers from the same ledger the rest of Sverto reads, and shows the tool calls behind every figure."
+  "Myra reads your ledger to answer, and asks before it records anything."
 
 export const SUGGESTIONS: readonly string[] = [
-  "How much did I spend by category last month?",
+  "What did I spend last month?",
   "What are my largest holdings?",
   "How has my net worth moved this year?",
-  "Show me every transaction over the last week",
-  "What did I pay in fees?",
 ]
 
-export const COMPOSER_PLACEHOLDER = "Ask about your money…"
+export const TRANSCRIPT_LABEL = "Chat with Myra"
 
-export const COMPOSER_FOOT =
-  "Myra can be wrong. Every figure states the tool that produced it, and every write asks you first."
+export const JUMP_TO_LATEST = "Jump to latest"
 
-export const SEND = "Send"
+export const YOU = "You"
 
-export const STOP = "Stop"
+export const MYRA_ANSWERING = "Myra is answering"
 
-export const NEW_CHAT = "New chat"
+export const COPY_ANSWER = "Copy answer"
 
-export const CONVERSATIONS_EMPTY = "No chats yet."
+export const THINKING = "Thinking…"
 
-export const CONVERSATIONS_FOOT =
-  "Only your 50 most recent chats are listed — older ones are not shown here."
-
-export const CONVERSATIONS_ERROR = "Your chats could not be loaded."
-
-export const UNTITLED_CONVERSATION = "Untitled chat"
-
-export const QUOTA_UNAVAILABLE = "Usage unknown"
-
-export const QUOTA_NOTE =
-  "Hourly and monthly use, read when the page loaded. It does not move while Myra is answering."
-
-export const SHOW_WORK = "Show work"
-
-export const HIDE_WORK = "Hide"
-
-export const SHOW_RAW = "Raw"
-
-export const HIDE_RAW = "Hide raw"
+export const THOUGHT_PROCESS = "Thought process"
 
 export const WORK_PARAMETERS = "Parameters"
 
 export const WORK_RESULT = "Result"
 
-export const WORK_RAW_FOOT =
-  "Exactly what Myra sent and exactly what came back — no rounding, no reshaping."
+export const WORK_RUNNING = "Running…"
 
-export const WORK_RUNNING = "Working…"
+export const WORK_NO_RESULT = "No result"
 
-export const REFINE_LABEL = "Refine"
-
-export const REFINE_NOTE =
-  "A refinement asks the same question with one thing changed. It sends a new message; it does not edit this answer."
-
-export const OPEN_IN_LEDGER = "Open these →"
-
-export const COPY_ANSWER = "Copy answer"
-
-export const COPY_ANSWER_TABLE = "Copy these figures"
-
-export const JUMP_TO_LATEST = "Jump to latest"
-
-export const PIN = "Pin"
-
-export const UNPIN = "Unpin"
-
-export const PINNED_LABEL = "Pinned"
-
-export const PINS_NOTE =
-  "Pins last for this visit. Sverto has no way to find a pinned answer again later, so a pin cannot survive a reload."
-
-export const PIN_COMPARE_REFUSAL =
-  "These two answers are not in the same unit, so there is no difference to state."
-
-export const APPROVAL_HEADLINE = "Your approval is needed"
-
-export const APPROVAL_INTRO =
-  "Myra wants to write this. Nothing has been saved yet."
+export function workLineLabel(summary: {
+  readonly label: string
+  readonly steps: number
+  readonly running: boolean
+  readonly unfinished: number
+}): string {
+  if (summary.running) return `Running ${summary.label}…`
+  if (summary.unfinished === 0) return `Ran ${summary.label}`
+  if (summary.steps === 1) {
+    return `${capitalise(summary.label)} did not finish`
+  }
+  return `Ran ${summary.label}, ${String(summary.unfinished)} did not finish`
+}
 
 export const APPROVE = "Approve"
 
 export const DENY = "Deny"
 
-export const APPROVAL_FOOT =
-  "Approving writes exactly what Myra proposed to your ledger; denying tells Myra it was refused."
+export const APPROVE_ALL = (count: number) => `Approve all ${String(count)}`
 
-export const APPROVAL_NET_EFFECT_REFUSAL =
-  "The net effect on net worth is not shown: Sverto cannot value a proposed transaction in your base currency before it is written."
+export const APPROVAL_NOTE = "Nothing is written until you approve."
 
-export const DENIED_LABEL = "Denied"
+export const APPROVED = "Approved"
 
-export const DENIED_RECEIPT = "You denied this. Nothing was written."
+export const DENIED = "Denied"
 
-export const APPROVED_LABEL = "Approved"
+export const STREAM_FAILED = "This answer did not finish."
 
-export const RETRY = "Retry"
+export const MESSAGE_LABEL = "Message"
 
-export const STREAM_FAILED = "This answer stopped before it finished."
+export const COMPOSER_PLACEHOLDER = "Ask about your money…"
 
-export const RATE_LIMITED_UNTIL = "Try again after"
+export const SEND = "Send"
 
-export const CONTEXT_SUFFIX = (page: string) => `(Asked from the ${page} page.)`
+export const STOP = "Stop"
 
-export const ASKED_FROM = (page: string) => `Asked from ${page}`
+export const ATTACHMENTS_LABEL = "Attachments"
 
-export const REASONING_LABEL = "Thinking"
+export const REMOVE_ATTACHMENT = (name: string) => `Remove ${name}`
 
-export const TRANSCRIPT_LABEL = "Conversation with Myra"
+export const RETRY_ATTACHMENT = (name: string) => `Retry ${name}`
 
-export const HISTORY_ERROR = "This chat could not be loaded."
+export const ATTACHMENT_FALLBACK = "Attachment"
 
-export const INTERRUPTED =
-  "This answer was interrupted before it completed. Retry picks it up where it stopped."
+export const DELETE_CHAT = "Delete chat"
 
-export const NATIVE_AMOUNT_FOOTNOTE =
-  "Amounts are in each asset's own units. Sverto never converts a transaction into your base currency, so these are not added up."
+export const DELETE_CHAT_NAMED = (title: string) => `Delete ${title}`
 
-export const NOTHING_MATCHED = "Nothing matched"
+export const DELETE_CHAT_TITLE = (title: string) => `Delete “${title}”?`
 
-export const LEDGER_PARTIAL_NOTE = (unapplied: readonly string[]) =>
-  `The ledger cannot narrow by ${unapplied.join(" or ")} yet. It opens on what it can apply and shows the rest struck through.`
+export const DELETE_CHAT_BODY =
+  "The chat and its messages are removed. Transactions Myra recorded stay in your ledger."

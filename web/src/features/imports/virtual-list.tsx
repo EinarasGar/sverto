@@ -2,8 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual"
 import type { ReactNode } from "react"
 import { useRef } from "react"
 
-import { cn } from "@/lib/utils"
-
+// A list in a box of its own height that draws only the rows in view.
 export function VirtualList<T>({
   items,
   getKey,
@@ -18,6 +17,8 @@ export function VirtualList<T>({
   renderItem: (item: T) => ReactNode
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
+
+  // eslint-disable-next-line react-hooks/incompatible-library -- the app is not built with the React Compiler.
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
@@ -30,12 +31,8 @@ export function VirtualList<T>({
   })
 
   return (
-    <div ref={scrollRef} className="max-h-[480px] overflow-y-auto">
-      <ul
-        aria-label={label}
-        className="relative"
-        style={{ height: virtualizer.getTotalSize() }}
-      >
+    <div ref={scrollRef} data-slot="import-virtual-list">
+      <ul aria-label={label} style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((row) => {
           const item = items[row.index]
           if (item === undefined) return null
@@ -46,11 +43,7 @@ export function VirtualList<T>({
               data-index={row.index}
               aria-setsize={items.length}
               aria-posinset={row.index + 1}
-              className={cn(
-                "absolute top-0 left-0 w-full",
-                row.index > 0 && "border-t border-border"
-              )}
-              style={{ transform: `translateY(${row.start}px)` }}
+              style={{ transform: `translateY(${String(row.start)}px)` }}
             >
               {renderItem(item)}
             </li>

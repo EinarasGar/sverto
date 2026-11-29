@@ -5,23 +5,6 @@ import {
 import type { AccountPrefill } from "@/features/accounts"
 import { countOf } from "@/lib/format"
 
-export interface AskSubject {
-  readonly kind: "account" | "asset"
-  readonly name: string
-}
-
-export function questionAnchor(kind: AskSubject["kind"], name: string) {
-  return `question-${kind}-${encodeURIComponent(name)}`
-}
-
-export function askSubject(askKey: string): AskSubject {
-  if (askKey.startsWith("account_mapping:")) {
-    const rest = askKey.slice("account_mapping:".length)
-    return { kind: "account", name: rest.slice(rest.indexOf(":") + 1) }
-  }
-  return { kind: "asset", name: askKey.slice("asset_mapping:".length) }
-}
-
 const IBAN = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/
 const CARD = /\*+\s*(\d{4})$/
 const ACCOUNT_NUMBER = /^\d{4,34}$/
@@ -50,10 +33,16 @@ export function accountPrefill(raw: string): AccountPrefill {
   return { name: raw }
 }
 
+const LEAVE_OUT_FINAL =
+  "Balances stated for it are not checked, and this answer cannot be changed afterwards."
+
 export function leaveOutConsequence(
   assetRef: string,
-  waiting: readonly IdentifiableImportPendingTransaction[]
+  waiting: readonly IdentifiableImportPendingTransaction[] | null
 ): string {
+  if (waiting === null) {
+    return `Rows that move only “${assetRef}” will not be imported. ${LEAVE_OUT_FINAL}`
+  }
   const moving = waiting.filter((row) =>
     row.legs.some((leg) => leg.asset_ref === assetRef)
   )
@@ -69,9 +58,9 @@ export function leaveOutConsequence(
       ? `${countOf(alone, "row")} ${alone === 1 ? "moves" : "move"} nothing else and will not be imported.`
       : null,
     beside > 0
-      ? `On the other ${countOf(beside, "row")}, what was paid for it or received from it is recorded as a transfer.`
+      ? `${alone > 0 ? `On the other ${countOf(beside, "row")}` : beside === 1 ? "On this row" : "On these rows"}, what was paid for it or received from it is recorded as a transfer.`
       : null,
-    "Balances stated for it are not checked, and this answer can’t be changed afterwards.",
+    LEAVE_OUT_FINAL,
   ]
   return parts.filter((part) => part !== null).join(" ")
 }

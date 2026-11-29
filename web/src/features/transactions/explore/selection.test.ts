@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { HIDING_AN_UNREVIEWED_ROW, toLedgerRows, toLookupIndex } from "../api"
+import { toLedgerRows, toLookupIndex } from "../api"
 import {
   accountFees,
   ghostTransfer,
@@ -70,52 +70,7 @@ describe("what the bulk bar offers", () => {
     expect(selectionActions(targets("tx-ghost")).review.isBlocked).toBe(false)
   })
 
-  it("hides a reviewed row and says so plainly", () => {
-    const hide = selectionActions(targets("tx-regular")).hide
-    expect(hide.label).toBe("Hide")
-    expect(hide.intent).toBe("hide")
-    expect(hide.isBlocked).toBe(false)
-    expect(hide.note).toBeNull()
-    expect(hide.plan.writes).toEqual([
-      { visibility: "hidden", transactionIds: ["tx-regular"] },
-    ])
-  })
-
-  it("offers Unhide once everything chosen is hidden, and restores default only", () => {
-    const hide = selectionActions(targets("tx-hidden")).hide
-    expect(hide.label).toBe("Unhide")
-    expect(hide.plan.writes).toEqual([
-      { visibility: "default", transactionIds: ["tx-hidden"] },
-    ])
-  })
-
-  it("refuses to hide an unreviewed row and explains why instead of writing", () => {
-    const hide = selectionActions(targets("tx-ghost")).hide
-    expect(hide.label).toBe("Hide")
-    expect(hide.isBlocked).toBe(true)
-    expect(hide.plan.writes).toEqual([])
-    expect(hide.note).toBe(HIDING_AN_UNREVIEWED_ROW)
-  })
-
-  it("hides what it can from a mixed selection and names what it left alone", () => {
-    const hide = selectionActions(targets("tx-regular", "tx-ghost")).hide
-    expect(hide.isBlocked).toBe(false)
-    expect(hide.plan.writes).toEqual([
-      { visibility: "hidden", transactionIds: ["tx-regular"] },
-    ])
-    expect(hide.note).toContain("1 selected row will not change")
-    expect(hide.note).toContain(HIDING_AN_UNREVIEWED_ROW)
-  })
-
-  it("says why a hidden row cannot be marked reviewed instead of just greying out", () => {
-    const actions = selectionActions(targets("tx-hidden"))
-    expect(actions.review.isBlocked).toBe(true)
-    expect(actions.review.note).toContain("not in the review queue")
-  })
-
-  it("blocks both actions when nothing is chosen", () => {
-    const actions = selectionActions(targets())
-    expect(actions.review.isBlocked).toBe(true)
-    expect(actions.hide.isBlocked).toBe(true)
+  it("blocks Mark reviewed when nothing is chosen", () => {
+    expect(selectionActions(targets()).review.isBlocked).toBe(true)
   })
 })

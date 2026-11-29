@@ -1,81 +1,83 @@
-import type { IdentifiableImportPendingTransaction } from "@/api"
-import { Panel, PanelHeader, PanelTitle } from "@/components/primitives"
-import { countOf, formatDateStamp } from "@/lib/format"
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@ui-sdk/react/collapsible"
+import { ChevronRightIcon } from "lucide-react"
 
-import type { ImportSessionParams } from "./api"
-import { useImportPending } from "./api"
-import { askSubject, questionAnchor } from "./link-copy"
+import type { IdentifiableImportPendingTransaction } from "@/api"
+import { Stack } from "@/components/primitives"
+import { countOf, formatDateStamp, formatMoney } from "@/lib/format"
+
+import { signedQuantity } from "./changes"
 import { VirtualList } from "./virtual-list"
 
-const ROW_ESTIMATE = 76
+const ROW_ESTIMATE = 44
+
+const CURRENCY_CODES = new Set(Intl.supportedValuesOf("currency"))
+const WHOLE_PENCE = /^-?\d+(\.\d{1,2})?$/
+
+// The asset is still the statement's own word for it. A currency code with an amount no
+// finer than its pence is drawn as money; anything else keeps what the statement said.
+function legText(quantity: string, assetRef: string): string {
+  return CURRENCY_CODES.has(assetRef) && WHOLE_PENCE.test(quantity)
+    ? formatMoney(Number(quantity), { currency: assetRef })
+    : `${signedQuantity(quantity)} ${assetRef}`
+}
 
 function PendingRow({ row }: { row: IdentifiableImportPendingTransaction }) {
   return (
-    <div className="flex items-start gap-3 px-[18px] py-3 text-[12px]">
-      <span className="w-[72px] flex-none font-mono text-ink-3">
-        {formatDateStamp(row.date)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-ink">
-          {row.description ?? row.account_ref}
-        </p>
-        <p className="mt-0.5 text-[11px] text-ink-3">{row.account_ref}</p>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {row.blocked_by.map((key) => {
-            const subject = askSubject(key)
-            return (
-              <button
-                key={key}
-                type="button"
-                className="rounded-chip bg-surface-2 px-1.5 py-0.5 text-[10.5px] text-ink-2 hover:text-ink"
-                onClick={() => {
-                  document
-                    .getElementById(questionAnchor(subject.kind, subject.name))
-                    ?.scrollIntoView({ behavior: "smooth", block: "center" })
-                }}
-              >
-                Waiting on “{subject.name}”
-              </button>
-            )
-          })}
-        </div>
-      </div>
-      <div className="flex-none text-right font-mono text-ink tabular-nums">
+    <div data-slot="import-pending-row">
+      <span data-slot="cell-muted">{formatDateStamp(row.date)}</span>
+      <span>{row.description ?? row.account_ref}</span>
+      <Stack gap={0} align="end">
         {row.legs.map((leg, index) => (
-          <div key={index}>
-            {leg.quantity} {leg.asset_ref}
-          </div>
+          <span key={`${leg.asset_ref}:${String(index)}`}>
+            {legText(leg.quantity, leg.asset_ref)}
+          </span>
         ))}
-      </div>
+      </Stack>
     </div>
   )
 }
 
-export function ImportPending({
-  params,
-  pending,
+function span(rows: readonly IdentifiableImportPendingTransaction[]): string {
+  const days = rows.map((row) => row.date).sort()
+  const first = days[0]
+  const last = days.at(-1)
+  if (first === undefined || last === undefined) return ""
+  const from = formatDateStamp(first)
+  const to = formatDateStamp(last)
+  return from === to ? from : `${from} to ${to}`
+}
+
+// The rows that cannot be imported until a question is answered: what the person looks
+// at to recognise the account or asset being asked about.
+export function ImportPendingRows({
+  rows,
+  subject,
 }: {
-  params: ImportSessionParams
-  pending: number
+  rows: readonly IdentifiableImportPendingTransaction[]
+  subject: string
 }) {
-  const query = useImportPending(params, pending > 0)
-  if (pending === 0) return null
+  if (rows.length === 0) return null
+  const label = `Rows waiting on “${subject}”`
 
   return (
-    <Panel data-slot="import-pending">
-      <PanelHeader>
-        <PanelTitle>Waiting on your answers</PanelTitle>
-        <span className="text-[11px] leading-none font-medium text-ink-3">
-          {countOf(pending, "row")}
-        </span>
-      </PanelHeader>
-      <VirtualList
-        items={query.data ?? []}
-        getKey={(row) => row.id}
-        label="Rows waiting on your answers"
-        estimateSize={ROW_ESTIMATE}
-        renderItem={(row) => <PendingRow row={row} />}
-      />
-    </Panel>
+    <Collapsible>
+      <CollapsibleTrigger>
+        <ChevronRightIcon aria-hidden="true" />
+        {countOf(rows.length, "row")}, {span(rows)}
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <VirtualList
+          items={rows}
+          getKey={(row) => row.id}
+          label={label}
+          estimateSize={ROW_ESTIMATE}
+          renderItem={(row) => <PendingRow row={row} />}
+        />
+      </CollapsiblePanel>
+    </Collapsible>
   )
 }

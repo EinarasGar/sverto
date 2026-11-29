@@ -11,7 +11,6 @@ import {
   spanInDays,
   toChartPoints,
   unixSecondsToMs,
-  valueOffsetRatio,
   yDomainFor,
 } from "./chart-data"
 
@@ -105,6 +104,14 @@ describe("chart data", () => {
 
     const [min, max] = yDomainFor(flat)
     expect(max).toBeGreaterThan(min)
+
+    const noisy = resolvePoints([
+      { date: START, value: 7594.460000000001 },
+      { date: START + DAY, value: 7594.46 },
+    ])
+    expect(yDomainFor(noisy)).toEqual(
+      yDomainFor(flat.map((p) => ({ ...p, value: 7594.46 })))
+    )
   })
 
   it("maps a pointer ratio to the nearest point in time", () => {
@@ -132,11 +139,5 @@ describe("chart data", () => {
     expect(ticks).toHaveLength(3)
     expect(ticks[0]).toContain("24")
     expect(ticks[2]).toContain("26")
-  })
-
-  it("places a value inside the domain as a top-down ratio", () => {
-    expect(valueOffsetRatio(122, [98, 122])).toBe(0)
-    expect(valueOffsetRatio(98, [98, 122])).toBe(1)
-    expect(valueOffsetRatio(110, [98, 122])).toBeCloseTo(0.5, 5)
   })
 })

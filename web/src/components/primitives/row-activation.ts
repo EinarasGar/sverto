@@ -1,13 +1,8 @@
 import type { KeyboardEvent, MouseEvent } from "react"
 
-import { focusRing } from "./focus-ring"
-
 const NESTED_CONTROL = "button,input,label,a,[role='checkbox']"
 
-export const ROW_ACTIVATION_CLASS =
-  `cursor-pointer transition-colors duration-instant ease-out-quick outline-hidden hover:bg-surface-2 ${focusRing.row}` as const
-
-function fromNestedControl(target: EventTarget | null): boolean {
+export function fromNestedControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(NESTED_CONTROL) !== null
 }
 

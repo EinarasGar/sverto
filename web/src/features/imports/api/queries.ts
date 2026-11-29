@@ -78,10 +78,6 @@ export function importSessionQueryOptions({
   })
 }
 
-export function useImportSessionsSuspense(userId: UserId) {
-  return useSuspenseQuery(importSessionsQueryOptions(userId)).data
-}
-
 export function useImportSessionSuspense(params: ImportSessionParams) {
   return useSuspenseQuery(importSessionQueryOptions(params)).data
 }
@@ -116,7 +112,7 @@ export function useImportPending(
         return response.data
       },
       enabled,
-      meta: { errorContext: "The rows waiting on you could not be loaded" },
+      meta: { errorContext: "The rows waiting on answers could not be loaded" },
     }),
   })
 }
@@ -136,7 +132,7 @@ export function useImportItems(params: ImportSessionParams, enabled: boolean) {
       },
       enabled,
       staleTime: 0,
-      meta: { errorContext: "What the import would write could not be loaded" },
+      meta: { errorContext: "The changes could not be loaded" },
     }),
   })
 }

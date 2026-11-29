@@ -50,16 +50,12 @@ export function toAssetDetail(
   }
 }
 
-/** Timestamps on the wire are unix seconds (`time::serde::timestamp`). */
 export function fromUnixSeconds(seconds: number): Date {
   return new Date(seconds * 1000)
 }
 
-/**
- * The server flattens an `Option<AssetPairMetadata>`, so a pair with no rate path
- * comes back as `{}` even though the generated type declares both fields required.
- * Anything without both fields is "no quote", never a zero rate.
- */
+// The server flattens an `Option<AssetPairMetadata>`, so a pair with no rate path arrives
+// as `{}` although the generated type marks both fields required. That is no quote, never 0.
 export function toAssetQuote(
   raw: Partial<AssetPairMetadata> | null | undefined
 ): AssetQuote | null {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { UploadMetadata } from "@/api"
+import { TEST_USER_ID } from "@/auth/test-harness"
 
 const createFile = vi.fn()
 const confirmFile = vi.fn()
@@ -16,8 +17,6 @@ vi.mock("@/api", async (importOriginal) => ({
 }))
 
 const { putToStorage, uploadFile } = await import("./upload-file")
-
-const TEST_USER_ID = "00000000-0000-0000-0000-000000000000"
 
 const METADATA: UploadMetadata = {
   upload_url: "http://storage.test/put",
@@ -252,7 +251,10 @@ describe("uploadFile", () => {
     })
     requests[0]?.fail()
 
-    await expect(pending).rejects.toMatchObject({ kind: "network" })
+    await expect(pending).rejects.toMatchObject({
+      kind: "network",
+      message: "The file store could not be reached.",
+    })
     expect(confirmFile).not.toHaveBeenCalled()
   })
 })

@@ -87,6 +87,14 @@ export function getErrorMessage(error: unknown): string {
   return normalized.message
 }
 
+export function specificErrorMessage(
+  error: NormalizedError
+): string | undefined {
+  return error.message === FALLBACK_MESSAGES[error.kind]
+    ? undefined
+    : error.message
+}
+
 function normalizeErrorUnsafe(error: unknown): NormalizedError {
   if (isNormalizedError(error)) return error
 

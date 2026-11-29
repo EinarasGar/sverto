@@ -15,10 +15,8 @@ import {
   sharePercentToFraction,
   validateAccountForm,
   NAME_REQUIRED,
+  SHARE_INVALID,
   SHARE_REQUIRED,
-  SHARE_TOO_HIGH,
-  SHARE_TOO_LOW,
-  SHARE_UNREADABLE,
 } from "./account-form"
 
 function validationError(errors: { field: string; message: string }[]) {
@@ -58,11 +56,17 @@ describe("the ownership share a human types", () => {
     })
   })
 
-  it("names each way it can be wrong rather than silently clamping", () => {
-    expect(parseSharePercent("").error).toBe(SHARE_REQUIRED)
-    expect(parseSharePercent("half").error).toBe(SHARE_UNREADABLE)
-    expect(parseSharePercent("0").error).toBe(SHARE_TOO_LOW)
-    expect(parseSharePercent("101").error).toBe(SHARE_TOO_HIGH)
+  it("refuses an empty, unreadable or out-of-range share rather than clamping it", () => {
+    expect(parseSharePercent("")).toEqual({
+      percent: null,
+      error: SHARE_REQUIRED,
+    })
+    for (const raw of ["half", "0", "101"]) {
+      expect(parseSharePercent(raw)).toEqual({
+        percent: null,
+        error: SHARE_INVALID,
+      })
+    }
   })
 
   it("converts to the fraction the server stores without float noise", () => {
@@ -156,7 +160,7 @@ describe("validating the whole form", () => {
 
     expect(identifierRowErrors(result.fieldErrors, 0)).toEqual([])
     expect(identifierRowErrors(result.fieldErrors, 1)).toEqual([
-      "Duplicate identifier.",
+      "This identifier is already listed.",
     ])
   })
 
@@ -214,7 +218,8 @@ describe("mapping the server's field errors back onto inputs", () => {
           field: "identifiers[1].value",
           message: "Card last 4 must be exactly 4 digits.",
         },
-      ])
+      ]),
+      "Lloyds Current"
     )
 
     expect(identifierRowErrors(mapped.fieldErrors, 0)).toEqual([
@@ -234,7 +239,8 @@ describe("mapping the server's field errors back onto inputs", () => {
           message:
             "Failed to deserialize the JSON body into the target type: Must be between 1 and 200 characters. at line 1 column 69",
         },
-      ])
+      ]),
+      "Lloyds Current"
     )
 
     expect(mapped.fieldErrors.name).toEqual([
@@ -251,7 +257,8 @@ describe("mapping the server's field errors back onto inputs", () => {
           message:
             "Failed to parse the request body as JSON: EOF while parsing an object at line 1 column 1",
         },
-      ])
+      ]),
+      "Lloyds Current"
     )
 
     expect(mapped.fieldErrors.name).toBeUndefined()
@@ -265,12 +272,35 @@ describe("mapping the server's field errors back onto inputs", () => {
           field: "ownership_share",
           message: "Must be between 0 (exclusive) and 1 (inclusive).",
         },
-      ])
+      ]),
+      "Lloyds Current"
     )
 
     expect(mapped.fieldErrors.ownership_share).toEqual([
       "Must be between 0 (exclusive) and 1 (inclusive).",
     ])
+  })
+
+  it("puts a duplicate name on the Name field", () => {
+    const mapped = accountServerErrors(
+      normalizeError({
+        response: {
+          status: 409,
+          data: {
+            error_type: "Conflict",
+            message: "An account named Lloyds Current already exists.",
+            errors: [],
+          },
+        },
+        isAxiosError: true,
+      }),
+      "Lloyds Current"
+    )
+
+    expect(mapped.fieldErrors.name).toEqual([
+      "An account named Lloyds Current already exists.",
+    ])
+    expect(mapped.formErrors).toEqual([])
   })
 
   it("falls back to a banner when the failure is not a validation one", () => {
@@ -285,7 +315,8 @@ describe("mapping the server's field errors back onto inputs", () => {
           },
         },
         isAxiosError: true,
-      })
+      }),
+      "Lloyds Current"
     )
 
     expect(mapped.fieldErrors).toEqual({})

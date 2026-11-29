@@ -1,47 +1,49 @@
+import { toast } from "@/components/primitives/toast"
 import { countOf } from "@/lib/format"
-import { toast } from "@/components/ui/toast"
 
-const REVERSIBLE_TIMEOUT_MS = 6000
+import type { VisibilityIntent } from "../api"
 
-export function markedReviewedToast(input: {
-  description: string
+const VISIBILITY_DONE: Record<VisibilityIntent, (count: string) => string> = {
+  markReviewed: (count) => `Marked ${count} reviewed`,
+  markUnreviewed: (count) => `Marked ${count} unreviewed`,
+}
+
+export function visibilityChangedToast(input: {
+  intent: VisibilityIntent
+  count: number
   onUndo: () => void
 }): void {
   toast.add({
     type: "success",
-    timeout: REVERSIBLE_TIMEOUT_MS,
-    title: "Marked reviewed",
-    description: `“${input.description}” is no longer waiting on you.`,
+    title: VISIBILITY_DONE[input.intent](countOf(input.count, "transaction")),
     actionProps: { children: "Undo", onClick: input.onUndo },
   })
 }
 
-export function restoredToast(description: string): void {
-  toast.add({
-    type: "info",
-    timeout: REVERSIBLE_TIMEOUT_MS,
-    title: "Back in the queue",
-    description: `“${description}” is unreviewed again.`,
-  })
-}
-
-export function groupDeletedToast(input: {
-  description: string
-  count: number
+export function markedReviewedToast(input: {
+  onUndo: () => void
+  description?: string
 }): void {
   toast.add({
     type: "success",
-    timeout: REVERSIBLE_TIMEOUT_MS,
-    title: "Group deleted",
-    description: `“${input.description}” and the ${countOf(input.count, "transaction")} inside it are gone. Deleting a group cannot be undone.`,
+    title: "Marked reviewed",
+    description: input.description,
+    actionProps: { children: "Undo", onClick: input.onUndo },
   })
 }
 
-export function deletedToast(description: string): void {
-  toast.add({
-    type: "success",
-    timeout: REVERSIBLE_TIMEOUT_MS,
-    title: "Deleted",
-    description: `“${description}” and its entries are gone. Deleting a transaction cannot be undone.`,
-  })
+export function restoredToast(): void {
+  toast.add({ type: "info", title: "Marked unreviewed" })
+}
+
+export function groupDeletedToast(): void {
+  toast.add({ type: "success", title: "Group deleted" })
+}
+
+export function deletedToast(): void {
+  toast.add({ type: "success", title: "Transaction deleted" })
+}
+
+export function notFoundToast(): void {
+  toast.add({ type: "warning", title: "Transaction not found" })
 }

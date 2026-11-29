@@ -1,4 +1,5 @@
-const ROWS = 8
+const ROWS = 5
+const COMMITS_ENDPOINT = `https://api.github.com/repos/EinarasGar/sverto/commits?per_page=${String(ROWS)}`
 
 export interface Commit {
   readonly sha: string
@@ -32,12 +33,17 @@ export function toCommits(payload: unknown): Commit[] {
   return commits.slice(0, ROWS)
 }
 
-export function relativeDay(date: Date, now: Date): string {
-  const days = Math.floor((now.getTime() - date.getTime()) / 86_400_000)
-  if (days <= 0) return "today"
-  if (days === 1) return "yesterday"
-  if (days < 30) return `${String(days)}d ago`
-  const months = Math.floor(days / 30)
-  if (months < 12) return `${String(months)}mo ago`
-  return `${String(Math.floor(months / 12))}y ago`
+let cached: Promise<Commit[]> | undefined
+
+// Fetched once per build, so the page ships no client code for the list. A build
+// with no network, or one that GitHub rate-limits, renders the page without it.
+export function latestCommits(): Promise<Commit[]> {
+  cached ??= fetch(COMMITS_ENDPOINT, {
+    headers: { Accept: "application/vnd.github+json" },
+    signal: AbortSignal.timeout(5000),
+  })
+    .then((response) => (response.ok ? response.json() : []))
+    .then(toCommits)
+    .catch(() => [])
+  return cached
 }

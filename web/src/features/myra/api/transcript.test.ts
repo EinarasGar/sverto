@@ -93,12 +93,30 @@ describe("applyChatEvent", () => {
     ])
   })
 
+  it("keeps one proposal when the server asks again for one still waiting", () => {
+    const request: AiChatStreamEvent = {
+      type: "tool_request",
+      toolCallId: "c2",
+      name: "create_transaction",
+      args: { amount: 9 },
+    }
+    const parts = decideProposals(reduce([request]), ["c2"], "approved")
+
+    expect(applyChatEvent(parts, request, 2)).toEqual(parts)
+  })
+
   it("records a mid-stream error event with its reset time", () => {
+    const error = {
+      kind: "rateLimited",
+      message: "Slow down.",
+      source: "ai",
+      resetAt: "2026-07-31T10:00:00Z",
+    } as const
     const parts = applyChatEvent(
       [],
       {
         type: "error",
-        error: { kind: "rateLimited", message: "Slow down.", source: "ai" },
+        error,
         details: {
           kind: "rate_limited",
           message: "Slow down.",
@@ -107,14 +125,28 @@ describe("applyChatEvent", () => {
       },
       1
     )
-    expect(parts).toEqual([
+    expect(parts).toEqual([{ kind: "error", error, retryable: true }])
+  })
+
+  it("offers no retry for an error the server calls fatal", () => {
+    const parts = applyChatEvent(
+      [],
       {
-        kind: "error",
-        message: "Slow down.",
-        resetAt: "2026-07-31T10:00:00Z",
-        retryable: true,
+        type: "error",
+        error: {
+          kind: "serverError",
+          message: "The AI request was rejected and cannot be retried.",
+          transient: false,
+          detail: "fatal",
+        },
+        details: {
+          kind: "fatal",
+          message: "The AI request was rejected and cannot be retried.",
+        },
       },
-    ])
+      1
+    )
+    expect(parts[0]).toMatchObject({ kind: "error", retryable: false })
   })
 })
 
@@ -147,8 +179,8 @@ describe("dropTrailingErrors", () => {
   it("removes only the errors at the end so a retry does not delete the answer", () => {
     const parts: ChatPart[] = [
       { kind: "text", text: "partial" },
-      { kind: "error", message: "boom", resetAt: null, retryable: true },
-      { kind: "error", message: "boom", resetAt: null, retryable: true },
+      { kind: "error", error: null, retryable: true },
+      { kind: "error", error: null, retryable: true },
     ]
     expect(dropTrailingErrors(parts)).toEqual([
       { kind: "text", text: "partial" },

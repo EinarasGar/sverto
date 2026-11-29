@@ -33,12 +33,10 @@ export interface AccountConnector {
   bindingId: BindingId
   connectionId: ConnectionId
   accountId: AccountId
-  /** The provider's own id for the account this binding reads. */
   providerAccountId: string
   status: BindingStatus
-  /** Every connector surface reads this; nothing else decides a connector's tone. */
   statusWord: StatusWord
-  /** Epoch MILLISECONDS. The wire sends unix seconds. */
+  // Milliseconds; the wire sends unix seconds.
   createdAt: number
   lastSyncAt: number | null
   lastSyncFailed: boolean
@@ -50,24 +48,14 @@ export interface AccountConnector {
 
 export interface AccountConnectorsView {
   connectors: AccountConnector[]
-  /**
-   * An account can carry several bindings; the newest one owns the account row and the
-   * dashboard's sync dot, so both screens answer for the same binding.
-   */
+  // The newest binding owns the account, so every screen answers for the same one.
   byAccountId: Record<string, AccountConnector | undefined>
   count: number
   needsAttentionCount: number
 }
 
-/**
- * The single mapping from a binding to a status word: every surface that shows a
- * connector reads this one, so the dashboard dot and the account chip cannot disagree.
- *
- * Two readings are deliberately pessimistic. A binding whose last run failed is still
- * `active` server-side, so the run result has to beat the stored status or a broken
- * import reads as healthy. A revoked or unrecognised binding stops importing without
- * saying so, so it is a state the UI cannot vouch for and must never render as quiet.
- */
+// A failed last run leaves the binding `active` server-side, so the run result has to
+// beat the stored status or a broken import reads as healthy.
 export function connectorStatusWord(
   status: BindingStatus,
   lastSyncFailed: boolean

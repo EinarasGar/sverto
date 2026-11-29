@@ -32,11 +32,6 @@ export interface AssetSearchState {
   readonly loadMore: () => void
 }
 
-/**
- * The universe of assets is far larger than one page, so the picker searches the server.
- * Every keystroke would be a request without the debounce, and the settled query is what
- * decides whether a request is worth making at all.
- */
 export function useAssetSearch(
   delay: number = ASSET_SEARCH_DEBOUNCE_MS
 ): AssetSearchState {

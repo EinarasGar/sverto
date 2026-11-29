@@ -1,5 +1,3 @@
-import { countOf } from "@/lib/format"
-
 import type { ChatPart, ErrorPart, ProposalPart, ToolPart } from "./types"
 
 export type TurnBlock =
@@ -70,6 +68,8 @@ export function layoutTurn(parts: readonly ChatPart[]): readonly TurnBlock[] {
           error: part,
         })
         break
+      case "file":
+        break
     }
   })
 
@@ -77,21 +77,27 @@ export function layoutTurn(parts: readonly ChatPart[]): readonly TurnBlock[] {
   return blocks
 }
 
-export function workSummary(steps: readonly ToolPart[]): {
-  title: string
-  meta: string
-  running: boolean
-  failed: boolean
-} {
-  const running = steps.some((step) => step.phase === "running")
-  const failed = steps.some((step) => step.phase === "failed")
-  const names = [...new Set(steps.map((step) => step.name))]
-  const title =
-    names.length === 1 ? (names[0] ?? "") : `${String(steps.length)} tool calls`
-  const meta = names.length === 1 ? countPhrase(steps.length) : names.join(", ")
-  return { title, meta, running, failed }
+export interface WorkSummary {
+  readonly label: string
+  readonly steps: number
+  readonly running: boolean
+  readonly unfinished: number
 }
 
-function countPhrase(count: number): string {
-  return countOf(count, "call")
+export function workSummary(steps: readonly ToolPart[]): WorkSummary {
+  const names = [...new Set(steps.map((step) => step.name))]
+  const only =
+    names.length === 1 ? (names[0] ?? "").replace(/_/g, " ").trim() : null
+  const label =
+    only === null
+      ? `${String(steps.length)} tool calls`
+      : steps.length > 1
+        ? `${only}, ${String(steps.length)} calls`
+        : only
+  return {
+    label,
+    steps: steps.length,
+    running: steps.some((step) => step.phase === "running"),
+    unfinished: steps.filter((step) => step.phase === "failed").length,
+  }
 }

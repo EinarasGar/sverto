@@ -1,214 +1,262 @@
-import { useMemo, useState } from "react"
+import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-
-import { useUserId } from "@/auth"
-import { formatDateStamp, formatMoney } from "@/lib/format"
-import { Button } from "@/components/ui/button"
+import { Button } from "@ui-sdk/react/button"
 import {
   Dialog,
+  DialogBackdrop,
+  DialogClose,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog"
+} from "@ui-sdk/react/dialog"
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { parseEditorDate } from "@/features/transactions/editor/date-input"
+} from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
 
+import { useUserId } from "@/auth"
+import { Row, Stack } from "@/components/primitives"
 import {
-  fromUnixSeconds,
-  manualRateFormSchema,
-  useAddManualRates,
-  useDeleteManualRates,
+  isoDay,
+  parseEditorDate,
+} from "@/features/transactions/editor/date-input"
+import {
+  DATE_UNREADABLE,
+  DateField,
+} from "@/features/transactions/editor/fields"
+import { moneyText, parseMoney } from "@/features/transactions/editor/money"
+import { normalizeError } from "@/lib/errors"
+import {
+  formatDateStamp,
+  formatMoney,
+  quotedFractionDigits,
+} from "@/lib/format"
+
+import type { Valuation } from "./api"
+import {
+  useAddValuation,
+  useDeleteValuation,
+  useEditValuation,
   userAssetPairQueryOptions,
 } from "./api"
-import { valuationAddedToast, valuationRestoredToast } from "./toasts"
-import { impliedChangeLine } from "./valuation"
+import {
+  valuationAddedToast,
+  valuationDeletedToast,
+  valuationRestoredToast,
+  valuationSavedToast,
+} from "./toasts"
+import { valuedAt } from "./valuation"
 
-export const VALUATION_DATE_HINT =
-  "Plain English works — today, yesterday, 30 days ago, 2026-02-14."
-export const VALUATION_DATE_UNREADABLE =
-  "That date could not be read. Try 2026-02-14 or “30 days ago”."
-export const VALUATION_RATE_UNREADABLE = "Enter a rate above zero."
-export const VALUATION_CONFLICT =
-  "A valuation already exists on that date. Remove it below, or pick another date."
+const DATE_TAKEN =
+  "A valuation already exists on that date. Edit it or choose another date."
 
-type FieldIssues = Partial<Record<string, string>>
+interface Issues {
+  value?: string | undefined
+  date?: string | undefined
+  form?: string | undefined
+}
 
-export function AddValuationDialog({
+// One dialog adds a valuation and corrects one, for a custom asset and for a property.
+// `noun` is what the figure is called there: an asset has a price, a property a value.
+export function ValuationDialog({
   assetId,
   referenceId,
-  ticker,
-  referenceTicker,
+  currency,
+  noun,
+  valuation = null,
   onOpenChange,
 }: {
   assetId: number
   referenceId: number
-  ticker: string
-  referenceTicker: string
+  currency: string
+  noun: "Price" | "Value"
+  valuation?: Valuation | null
   onOpenChange: (open: boolean) => void
 }) {
   const userId = useUserId()
-  const add = useAddManualRates(userId)
-  const remove = useDeleteManualRates(userId)
-  const pair = useQuery(userAssetPairQueryOptions(userId, assetId, referenceId))
-  const latestRate = pair.data?.quote?.rate ?? null
-  const [dateText, setDateText] = useState("today")
-  const [rateText, setRateText] = useState("")
-  const [issues, setIssues] = useState<FieldIssues>({})
-
-  const parsedDate = useMemo(
-    () => parseEditorDate(dateText, new Date()),
-    [dateText]
+  const pair = { assetId, referenceId }
+  const add = useAddValuation(userId, { suppressGlobalError: true })
+  const edit = useEditValuation(userId, { suppressGlobalError: true })
+  const remove = useDeleteValuation(userId)
+  const restore = useAddValuation(userId)
+  const quote = useQuery({
+    ...userAssetPairQueryOptions(userId, assetId, referenceId),
+    enabled: valuation === null,
+  }).data?.quote
+  // A correction is not compared with the latest valuation, which may be itself.
+  const latest = valuation === null ? (quote ?? null) : null
+  const valueId = useId()
+  const dateId = useId()
+  const [value, setValue] = useState(
+    valuation === null ? "" : moneyText(valuation.value)
   )
-  const rate = Number(rateText.trim())
-  const rateIsNumber = rateText.trim() !== "" && Number.isFinite(rate)
-  const implied = rateIsNumber ? impliedChangeLine(rate, latestRate) : null
+  const [day, setDay] = useState(() =>
+    isoDay(valuation === null ? new Date() : new Date(valuation.date * 1000))
+  )
+  const [issues, setIssues] = useState<Issues>({})
+  const [saving, setSaving] = useState(false)
 
-  function submit() {
-    if (parsedDate.date === null) {
-      setIssues({ date: VALUATION_DATE_UNREADABLE })
-      return
+  const show = (next: Issues) => {
+    setIssues(next)
+    const first =
+      next.value !== undefined
+        ? valueId
+        : next.date !== undefined
+          ? dateId
+          : null
+    if (first !== null) document.getElementById(first)?.focus()
+  }
+
+  // The field keeps what was typed and shows the amount it was read as once it is left.
+  const settle = () => {
+    const parsed = parseMoney(value)
+    if (parsed !== null && moneyText(parsed) !== value) {
+      setValue(moneyText(parsed))
     }
-    if (!rateIsNumber) {
-      setIssues({ rate: VALUATION_RATE_UNREADABLE })
-      return
-    }
-    const parsed = manualRateFormSchema.safeParse({
-      date: parsedDate.date,
-      rate,
-    })
-    if (!parsed.success) {
-      const next: FieldIssues = {}
-      for (const issue of parsed.error.issues) {
-        const key = String(issue.path[0] ?? "")
-        if (key !== "" && next[key] === undefined) next[key] = issue.message
-      }
-      setIssues(next)
+  }
+
+  const submit = async () => {
+    const now = new Date()
+    // DateField empties its value while the text in it is not a date it accepted.
+    const daySeconds = day === "" ? null : parseEditorDate(day, now).date
+    const parsed = parseMoney(value)
+    const amount = parsed !== null && parsed > 0 ? parsed : null
+    if (daySeconds === null || amount === null) {
+      show({
+        ...(amount === null
+          ? { value: `Enter a ${noun.toLowerCase()} above zero.` }
+          : {}),
+        ...(daySeconds === null ? { date: DATE_UNREADABLE } : {}),
+      })
       return
     }
     setIssues({})
-    const value = parsed.data
-    const stamp = formatDateStamp(fromUnixSeconds(value.date), {
-      year: "always",
-    })
-    add.mutate(
-      { assetId, referenceId, rates: [value] },
-      {
-        onSuccess: () => {
-          onOpenChange(false)
-          valuationAddedToast({
-            amount: formatMoney(value.rate, { currency: referenceTicker }),
-            stamp,
-            onUndo: () => {
-              remove.mutate(
-                {
-                  assetId,
-                  referenceId,
-                  startTimestamp: value.date,
-                  endTimestamp: value.date,
-                },
-                {
-                  onSuccess: () => {
-                    valuationRestoredToast(stamp)
-                  },
-                }
-              )
-            },
-          })
-        },
-      }
-    )
+    setSaving(true)
+    const to = { date: valuedAt(daySeconds, now, valuation), value: amount }
+    try {
+      if (valuation === null) await add.mutateAsync({ ...pair, valuation: to })
+      else await edit.mutateAsync({ ...pair, from: valuation, to })
+    } catch (error) {
+      const normalized = normalizeError(error)
+      show(
+        normalized.kind === "conflict"
+          ? { date: DATE_TAKEN }
+          : { form: normalized.message }
+      )
+      return
+    } finally {
+      setSaving(false)
+    }
+    onOpenChange(false)
+    if (valuation === null) valuationAddedToast()
+    else valuationSavedToast()
   }
 
-  const conflict = add.error?.kind === "conflict" ? VALUATION_CONFLICT : null
+  // The dialog is gone by the time these settle, so they are chained on the promises
+  // rather than passed as callbacks the unmounted hook would drop.
+  const deleteValuation = (target: Valuation) => {
+    onOpenChange(false)
+    void remove
+      .mutateAsync({ ...pair, date: target.date })
+      .then(() => {
+        valuationDeletedToast(() => {
+          void restore
+            .mutateAsync({ ...pair, valuation: target })
+            .then(valuationRestoredToast)
+            .catch(() => undefined)
+        })
+      })
+      .catch(() => undefined)
+  }
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add a valuation</DialogTitle>
-          <DialogDescription>
-            Sverto cannot price {ticker}, so this figure is the only thing
-            holding it up. Everything that values it uses the most recent
-            valuation on or before the date in question.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-4">
-          <Field data-invalid={issues.date !== undefined}>
-            <FieldLabel htmlFor="valuation-date">Valued on</FieldLabel>
-            <Input
-              id="valuation-date"
-              value={dateText}
-              autoComplete="off"
-              onChange={(event) => {
-                setDateText(event.target.value)
+      <DialogBackdrop />
+      <DialogContent>
+        <form
+          data-slot="valuation-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!saving) void submit()
+          }}
+        >
+          <Stack gap={4}>
+            <DialogTitle>
+              {valuation === null ? "Add valuation" : "Edit valuation"}
+            </DialogTitle>
+            {issues.form === undefined ? null : (
+              <p role="alert">{issues.form}</p>
+            )}
+            <Field invalid={issues.value === undefined ? undefined : true}>
+              <FieldLabel>
+                {noun} in {currency}
+              </FieldLabel>
+              <Input
+                id={valueId}
+                value={value}
+                inputMode="decimal"
+                autoComplete="off"
+                onValueChange={(next) => {
+                  setValue(next)
+                  setIssues((current) => ({ ...current, value: undefined }))
+                }}
+                onBlur={settle}
+              />
+              {latest === null ? null : (
+                <FieldDescription>
+                  Last valued at{" "}
+                  {formatMoney(latest.rate, {
+                    currency,
+                    decimals: quotedFractionDigits(latest.rate),
+                  })}{" "}
+                  on {formatDateStamp(latest.asOf, { year: "always" })}.
+                </FieldDescription>
+              )}
+              {issues.value === undefined ? null : (
+                <FieldError match>{issues.value}</FieldError>
+              )}
+            </Field>
+            <DateField
+              id={dateId}
+              label="Valued on"
+              value={day}
+              max={isoDay(new Date())}
+              required
+              onValueChange={(next) => {
+                setDay(next)
+                setIssues((current) => ({ ...current, date: undefined }))
               }}
+              {...(issues.date === undefined ? {} : { error: issues.date })}
             />
-            <FieldDescription>
-              {parsedDate.label ?? VALUATION_DATE_HINT}
-            </FieldDescription>
-            {issues.date ? <FieldError>{issues.date}</FieldError> : null}
-          </Field>
-
-          <Field data-invalid={issues.rate !== undefined}>
-            <FieldLabel htmlFor="valuation-rate">
-              What one {ticker} is worth in {referenceTicker}
-            </FieldLabel>
-            <Input
-              id="valuation-rate"
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min="0"
-              placeholder="0.00"
-              value={rateText}
-              onChange={(event) => {
-                setRateText(event.target.value)
-              }}
-            />
-            <FieldDescription>
-              {latestRate === null
-                ? "This is the first valuation for the pair."
-                : `Your last valuation was ${formatMoney(latestRate, { currency: referenceTicker })}.`}
-            </FieldDescription>
-            {issues.rate ? <FieldError>{issues.rate}</FieldError> : null}
-          </Field>
-
-          {implied === null ? null : (
-            <p
-              data-slot="implied-change"
-              className="rounded-md border border-dashed border-border-strong px-[13px] py-[10px] text-[11px] leading-[1.5] text-pretty text-ink-3"
-            >
-              {implied}
-            </p>
-          )}
-
-          {conflict === null ? null : (
-            <p className="text-[11.5px] leading-[1.5] text-pretty text-negative">
-              {conflict}
-            </p>
-          )}
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              onOpenChange(false)
-            }}
-          >
-            Cancel
-          </Button>
-          <Button disabled={add.isPending} onClick={submit}>
-            {add.isPending ? "Saving…" : "Save valuation"}
-          </Button>
-        </DialogFooter>
+            <Row justify={valuation === null ? "end" : "between"} wrap>
+              {valuation === null ? null : (
+                <Button
+                  data-variant="destructive"
+                  disabled={saving}
+                  onClick={() => {
+                    deleteValuation(valuation)
+                  }}
+                >
+                  Delete
+                </Button>
+              )}
+              <Row>
+                <DialogClose>Cancel</DialogClose>
+                <Button
+                  type="submit"
+                  data-variant="solid"
+                  disabled={saving}
+                  focusableWhenDisabled
+                >
+                  {valuation === null ? "Add valuation" : "Save changes"}
+                </Button>
+              </Row>
+            </Row>
+          </Stack>
+        </form>
       </DialogContent>
     </Dialog>
   )

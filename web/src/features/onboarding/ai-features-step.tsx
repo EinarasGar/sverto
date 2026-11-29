@@ -1,5 +1,5 @@
-import { Footnote } from "@/components/primitives/panel"
-import { Button } from "@/components/ui/button"
+import { Button } from "@ui-sdk/react/button"
+
 import {
   AI_FEATURES_FOOTER,
   AI_FEATURES_INTRO,
@@ -10,54 +10,51 @@ import {
   TURN_ON_AI_FEATURES,
 } from "@/features/ai-features"
 
-import { AI_STEP_PENDING } from "./copy"
-import { StepFrame, StepNav } from "./step-layout"
+import { StepFrame } from "./step-layout"
 
 export function AiFeaturesStep({
-  eyebrow,
   onChoose,
   onBack,
   isSubmitting,
 }: {
-  eyebrow: string
-  onChoose: (enabled: boolean) => void
-  onBack?: () => void
+  onChoose: (enabled: boolean) => Promise<unknown>
+  onBack?: (() => void) | undefined
   isSubmitting: boolean
 }) {
   return (
     <StepFrame
-      eyebrow={eyebrow}
       title={AI_FEATURES_TITLE}
-      intro={AI_FEATURES_INTRO}
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!isSubmitting) onChoose(true)
-      }}
-    >
-      <AiFeaturesSharedData className="mt-6 rounded-panel border border-border px-4 py-[15px]" />
-
-      <Footnote>
-        {AI_FEATURES_FOOTER} <PrivacyPolicyLink />
-      </Footnote>
-
-      <StepNav
-        {...(onBack ? { onBack } : {})}
-        nextLabel={isSubmitting ? AI_STEP_PENDING : TURN_ON_AI_FEATURES}
-        nextDisabled={isSubmitting}
-        secondary={
+      onBack={onBack}
+      busy={isSubmitting}
+      actions={
+        <>
           <Button
-            type="button"
-            variant="outline"
-            size="lg"
+            type="submit"
+            data-variant="solid"
             disabled={isSubmitting}
-            onClick={() => {
-              onChoose(false)
+            focusableWhenDisabled
+            onClick={(event) => {
+              event.preventDefault()
+              return onChoose(true)
             }}
+          >
+            {TURN_ON_AI_FEATURES}
+          </Button>
+          <Button
+            disabled={isSubmitting}
+            focusableWhenDisabled
+            onClick={() => onChoose(false)}
           >
             {KEEP_AI_FEATURES_OFF}
           </Button>
-        }
-      />
+        </>
+      }
+    >
+      <p>{AI_FEATURES_INTRO}</p>
+      <AiFeaturesSharedData />
+      <p>
+        {AI_FEATURES_FOOTER} <PrivacyPolicyLink />
+      </p>
     </StepFrame>
   )
 }

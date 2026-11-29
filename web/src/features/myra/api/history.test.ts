@@ -119,4 +119,31 @@ describe("transcriptTail", () => {
       ])
     ).toEqual({ interrupted: true, awaitingApproval: true })
   })
+
+  it("keeps waiting while any of several proposed writes has no decision", () => {
+    const call = (id: string) =>
+      message({
+        type: "assistant_tool_call",
+        tool_call_id: id,
+        name: "create_transaction",
+        args: "{}",
+      })
+    const decided = (id: string) => [
+      message({ type: "tool_approval", tool_call_id: id, approved: true }),
+      message({ type: "tool_result", tool_call_id: id, content: "ok" }),
+    ]
+
+    expect(transcriptTail([call("c1"), call("c2"), ...decided("c2")])).toEqual({
+      interrupted: true,
+      awaitingApproval: true,
+    })
+    expect(
+      transcriptTail([
+        call("c1"),
+        call("c2"),
+        ...decided("c1"),
+        ...decided("c2"),
+      ])
+    ).toEqual({ interrupted: true, awaitingApproval: false })
+  })
 })

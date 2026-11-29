@@ -11,7 +11,7 @@ export const PROVIDER_READY_DEADLINE_MS = AUTH_TOKEN_DEADLINE_MS
 const PROVIDER_UNREACHABLE: NormalizedNetworkError = {
   kind: "network",
   reason: "unreachable",
-  message: "We couldn't reach the sign-in service. Check your connection.",
+  message: "Sverto could not reach the sign-in service. Check your connection.",
 }
 
 export interface IdentityQuery {

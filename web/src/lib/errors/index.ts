@@ -17,6 +17,7 @@ export {
   normalizeError,
   normalizeHttpError,
   normalizeTransportError,
+  specificErrorMessage,
 } from "./normalize"
 
 export { FALLBACK_MESSAGES, interpretFieldMessage } from "./messages"

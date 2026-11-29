@@ -23,14 +23,13 @@ const TERMS_SECTIONS = [
 
 export function TermsOfService() {
   return (
-    <div className="min-h-dvh bg-background text-ink">
+    <div data-slot="landing">
       <a className="legal-skip-link" href="#terms-of-service">
         Skip to terms of service
       </a>
       <LandingHeader />
       <main className="legal-document" id="terms-of-service">
         <header className="legal-heading">
-          <p className="legal-eyebrow">Terms at Sverto</p>
           <h1>Terms of service</h1>
           <p className="legal-lead">
             The agreement between you and us when you use Sverto’s hosted
@@ -77,8 +76,8 @@ export function TermsOfService() {
                 or continue to use the hosted service.
               </p>
               <p>
-                Our <a href="/privacy">privacy policy</a> explains how we handle
-                your personal information. It is a separate notice, not a
+                Our <a href="/privacy/">privacy policy</a> explains how we
+                handle your personal information. It is a separate notice, not a
                 contractual term.
               </p>
             </section>

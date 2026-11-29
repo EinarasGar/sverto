@@ -1,12 +1,6 @@
-import type { ComponentProps } from "react"
-
 import {
-  ARROW_DOWN,
-  ARROW_UP,
   EM_DASH,
-  figureDirection,
   formatFigure,
-  rendersSignGlyph,
   toFigureNumber,
   type FigureFormatOptions,
   type FigureKind,
@@ -14,26 +8,31 @@ import {
   type PercentScale,
   type SignDisplay,
 } from "@/lib/format"
-import { cn } from "@/lib/utils"
+
+import type { OwnProps } from "../own-props"
 
 import { useFigureBaseCurrency } from "./base-currency"
-import {
-  DEFAULT_SIGN_BY_INTENT,
-  figureVariants,
-  isColouredTone,
-  resolveFigureTone,
-  type FigureIntent,
-  type FigureSize,
-} from "./figure-variants"
 
-export interface FigureProps extends Omit<
-  ComponentProps<"span">,
-  "children" | "color"
-> {
+export type FigureIntent =
+  "neutral" | "spending" | "inflow" | "gainLoss" | "ghost"
+
+const ALWAYS_SIGNED: ReadonlySet<FigureIntent> = new Set([
+  "spending",
+  "inflow",
+  "gainLoss",
+])
+
+// Money that came in is coloured; money that went out is not, or a ledger of everyday
+// spending would be a column of red.
+const INFLOW_COLOURED: ReadonlySet<FigureIntent> = new Set([
+  "spending",
+  "inflow",
+])
+
+export type FigureProps = OwnProps<"span", "children" | "color"> & {
   value: FigureValue
   kind?: FigureKind
   intent?: FigureIntent
-  size?: FigureSize
   sign?: SignDisplay
   currency?: string
   ticker?: string | null
@@ -41,7 +40,6 @@ export interface FigureProps extends Omit<
   decimals?: number
   locale?: string
   compact?: boolean
-  arrow?: boolean
   emptyLabel?: string
   text?: string
 }
@@ -99,7 +97,6 @@ function FigureView({
   value,
   kind,
   intent = "neutral",
-  size = "base",
   sign,
   currency,
   ticker,
@@ -107,21 +104,13 @@ function FigureView({
   decimals,
   locale,
   compact,
-  arrow = false,
   emptyLabel = "Not applicable",
   text,
-  className,
   ...props
 }: FigureViewProps) {
   if (toFigureNumber(value) === null) {
     return (
-      <span
-        data-figure=""
-        data-tone="meta"
-        aria-label={emptyLabel}
-        className={cn(figureVariants({ size, tone: "meta" }), className)}
-        {...props}
-      >
+      <span aria-label={emptyLabel} {...props} data-slot="figure">
         {EM_DASH}
       </span>
     )
@@ -135,31 +124,30 @@ function FigureView({
     locale,
     compact,
   })
-  const direction = figureDirection(value, format)
-  const tone = resolveFigureTone(intent, direction)
-  const requestedSign = sign ?? DEFAULT_SIGN_BY_INTENT[intent]
-  const arrowGlyph = direction > 0 ? ARROW_UP : direction < 0 ? ARROW_DOWN : ""
-  const showsArrow = arrow && arrowGlyph !== ""
-  const resolvedSign: SignDisplay =
-    isColouredTone(tone) &&
-    !showsArrow &&
-    !rendersSignGlyph(direction, requestedSign)
-      ? "always"
-      : requestedSign
+  const resolvedSign: SignDisplay = ALWAYS_SIGNED.has(intent)
+    ? "always"
+    : (sign ?? "auto")
+
+  const printed = text ?? formatFigure(value, { ...format, sign: resolvedSign })
 
   return (
-    <span
-      data-figure=""
-      data-tone={tone}
-      className={cn(figureVariants({ size, tone }), className)}
-      {...props}
-    >
-      {showsArrow ? (
-        <span aria-hidden="true" className="mr-1">
-          {arrowGlyph}
-        </span>
-      ) : null}
-      {text ?? formatFigure(value, { ...format, sign: resolvedSign })}
+    <span {...props} data-slot="figure" data-trend={trendFor(intent, printed)}>
+      {printed}
     </span>
   )
+}
+
+function trendFor(
+  intent: FigureIntent,
+  printed: string
+): "gain" | "loss" | undefined {
+  if (intent === "gainLoss") return trendOf(printed)
+  if (!INFLOW_COLOURED.has(intent)) return undefined
+  return trendOf(printed) === "gain" ? "gain" : undefined
+}
+
+// Read from the printed sign, so an amount that rounds to zero takes no colour.
+function trendOf(printed: string): "gain" | "loss" | undefined {
+  if (printed.includes("+")) return "gain"
+  return /[\u2212-]/.test(printed) ? "loss" : undefined
 }

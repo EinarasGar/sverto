@@ -5,6 +5,7 @@ use anyhow::Ok;
 use anyhow::Result;
 #[mockall_double::double]
 use dal::database_context::MyraDb;
+use dal::enums::transaction_types::DatabaseTransactionTypes;
 
 use dal::{
     models::{
@@ -28,6 +29,7 @@ use uuid::Uuid;
 use crate::{
     dtos::{
         combined_transaction_dto::CombinedTransactionItem,
+        combined_transaction_filters_dto::CombinedTransactionFiltersDto,
         individual_transaction_filters_dto::IndividualTransactionFiltersDto,
         page_of_results_dto::PageOfResultsDto,
         paging_dto::{CursorPageOfResultsDto, PaginationModeDto, PagingDto},
@@ -343,7 +345,7 @@ impl TransactionManagementService {
         &self,
         user_id: Uuid,
         pagination: PaginationModeDto,
-        search_query: Option<String>,
+        filters: CombinedTransactionFiltersDto,
     ) -> anyhow::Result<CursorPageOfResultsDto<CombinedTransactionItem>> {
         let limit = pagination.page_size();
 
@@ -351,7 +353,17 @@ impl TransactionManagementService {
         let combined_params = GetCombinedTransactionsParams {
             user_id,
             pagination: pagination.into(),
-            search_query,
+            search_query: filters.search_query,
+            account_ids: filters.account_ids,
+            asset_id: filters.asset_id,
+            category_ids: filters.category_ids,
+            transaction_type_ids: filters
+                .transaction_types
+                .into_iter()
+                .map(|kind| DatabaseTransactionTypes::from(kind) as i32)
+                .collect(),
+            date_from: filters.date_from,
+            date_to: filters.date_to,
         };
         let combined_query =
             transaction_queries::get_combined_transaction_ids_for_user(combined_params);

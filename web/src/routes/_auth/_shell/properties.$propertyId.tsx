@@ -51,23 +51,26 @@ export const Route = createFileRoute("/_auth/_shell/properties/$propertyId")({
       properties.then((view) => {
         const property = view.byId.get(params.propertyId)
         if (property === undefined) return
-        return property.currencyAssetId === defaultAssetId
-          ? queryClient.ensureQueryData(
-              userAssetPairRatesQueryOptions(
-                userId,
-                property.assetId,
-                property.currencyAssetId,
-                "all"
-              )
+        return Promise.all([
+          queryClient.ensureQueryData(
+            userAssetPairRatesQueryOptions(
+              userId,
+              property.assetId,
+              property.currencyAssetId,
+              "all"
             )
-          : queryClient.ensureQueryData(
-              userAssetConvertedRatesQueryOptions(
-                userId,
-                property.assetId,
-                defaultAssetId,
-                "all"
-              )
-            )
+          ),
+          property.currencyAssetId === defaultAssetId
+            ? undefined
+            : queryClient.ensureQueryData(
+                userAssetConvertedRatesQueryOptions(
+                  userId,
+                  property.assetId,
+                  defaultAssetId,
+                  "all"
+                )
+              ),
+        ])
       }),
     ])
   },

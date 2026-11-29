@@ -1,12 +1,7 @@
 import { startTransition } from "react"
 
 import { useBaseCurrency, useUserId } from "@/auth"
-import {
-  HeroChart,
-  HeroChartSkeleton,
-  type ChartPeriod,
-} from "@/components/chart"
-import { PanelBoundary } from "@/components/layout/route-boundaries"
+import { HeroChart, type ChartPeriod } from "@/components/chart"
 import { usePeriodSearch } from "@/components/layout/search-state"
 import {
   historyChartPoints,
@@ -17,74 +12,44 @@ import type { AccountClass } from "@/lib/domain/accounts"
 
 import { accountBalanceLabel } from "./presentation"
 
-function AccountHeroChart({
+export function AccountHero({
   accountId,
   accountClass,
-  period,
-  onPeriodChange,
+  balance,
 }: {
   accountId: string
   accountClass: AccountClass
-  period: ChartPeriod
-  onPeriodChange: (next: ChartPeriod) => void
+  balance: number | null
 }) {
+  const [period, setPeriod] = usePeriodSearch()
   const userId = useUserId()
   const defaultAssetId = useRequiredBaseAssetId()
   const baseCurrency = useBaseCurrency()
+  const noRateLabel = `No exchange rate to ${baseCurrency}`
   const series = useAccountPortfolioHistorySuspense({
     userId,
     accountId,
     defaultAssetId,
     range: period,
   })
-  const isLiability = accountClass === "liabilities"
 
   return (
     <HeroChart
-      data={historyChartPoints(series)}
+      data={balance === null ? [] : historyChartPoints(series)}
       currency={baseCurrency}
       label={accountBalanceLabel(accountClass)}
-      shape={isLiability ? "liability" : "asset"}
+      value={balance}
+      shape={accountClass === "liabilities" ? "liability" : "asset"}
       size="tall"
       period={period}
-      onPeriodChange={onPeriodChange}
-      emptyLabel="No history for this account in this period"
+      onPeriodChange={(next: ChartPeriod) => {
+        startTransition(() => {
+          setPeriod(next)
+        })
+      }}
+      {...(balance === null
+        ? { emptyLabel: noRateLabel, valueEmptyLabel: noRateLabel }
+        : {})}
     />
-  )
-}
-
-export function AccountHero({
-  accountId,
-  accountClass,
-}: {
-  accountId: string
-  accountClass: AccountClass
-}) {
-  const [period, setPeriod] = usePeriodSearch()
-
-  const changePeriod = (next: ChartPeriod) => {
-    startTransition(() => {
-      setPeriod(next)
-    })
-  }
-
-  return (
-    <PanelBoundary
-      pending={
-        <HeroChartSkeleton
-          size="tall"
-          label="Loading account history"
-          period={period}
-          onPeriodChange={changePeriod}
-        />
-      }
-    >
-      <AccountHeroChart
-        accountId={accountId}
-        accountClass={accountClass}
-        period={period}
-        onPeriodChange={changePeriod}
-      />
-    </PanelBoundary>
   )
 }

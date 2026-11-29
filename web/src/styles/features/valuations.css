@@ -1,0 +1,30 @@
+@reference "../base.css";
+
+@layer components {
+  /* The date takes the width the figures do not need, so the value and its change sit
+     together at the end of the row. */
+  [data-slot="valuation-log"] [data-slot="data-table-row"] > th[scope="row"] {
+    @apply w-full;
+  }
+
+  /* On a phone the title cannot share a line with a source or a pricing-asset select and
+     the buttons, so there the buttons go under it. */
+  [data-slot="app-main"]
+    [data-slot="custom-asset-valuations"]
+    [data-slot="section"]
+    > [data-slot="section-header"]:has(
+      [data-slot="section-description"],
+      [data-slot="select-trigger"]
+    ) {
+    @apply max-sm:grid-cols-1 max-sm:gap-2;
+
+    & > [data-slot="section-actions"] {
+      @apply max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start;
+    }
+  }
+
+  /* Every row opens its valuation. */
+  [data-slot="valuation-log"] [data-slot="data-table-row"] {
+    @apply cursor-pointer;
+  }
+}

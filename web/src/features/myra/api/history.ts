@@ -1,12 +1,15 @@
 import type { IdentifiableMessageResponse } from "@/api"
+import { readString } from "@/lib/sse"
 
 import type { ChatPart, ChatTurn, ProposalDecision } from "./types"
+import { asRecord } from "./values"
 
 interface StoredMessage {
   readonly id: string
   readonly at: number
   readonly type: string
   readonly content: Record<string, unknown>
+  readonly fileIds: readonly string[]
 }
 
 export interface TranscriptTail {
@@ -48,7 +51,6 @@ export function buildTranscript(
       role: "assistant",
       parts: [part],
       at: message.at,
-      askedFrom: null,
     })
   }
 
@@ -58,10 +60,14 @@ export function buildTranscript(
         id: message.id,
         role: "user",
         parts: [
+          ...message.fileIds.map((fileId): ChatPart => ({
+            kind: "file",
+            fileId,
+            name: null,
+          })),
           { kind: "text", text: readString(message.content, "content") ?? "" },
         ],
         at: message.at,
-        askedFrom: null,
       })
       continue
     }
@@ -112,12 +118,22 @@ export function transcriptTail(
 ): TranscriptTail {
   const last = messages[messages.length - 1]
   if (last === undefined) return { interrupted: false, awaitingApproval: false }
-  const type = toStoredMessage(last).type
-  if (type === "assistant")
+  if (toStoredMessage(last).type === "assistant")
     return { interrupted: false, awaitingApproval: false }
+
+  // A turn that proposed several writes stays open until each has a decision, so the last
+  // message can be an approval while others still wait.
+  const settled = new Set<string>()
+  const calls: string[] = []
+  for (const message of messages.map(toStoredMessage)) {
+    const callId = readString(message.content, "tool_call_id")
+    if (callId === undefined) continue
+    if (message.type === "assistant_tool_call") calls.push(callId)
+    else settled.add(callId)
+  }
   return {
     interrupted: true,
-    awaitingApproval: type === "assistant_tool_call",
+    awaitingApproval: calls.some((callId) => !settled.has(callId)),
   }
 }
 
@@ -128,6 +144,7 @@ function toStoredMessage(message: IdentifiableMessageResponse): StoredMessage {
     at: Date.parse(message.created_at),
     type: readString(content, "type") ?? message.role,
     content,
+    fileIds: message.file_ids,
   }
 }
 
@@ -138,19 +155,4 @@ function parseArgs(raw: unknown): unknown {
   } catch {
     return {}
   }
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return undefined
-  }
-  return value as Record<string, unknown>
-}
-
-function readString(
-  source: Record<string, unknown>,
-  key: string
-): string | undefined {
-  const value = source[key]
-  return typeof value === "string" ? value : undefined
 }

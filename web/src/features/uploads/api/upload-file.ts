@@ -2,7 +2,7 @@ import type { UploadMetadata } from "@/api"
 import { FilesApiFactory } from "@/api"
 import { api } from "@/lib/api"
 import type { NormalizedError } from "@/lib/errors"
-import { normalizeHttpError, normalizeTransportError } from "@/lib/errors"
+import { normalizeHttpError } from "@/lib/errors"
 import type { FileId, UserId } from "@/lib/query"
 
 import { declaredMimeType } from "../policy"
@@ -33,8 +33,15 @@ function sendableHeaders(headers: Record<string, string>): [string, string][] {
   )
 }
 
+function storeError(
+  reason: "unreachable" | "timeout",
+  message: string
+): NormalizedError {
+  return { kind: "network", reason, message }
+}
+
 function canceled(): NormalizedError {
-  return { kind: "canceled", message: "Upload canceled." }
+  return { kind: "canceled", message: "Upload cancelled." }
 }
 
 export function putToStorage(
@@ -86,15 +93,13 @@ export function putToStorage(
     request.addEventListener("error", () => {
       settle(() => {
         reject(
-          normalizeTransportError(
-            new Error("The file store could not be reached.")
-          )
+          storeError("unreachable", "The file store could not be reached.")
         )
       })
     })
     request.addEventListener("timeout", () => {
       settle(() => {
-        reject(normalizeTransportError(new Error("The upload timed out.")))
+        reject(storeError("timeout", "The upload timed out."))
       })
     })
     request.addEventListener("abort", () => {

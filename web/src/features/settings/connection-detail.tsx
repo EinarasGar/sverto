@@ -1,29 +1,47 @@
-import { useState } from "react"
+import { useState, type MouseEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
+import { Button } from "@ui-sdk/react/button"
+import { Field, FieldLabel } from "@ui-sdk/react/field"
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuItem,
+  MenuItemIndicator,
+  MenuTrigger,
+} from "@ui-sdk/react/menu"
+import { CheckIcon, EllipsisIcon } from "lucide-react"
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control"
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 
 import type { ConnectorImportFrom } from "@/api"
 import { useUserId } from "@/auth"
 import { countOf, formatDateStamp, formatMoney } from "@/lib/format"
 import type { AccountId, ConnectionId } from "@/lib/query"
-import { PanelBoundary } from "@/components/layout/route-boundaries"
+import { useShellWidth } from "@/components/layout/breakpoints"
 import {
+  ConfirmDialog,
+  DataTable,
+  DescriptionList,
   EntityPicker,
-  SegmentedControl,
-  type SegmentedOption,
-  StatusChip,
+  PageHeader,
+  PageHeaderBackLink,
+  Row,
+  Stack,
+  STATUS_WORDS,
+  toast,
+  type PickerOption,
 } from "@/components/primitives"
-import { ErrorState } from "@/components/states/message-state"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
+import { EmptyState } from "@/components/states"
 import type { AccountConnector } from "@/features/accounts/api"
 import { useAccountsSuspense } from "@/features/accounts/api"
+import { DateField } from "@/features/transactions/editor/fields"
 
-import type {
-  ConnectionSummary,
-  CreateBindingsVariables,
-  ProviderAccountRef,
-} from "./api"
+import type { ConnectionSummary, ProviderAccountRef } from "./api"
 import {
   useConnectionsSuspense,
   useCreateBindings,
@@ -35,550 +53,563 @@ import {
   useUpdateBinding,
 } from "./api"
 import {
-  SettingsBindingRow,
-  SettingsBindings,
-  SettingsBindingTarget,
-  SettingsBlock,
-  SettingsBlocks,
-  SettingsConsequence,
-  SettingsDanger,
-  SettingsList,
-  SettingsListRow,
-} from "./blocks"
-import { ConfirmDestructive } from "./confirm-dialog"
-import {
-  BINDING_UNBOUND_CONSEQUENCE,
-  CONNECTION_IMPORT_TOTAL_UNAVAILABLE,
-  CONSENT_CONSEQUENCE,
-  HISTORY_FAILED,
-  HISTORY_FETCHING,
-  IMPORT_ACCOUNTS_CONSEQUENCE,
-  IMPORT_FROM_AFTER_LAST_ENTRY,
-  IMPORT_FROM_ALL,
-  IMPORT_FROM_DATE,
-  LINK_ACCOUNTS_CONSEQUENCE,
-  PAUSE_CONSEQUENCE,
-  PENDING_BINDING_IMPORTING,
-  REMOVE_BINDING_BODY,
-  REMOVE_BINDING_TITLE,
-  RESUME_CONSEQUENCE,
-  REVOKE_CONNECTION_BODY,
-  REVOKE_CONNECTION_TITLE,
-  TRUSTED_WRITES_OFF,
-  TRUSTED_WRITES_ON,
-} from "./copy"
-import { consentLabel, syncedLabel } from "./presentation"
-import { SettingsListSkeleton } from "./skeletons"
+  connectionBadgeVariant,
+  connectionStatusLabel,
+  consentLabel,
+  lastSyncLabel,
+} from "./presentation"
+import { SettingsBoundary } from "./settings-boundary"
+import { SettingsGroup } from "./settings-group"
+import { useDialogTarget } from "./use-dialog-target"
 
 type ImportFromKind = ConnectorImportFrom["kind"]
 
-const IMPORT_FROM_OPTIONS: readonly SegmentedOption<ImportFromKind>[] = [
-  { value: "after_last_entry", label: "After my last entry" },
-  { value: "all", label: "All available" },
-  { value: "date", label: "From a date" },
-]
+const IMPORT_FROM_OPTIONS: readonly { value: ImportFromKind; label: string }[] =
+  [
+    { value: "after_last_entry", label: "After my last transaction" },
+    { value: "all", label: "All available" },
+    { value: "date", label: "From a date" },
+  ]
 
-const IMPORT_FROM_CONSEQUENCE: Record<ImportFromKind, string> = {
-  after_last_entry: IMPORT_FROM_AFTER_LAST_ENTRY,
-  all: IMPORT_FROM_ALL,
-  date: IMPORT_FROM_DATE,
+function isImportFromKind(value: string | null): value is ImportFromKind {
+  return IMPORT_FROM_OPTIONS.some((option) => option.value === value)
 }
 
-function providerMetaOf(account: ProviderAccountRef): string {
-  const parts = [
+type AccountRow =
+  | {
+      readonly kind: "listed"
+      readonly key: string
+      readonly account: ProviderAccountRef
+      readonly binding: AccountConnector | undefined
+    }
+  | {
+      readonly kind: "orphan"
+      readonly key: string
+      readonly binding: AccountConnector
+    }
+
+interface UnlinkTarget {
+  readonly binding: AccountConnector
+  readonly providerAccountName: string
+  readonly accountName: string
+}
+
+type Targets = Readonly<Record<string, AccountId | null>>
+
+function providerAccountMeta(account: ProviderAccountRef): string {
+  return [
     account.currency,
-    account.accountNumberLast4 && `••${account.accountNumberLast4}`,
-    account.balance &&
-      formatMoney(account.balance.amount, {
-        currency: account.balance.currency,
-      }),
-    account.history === "fetching" && HISTORY_FETCHING,
-    account.history === "failed" && HISTORY_FAILED,
-  ].filter((part): part is string => typeof part === "string" && part !== "")
-  return parts.length === 0 ? account.providerAccountId : parts.join(" · ")
+    account.accountNumberLast4 === null
+      ? null
+      : `••${account.accountNumberLast4}`,
+    account.balance === null
+      ? null
+      : formatMoney(account.balance.amount, {
+          currency: account.balance.currency,
+        }),
+    account.history === "fetching" ? "Fetching history…" : null,
+    account.history === "failed" ? "History could not be fetched" : null,
+  ]
+    .filter((part): part is string => part !== null && part !== "")
+    .join(" · ")
 }
 
-function PendingBindingImport({ binding }: { binding: AccountConnector }) {
-  return (
-    <>
-      <div className="min-w-[min(100%,220px)] flex-1">
-        <p className="text-[11.5px] leading-[1.3] font-semibold">
-          Being imported
-        </p>
-        <p className="text-[11px] leading-[1.5] text-pretty text-ink-3">
-          {PENDING_BINDING_IMPORTING}
-        </p>
-      </div>
-      {binding.importSessionId === null ? null : (
-        <Button
-          variant="ghost"
-          size="xs"
-          render={
-            <Link
-              to="/imports/$sessionId"
-              params={{ sessionId: binding.importSessionId }}
-            />
-          }
-        >
-          Open the import
-        </Button>
-      )}
-    </>
-  )
-}
-
-function BindingActions({
-  binding,
-  onRemove,
+function LinkForm({
+  connection,
+  unlinked,
+  accountOptions,
+  targets,
+  onTargetChange,
 }: {
-  binding: AccountConnector
-  onRemove: () => void
+  connection: ConnectionSummary
+  unlinked: readonly ProviderAccountRef[]
+  accountOptions: readonly PickerOption[]
+  targets: Targets
+  onTargetChange: (
+    providerAccountId: string,
+    accountId: AccountId | null
+  ) => void
 }) {
   const userId = useUserId()
-  const update = useUpdateBinding(userId)
-  const sync = useSyncBinding(userId)
-  const paused = binding.status === "paused"
-
-  return (
-    <>
-      <Switch
-        checked={binding.writesPostDirectly}
-        disabled={update.isPending}
-        aria-label="Trusted writes"
-        onCheckedChange={(checked) => {
-          update.mutate({
-            bindingId: binding.bindingId,
-            paused,
-            writesPostDirectly: checked,
-          })
-        }}
-      />
-      <div className="min-w-[min(100%,220px)] flex-1">
-        <p className="text-[11.5px] leading-[1.3] font-semibold">
-          Trusted writes
-        </p>
-        <p className="text-[11px] leading-[1.5] text-pretty text-ink-3">
-          {binding.writesPostDirectly ? TRUSTED_WRITES_ON : TRUSTED_WRITES_OFF}
-        </p>
-        <p className="text-[11px] leading-[1.5] text-pretty text-ink-3">
-          {paused ? RESUME_CONSEQUENCE : PAUSE_CONSEQUENCE}
-        </p>
-      </div>
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={sync.isPending}
-        onClick={() => {
-          sync.mutate({ bindingId: binding.bindingId })
-        }}
-      >
-        {sync.isPending ? "Syncing…" : "Sync now"}
-      </Button>
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={update.isPending}
-        onClick={() => {
-          update.mutate({
-            bindingId: binding.bindingId,
-            paused: !paused,
-            writesPostDirectly: binding.writesPostDirectly,
-          })
-        }}
-      >
-        {paused ? "Resume" : "Pause"}
-      </Button>
-      <Button
-        variant="ghost"
-        size="xs"
-        className="text-negative hover:text-negative"
-        onClick={onRemove}
-      >
-        Remove
-      </Button>
-    </>
-  )
-}
-
-function AccountPicker({
-  value,
-  onValueChange,
-  placeholder,
-}: {
-  value: AccountId | null
-  onValueChange: (next: AccountId | null) => void
-  placeholder: string
-}) {
-  const accounts = useAccountsSuspense(useUserId())
-
-  return (
-    <EntityPicker
-      size="sm"
-      label="Pick an account"
-      placeholder={placeholder}
-      className="w-[190px]"
-      value={value}
-      options={accounts.accounts.map((account) => ({
-        value: account.accountId,
-        label: account.name,
-        ...(account.accountTypeName === null
-          ? {}
-          : { subLabel: account.accountTypeName }),
-      }))}
-      onValueChange={onValueChange}
-    />
-  )
-}
-
-function LinkAccountsRow({
-  connectionId,
-  accounts,
-  linksByImport,
-}: {
-  connectionId: ConnectionId
-  accounts: CreateBindingsVariables["accounts"]
-  linksByImport: boolean
-}) {
-  const userId = useUserId()
+  const navigate = useNavigate()
+  const phone = useShellWidth() === "phone"
   const createImport = useCreateConnectorImport(userId)
   const createBindings = useCreateBindings(userId)
-  const navigate = useNavigate()
   const [kind, setKind] = useState<ImportFromKind>("after_last_entry")
   const [date, setDate] = useState("")
-  const ready = accounts.length > 0 && (kind !== "date" || date !== "")
   const pending = createImport.isPending || createBindings.isPending
-
-  return (
-    <SettingsListRow
-      label="Import transactions from"
-      consequence={`${IMPORT_FROM_CONSEQUENCE[kind]} ${linksByImport ? IMPORT_ACCOUNTS_CONSEQUENCE : LINK_ACCOUNTS_CONSEQUENCE}`}
-      control={
-        <SegmentedControl
-          label="Import transactions from"
-          value={kind}
-          onValueChange={setKind}
-          options={IMPORT_FROM_OPTIONS}
-        />
-      }
-    >
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {kind === "date" ? (
-          <Input
-            type="date"
-            aria-label="Import from date"
-            className="h-7 w-[160px] py-0"
-            value={date}
-            onChange={(event) => {
-              setDate(event.target.value)
-            }}
-          />
-        ) : null}
-        <Button
-          size="sm"
-          disabled={!ready || pending}
-          onClick={() => {
-            const importFrom: ConnectorImportFrom =
-              kind === "date" ? { kind, date } : { kind }
-            if (!linksByImport) {
-              createBindings.mutate({ connectionId, accounts, importFrom })
-              return
-            }
-            createImport.mutate(
-              { connectionId, accounts, importFrom },
-              {
-                onSuccess: (sessionId) => {
-                  void navigate({
-                    to: "/imports/$sessionId",
-                    params: { sessionId },
-                  })
-                },
-              }
-            )
-          }}
-        >
-          {pending
-            ? linksByImport
-              ? "Importing…"
-              : "Linking…"
-            : `${linksByImport ? "Import" : "Link"} ${countOf(accounts.length, "account")}`}
-        </Button>
-      </div>
-    </SettingsListRow>
-  )
-}
-
-function BindingsBlock({ connection }: { connection: ConnectionSummary }) {
-  const userId = useUserId()
-  const providerAccounts = useProviderAccountsSuspense(
-    userId,
-    connection.connectionId
-  )
-  const accounts = useAccountsSuspense(userId)
-  const remove = useDeleteBinding(userId)
-  const [pending, setPending] = useState<AccountConnector | null>(null)
-  const [targets, setTargets] = useState<
-    Readonly<Record<string, AccountId | null>>
-  >({})
-
-  const bindingByProviderAccount = new Map(
-    connection.bindings.map((binding) => [binding.providerAccountId, binding])
-  )
-  const unbound = providerAccounts.filter(
-    (account) => !bindingByProviderAccount.has(account.providerAccountId)
-  )
-  const chosen = unbound.flatMap((account) => {
+  const verb = connection.linksByImport ? "Import" : "Link"
+  const chosen = unlinked.flatMap((account) => {
     const accountId = targets[account.providerAccountId] ?? null
     return accountId === null
       ? []
       : [{ providerAccountId: account.providerAccountId, accountId }]
   })
+  const ready = chosen.length > 0 && (kind !== "date" || date !== "")
+
+  const submit = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    if (!ready) return undefined
+    const importFrom = (
+      kind === "date" ? { kind, date } : { kind }
+    ) as ConnectorImportFrom
+    const variables = {
+      connectionId: connection.connectionId,
+      accounts: chosen,
+      importFrom,
+    }
+    if (!connection.linksByImport) {
+      return createBindings
+        .mutateAsync(variables)
+        .then(() => {
+          toast.add({
+            type: "success",
+            title: `${countOf(chosen.length, "account")} linked`,
+          })
+        })
+        .catch(() => undefined)
+    }
+    return createImport
+      .mutateAsync(variables)
+      .then((sessionId) =>
+        navigate({ to: "/imports/$sessionId", params: { sessionId } })
+      )
+      .catch(() => undefined)
+  }
 
   return (
-    <>
-      <SettingsBindings footnote={BINDING_UNBOUND_CONSEQUENCE}>
-        {providerAccounts.map((providerAccount) => {
-          const binding = bindingByProviderAccount.get(
-            providerAccount.providerAccountId
-          )
-          const bound =
-            binding === undefined ? undefined : accounts.byId[binding.accountId]
+    <Stack
+      render={
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+          }}
+        />
+      }
+    >
+      {unlinked.map((account) => (
+        <Field key={account.providerAccountId} disabled={pending}>
+          <FieldLabel>Sverto account for {account.displayName}</FieldLabel>
+          <EntityPicker
+            value={targets[account.providerAccountId] ?? null}
+            onValueChange={(accountId) => {
+              onTargetChange(account.providerAccountId, accountId)
+            }}
+            options={accountOptions}
+            placeholder="Search accounts"
+            disabled={pending}
+          />
+        </Field>
+      ))}
+      <Field disabled={pending}>
+        <FieldLabel>
+          {connection.linksByImport ? "Import" : "Sync"} transactions
+        </FieldLabel>
+        <SegmentedControl
+          orientation={phone ? "vertical" : "horizontal"}
+          value={kind}
+          onValueChange={(next) => {
+            if (isImportFromKind(next)) setKind(next)
+          }}
+        >
+          <SegmentedControlIndicator />
+          {IMPORT_FROM_OPTIONS.map((option) => (
+            <SegmentedControlItem key={option.value} value={option.value}>
+              {option.label}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </Field>
+      {kind === "date" ? (
+        <DateField
+          label="From date"
+          value={date}
+          onValueChange={setDate}
+          disabled={pending}
+          required
+        />
+      ) : null}
+      <Row>
+        <Button
+          type="submit"
+          data-variant="solid"
+          disabled={!ready}
+          onClick={submit}
+        >
+          {chosen.length === 0
+            ? `${verb} accounts`
+            : `${verb} ${countOf(chosen.length, "account")}`}
+        </Button>
+      </Row>
+    </Stack>
+  )
+}
 
-          return (
-            <SettingsBindingRow
-              key={providerAccount.providerAccountId}
-              provider={providerAccount.displayName}
-              providerMeta={providerMetaOf(providerAccount)}
-              status={
-                <StatusChip
-                  size="binding"
-                  status={binding?.statusWord ?? "notLinked"}
-                />
+function AccountsTable({ connection }: { connection: ConnectionSummary }) {
+  const userId = useUserId()
+  const phone = useShellWidth() === "phone"
+  const providerAccounts = useProviderAccountsSuspense(
+    userId,
+    connection.connectionId
+  )
+  const accounts = useAccountsSuspense(userId)
+  const update = useUpdateBinding(userId)
+  const sync = useSyncBinding(userId)
+  const remove = useDeleteBinding(userId)
+  const unlink = useDialogTarget<UnlinkTarget>()
+  const [targets, setTargets] = useState<Targets>({})
+
+  const bindingByProviderAccount = new Map(
+    connection.bindings.map((binding) => [binding.providerAccountId, binding])
+  )
+  const listedIds = new Set(
+    providerAccounts.map((account) => account.providerAccountId)
+  )
+  const rows: AccountRow[] = [
+    ...providerAccounts.map((account): AccountRow => ({
+      kind: "listed",
+      key: account.providerAccountId,
+      account,
+      binding: bindingByProviderAccount.get(account.providerAccountId),
+    })),
+    ...connection.bindings
+      .filter((binding) => !listedIds.has(binding.providerAccountId))
+      .map((binding): AccountRow => ({
+        kind: "orphan",
+        key: binding.bindingId,
+        binding,
+      })),
+  ]
+  const unlinked = providerAccounts.filter(
+    (account) => !bindingByProviderAccount.has(account.providerAccountId)
+  )
+
+  const nameOf = (row: AccountRow) =>
+    row.kind === "listed"
+      ? row.account.displayName
+      : row.binding.providerAccountId
+  const accountNameOf = (binding: AccountConnector) =>
+    accounts.byId[binding.accountId]?.name ?? "Account not in your list"
+  const updating = (binding: AccountConnector) =>
+    update.isPending && update.variables.bindingId === binding.bindingId
+  const setPostDirectly = (binding: AccountConnector, checked: boolean) => {
+    update.mutate({
+      bindingId: binding.bindingId,
+      paused: binding.status === "paused",
+      writesPostDirectly: checked,
+    })
+  }
+  const syncNow = (binding: AccountConnector) =>
+    sync.mutateAsync({ bindingId: binding.bindingId }).catch(() => undefined)
+  return (
+    <Stack gap={6}>
+      <DataTable<AccountRow>
+        caption={`Accounts at ${connection.providerLabel}`}
+        rows={rows}
+        rowKey={(row) => row.key}
+        columns={[
+          {
+            id: "provider",
+            header: "Provider account",
+            rowHeader: true,
+            cell: (row) => {
+              if (row.kind === "orphan") {
+                return `No longer listed by ${connection.providerLabel}`
               }
-              meta={
-                binding === undefined
-                  ? "never synced"
-                  : syncedLabel(binding.lastSyncAt)
+              const meta = providerAccountMeta(row.account)
+              return (
+                <Stack gap={1}>
+                  <span>{row.account.displayName}</span>
+                  {meta === "" ? null : <span>{meta}</span>}
+                </Stack>
+              )
+            },
+          },
+          {
+            id: "status",
+            header: "Status",
+            cell: (row) =>
+              row.binding === undefined
+                ? STATUS_WORDS.notLinked
+                : STATUS_WORDS[row.binding.statusWord],
+          },
+          {
+            id: "synced",
+            header: "Last sync",
+            showFrom: "stacked",
+            cell: (row) => lastSyncLabel(row.binding?.lastSyncAt ?? null),
+          },
+          {
+            id: "account",
+            header: "Sverto account",
+            cell: (row) =>
+              row.binding === undefined ? null : accountNameOf(row.binding),
+          },
+          {
+            id: "direct",
+            header: "Post without review",
+            showFrom: "stacked",
+            cell: (row) => {
+              const binding = row.binding
+              if (binding === undefined || binding.status === "pending") {
+                return null
               }
-              target={
-                binding === undefined ? (
-                  <AccountPicker
-                    value={targets[providerAccount.providerAccountId] ?? null}
-                    onValueChange={(accountId) => {
-                      setTargets((previous) => ({
-                        ...previous,
-                        [providerAccount.providerAccountId]: accountId,
-                      }))
-                    }}
-                    placeholder="Leave unlinked"
-                  />
-                ) : (
-                  <SettingsBindingTarget
-                    title={bound?.name ?? "Account not in your list"}
-                    meta={
-                      bound === undefined
-                        ? "This binding points at an account you can no longer see."
-                        : `${bound.accountTypeName ?? "—"} · ${bound.ownershipSharePercent}% yours`
-                    }
-                  />
+              return (
+                <Switch
+                  aria-label={`Post ${nameOf(row)} without review`}
+                  checked={binding.writesPostDirectly}
+                  disabled={updating(binding)}
+                  onCheckedChange={(checked) => {
+                    setPostDirectly(binding, checked)
+                  }}
+                >
+                  <SwitchThumb />
+                </Switch>
+              )
+            },
+          },
+          {
+            id: "actions",
+            header: <span data-slot="visually-hidden">Actions</span>,
+            cell: (row) => {
+              const binding = row.binding
+              if (binding === undefined) return null
+              if (binding.status === "pending") {
+                return binding.importSessionId === null ? null : (
+                  <Link
+                    to="/imports/$sessionId"
+                    params={{ sessionId: binding.importSessionId }}
+                  >
+                    Open import
+                  </Link>
                 )
               }
-            >
-              {binding === undefined ? null : binding.status === "pending" ? (
-                <PendingBindingImport binding={binding} />
-              ) : (
-                <BindingActions
-                  binding={binding}
-                  onRemove={() => {
-                    setPending(binding)
-                  }}
-                />
-              )}
-            </SettingsBindingRow>
-          )
-        })}
-        {connection.bindings
-          .filter(
-            (binding) =>
-              !providerAccounts.some(
-                (account) =>
-                  account.providerAccountId === binding.providerAccountId
+              const menu = (
+                <Menu>
+                  <MenuTrigger aria-label={`More for ${nameOf(row)}`}>
+                    <EllipsisIcon aria-hidden />
+                  </MenuTrigger>
+                  <MenuContent>
+                    {phone ? (
+                      <>
+                        <MenuItem onSelect={() => syncNow(binding)}>
+                          Sync now
+                        </MenuItem>
+                        <MenuCheckboxItem
+                          value="post-without-review"
+                          checked={binding.writesPostDirectly}
+                          disabled={updating(binding)}
+                          onCheckedChange={(checked) => {
+                            setPostDirectly(binding, checked)
+                          }}
+                        >
+                          <MenuItemIndicator>
+                            <CheckIcon />
+                          </MenuItemIndicator>
+                          Post without review
+                        </MenuCheckboxItem>
+                      </>
+                    ) : null}
+                    <MenuItem
+                      disabled={updating(binding)}
+                      onSelect={() =>
+                        update
+                          .mutateAsync({
+                            bindingId: binding.bindingId,
+                            paused: binding.status !== "paused",
+                            writesPostDirectly: binding.writesPostDirectly,
+                          })
+                          .catch(() => undefined)
+                      }
+                    >
+                      {binding.status === "paused"
+                        ? "Resume sync"
+                        : "Pause sync"}
+                    </MenuItem>
+                    <MenuItem
+                      onSelect={() => {
+                        unlink.show({
+                          binding,
+                          providerAccountName: nameOf(row),
+                          accountName: accountNameOf(binding),
+                        })
+                      }}
+                    >
+                      Unlink account
+                    </MenuItem>
+                  </MenuContent>
+                </Menu>
               )
-          )
-          .map((binding) => (
-            <SettingsBindingRow
-              key={binding.bindingId}
-              provider="Provider account no longer listed"
-              providerMeta={binding.providerAccountId}
-              status={<StatusChip size="binding" status={binding.statusWord} />}
-              meta={syncedLabel(binding.lastSyncAt)}
-              target={
-                <SettingsBindingTarget
-                  title={
-                    accounts.byId[binding.accountId]?.name ??
-                    "Account not in your list"
-                  }
-                  meta="The provider stopped returning this account, so nothing new can arrive for it."
-                />
-              }
-            >
-              {binding.status === "pending" ? (
-                <PendingBindingImport binding={binding} />
-              ) : (
-                <BindingActions
-                  binding={binding}
-                  onRemove={() => {
-                    setPending(binding)
-                  }}
-                />
-              )}
-            </SettingsBindingRow>
-          ))}
-        {unbound.length > 0 ? (
-          <LinkAccountsRow
-            connectionId={connection.connectionId}
-            accounts={chosen}
-            linksByImport={connection.linksByImport}
-          />
-        ) : null}
-      </SettingsBindings>
-      <ConfirmDestructive
-        open={pending !== null}
-        onOpenChange={(open) => {
-          if (!open) setPending(null)
-        }}
-        title={REMOVE_BINDING_TITLE}
-        lost={REMOVE_BINDING_BODY}
-        confirmLabel="Unbind"
-        pending={remove.isPending}
-        onConfirm={() => {
-          const target = pending
-          if (target === null) return
-          remove.mutate(
-            { bindingId: target.bindingId },
-            {
-              onSettled: () => {
-                setPending(null)
-              },
-            }
-          )
-        }}
+              if (phone) return menu
+              return (
+                <Row>
+                  <Button onClick={() => syncNow(binding)}>
+                    Sync now
+                    <span data-slot="visually-hidden"> {nameOf(row)}</span>
+                  </Button>
+                  {menu}
+                </Row>
+              )
+            },
+          },
+        ]}
       />
-    </>
-  )
-}
-
-function StatusBlock({ connection }: { connection: ConnectionSummary }) {
-  return (
-    <SettingsList>
-      <SettingsListRow
-        label="Connection"
-        chip={<StatusChip status={connection.statusWord} />}
-        consequence={`${syncedLabel(connection.lastSyncAt)}. ${CONNECTION_IMPORT_TOTAL_UNAVAILABLE}`}
-        control={
-          <span className="text-[11px] leading-none text-ink-3">
-            connected{" "}
-            {formatDateStamp(connection.createdAt, { year: "always" })}
-          </span>
-        }
-      />
-      <SettingsListRow
-        label="Consent"
-        consequence={CONSENT_CONSEQUENCE}
-        control={
-          <span className="font-mono text-[12px] leading-none text-ink-2">
-            {consentLabel(connection.consentExpiresAt)}
-          </span>
-        }
-      />
-    </SettingsList>
-  )
-}
-
-function DangerBlock({ connection }: { connection: ConnectionSummary }) {
-  const userId = useUserId()
-  const revoke = useRevokeConnection(userId)
-  const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
-
-  return (
-    <>
-      <SettingsDanger
-        title={REVOKE_CONNECTION_TITLE}
-        lost={REVOKE_CONNECTION_BODY}
-        action={
-          <Button
-            variant="destructive"
-            size="lg"
-            onClick={() => {
-              setOpen(true)
+      {unlinked.length > 0 ? (
+        <div data-slot="settings-card" data-padded>
+          <LinkForm
+            connection={connection}
+            unlinked={unlinked}
+            accountOptions={accounts.accounts.map((account) => ({
+              value: account.accountId,
+              label: account.name,
+              ...(account.accountTypeName === null
+                ? {}
+                : { subLabel: account.accountTypeName }),
+            }))}
+            targets={targets}
+            onTargetChange={(providerAccountId, accountId) => {
+              setTargets((previous) => ({
+                ...previous,
+                [providerAccountId]: accountId,
+              }))
             }}
-          >
-            Revoke access
-          </Button>
-        }
-      />
-      <ConfirmDestructive
-        open={open}
-        onOpenChange={setOpen}
-        title={`Revoke ${connection.providerLabel}?`}
-        lost={REVOKE_CONNECTION_BODY}
-        confirmLabel="Revoke access"
-        pending={revoke.isPending}
+          />
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={unlink.open}
+        onOpenChange={unlink.setOpen}
+        title={`Unlink ${unlink.target?.providerAccountName ?? ""}?`}
+        description={`Sverto stops syncing it into ${unlink.target?.accountName ?? ""}. This cannot be undone.`}
+        confirmLabel="Unlink account"
         onConfirm={() => {
-          revoke.mutate(
-            { connectionId: connection.connectionId },
-            {
-              onSuccess: () => {
-                setOpen(false)
-                void navigate({
-                  to: "/settings",
-                  search: { section: "connections" },
-                })
-              },
-            }
-          )
+          const target = unlink.target
+          if (target === null) return undefined
+          return remove
+            .mutateAsync({ bindingId: target.binding.bindingId })
+            .then(() => {
+              toast.add({
+                type: "success",
+                title: `${target.providerAccountName} unlinked`,
+              })
+            })
+            .catch(() => undefined)
         }}
       />
-    </>
+    </Stack>
   )
 }
 
 function ConnectionBody({ connectionId }: { connectionId: ConnectionId }) {
-  const connections = useConnectionsSuspense(useUserId())
+  const userId = useUserId()
+  const connections = useConnectionsSuspense(userId)
+  const revoke = useRevokeConnection(userId)
+  const navigate = useNavigate()
   const connection = connections.byId[connectionId]
+  const toConnections = () =>
+    navigate({ to: "/settings", search: { section: "connections" } })
 
   if (connection === undefined) {
     return (
-      <ErrorState
-        headline="That connection is not on your account"
-        body="It may have been revoked from this page or from the provider. The connections list above is the live one."
+      <EmptyState
+        headline="Connection not found"
+        actions={[
+          {
+            label: "Back to connections",
+            onClick: () => {
+              void toConnections()
+            },
+          },
+        ]}
       />
     )
   }
 
+  const provider = connection.providerLabel
+
   return (
-    <SettingsBlocks>
-      <SettingsBlock title="Status">
-        <StatusBlock connection={connection} />
-      </SettingsBlock>
-
-      <SettingsBlock
-        title="Account bindings"
-        note={`${connection.boundCount} bound`}
-      >
-        <PanelBoundary pending={<SettingsListSkeleton />}>
-          <BindingsBlock connection={connection} />
-        </PanelBoundary>
-        <SettingsConsequence>
-          A provider account only imports once it is bound. Binding is
-          reversible and never rewrites what has already arrived.
-        </SettingsConsequence>
-      </SettingsBlock>
-
-      <SettingsBlock title="Danger zone">
-        <DangerBlock connection={connection} />
-      </SettingsBlock>
-    </SettingsBlocks>
+    <Stack gap={8} render={<div data-kind="connection" />}>
+      <PageHeader
+        back={
+          <PageHeaderBackLink
+            render={<Link to="/settings" search={{ section: "connections" }} />}
+          >
+            Connections
+          </PageHeaderBackLink>
+        }
+        title={provider}
+        actions={
+          connection.status === "revoked" ? undefined : (
+            <ConfirmDialog
+              trigger={
+                <Button data-variant="destructive">Revoke access</Button>
+              }
+              title={`Revoke access to ${provider}?`}
+              description="Sverto deletes the access it holds and stops syncing every account linked to it. This cannot be undone."
+              confirmLabel="Revoke access"
+              onConfirm={async () => {
+                await revoke.mutateAsync({ connectionId })
+                toast.add({
+                  type: "success",
+                  title: `Access to ${provider} revoked`,
+                })
+                await toConnections()
+              }}
+            />
+          )
+        }
+      />
+      <SettingsGroup title="Details">
+        <div data-slot="settings-card" data-padded>
+          <DescriptionList
+            items={[
+              {
+                id: "status",
+                term: "Status",
+                details: (
+                  <span
+                    data-slot="badge"
+                    data-variant={connectionBadgeVariant(connection.status)}
+                  >
+                    {connectionStatusLabel(connection.status)}
+                  </span>
+                ),
+              },
+              {
+                id: "connected",
+                term: "Connected",
+                details: formatDateStamp(connection.createdAt, {
+                  year: "always",
+                }),
+              },
+              {
+                id: "synced",
+                term: "Last sync",
+                details: lastSyncLabel(connection.lastSyncAt),
+              },
+              ...(connection.consentExpiresAt === null
+                ? []
+                : [
+                    {
+                      id: "consent",
+                      term: "Consent",
+                      details: consentLabel(connection.consentExpiresAt),
+                    },
+                  ]),
+            ]}
+          />
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title="Accounts">
+        <SettingsBoundary
+          loading={`Loading accounts from ${provider}`}
+          failed="The provider's accounts could not be loaded"
+        >
+          <AccountsTable connection={connection} />
+        </SettingsBoundary>
+      </SettingsGroup>
+    </Stack>
   )
 }
 
@@ -588,8 +619,12 @@ export function ConnectionDetail({
   connectionId: ConnectionId
 }) {
   return (
-    <PanelBoundary pending={<SettingsListSkeleton rows={4} />}>
+    <SettingsBoundary
+      loading="Loading connection"
+      failed="Your connections could not be loaded"
+      headingLevel={2}
+    >
       <ConnectionBody connectionId={connectionId} />
-    </PanelBoundary>
+    </SettingsBoundary>
   )
 }

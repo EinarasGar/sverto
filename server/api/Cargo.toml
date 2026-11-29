@@ -29,7 +29,7 @@ utoipa-redoc = { version = "6.0.0", features = ["axum"] }
 utoipa-rapidoc = { version = "6.0.0", features = ["axum"] }
 rust_decimal_macros = "1.40.0"
 paste = "1.0.15"
-axum-extra = { version = "0.12.6", features = ["typed-header"] }
+axum-extra = { version = "0.12.6", features = ["typed-header", "query"] }
 itertools = "0.15.0"
 reqwest = { version = "0.13", features = ["json"], optional = true }
 async-trait = "0.1.89"

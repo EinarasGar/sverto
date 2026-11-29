@@ -1,11 +1,25 @@
-import { PlusIcon, XIcon } from "lucide-react"
+import { useRef } from "react"
+import { Button } from "@ui-sdk/react/button"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLegend,
+  FieldSet,
+} from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/react/select"
+import { CheckIcon, ChevronDownIcon } from "lucide-react"
 
 import type { AccountIdentifierKind } from "@/api"
-import { cn } from "@/lib/utils"
-import { EntityPicker, focusRing } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
-import { FieldError } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import { Row, Stack } from "@/components/primitives"
 
 import type { AccountFieldErrors, IdentifierDraft } from "./account-form"
 import {
@@ -15,9 +29,8 @@ import {
   identifierRowErrors,
   newIdentifierDraft,
 } from "./account-form"
-import { ADD_IDENTIFIER, IDENTIFIERS_EMPTY, REMOVE_IDENTIFIER } from "./copy"
 
-const KIND_OPTIONS = IDENTIFIER_KINDS.map((kind) => ({
+const KIND_ITEMS = IDENTIFIER_KINDS.map((kind) => ({
   value: kind,
   label: IDENTIFIER_KIND_LABELS[kind],
 }))
@@ -35,62 +48,54 @@ function IdentifierRow({
   onChange: (next: IdentifierDraft) => void
   onRemove: () => void
 }) {
-  const invalid = errors.length > 0
-  const valueId = `identifier-value-${draft.key}`
-  const kindId = `identifier-kind-${draft.key}`
+  const kindLabel = IDENTIFIER_KIND_LABELS[draft.kind]
 
   return (
-    <li className="flex flex-col gap-[6px]">
-      <div className="flex items-start gap-2">
-        <div className="w-[152px] flex-none">
-          <EntityPicker
-            id={kindId}
-            size="sm"
-            value={draft.kind}
-            label={`Identifier ${String(index + 1)} kind`}
-            placeholder="Kind"
-            options={KIND_OPTIONS}
-            onValueChange={(next) => {
-              if (next === null) return
-              onChange({
-                ...draft,
-                kind: next as AccountIdentifierKind,
-                value: "",
-              })
-            }}
-          />
-        </div>
+    <Row gap={2} align="start" wrap>
+      <Select<AccountIdentifierKind>
+        items={KIND_ITEMS}
+        value={draft.kind}
+        onValueChange={(next) => {
+          if (next === null) return
+          onChange({ ...draft, kind: next, value: "" })
+        }}
+      >
+        <SelectTrigger aria-label={`Identifier ${String(index + 1)} type`}>
+          <SelectValue />
+          <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+        </SelectTrigger>
+        <SelectContent>
+          {KIND_ITEMS.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+              <SelectItemIndicator>
+                <CheckIcon className="pointer-events-none" />
+              </SelectItemIndicator>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Field invalid={errors.length > 0 ? true : undefined}>
         <Input
-          id={valueId}
-          className="h-9 flex-1 py-[9px] text-[12px]"
+          aria-label={kindLabel}
           value={draft.value}
           spellCheck={false}
           autoComplete="off"
-          aria-label={`${IDENTIFIER_KIND_LABELS[draft.kind]} value`}
-          {...(invalid ? { "aria-invalid": true } : {})}
           placeholder={IDENTIFIER_KIND_PLACEHOLDERS[draft.kind]}
-          onChange={(event) => {
-            onChange({ ...draft, value: event.target.value })
+          onValueChange={(value) => {
+            onChange({ ...draft, value })
           }}
         />
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`${REMOVE_IDENTIFIER} ${IDENTIFIER_KIND_LABELS[draft.kind]}`}
-          className={cn(
-            "mt-[10px] flex size-4 flex-none items-center justify-center rounded-chip text-ink-3 outline-none hover:text-negative",
-            focusRing.chip
-          )}
-        >
-          <XIcon aria-hidden className="size-3" />
-        </button>
-      </div>
-      {errors.map((message) => (
-        <FieldError key={message} className="text-[11.5px] leading-[1.5]">
-          {message}
-        </FieldError>
-      ))}
-    </li>
+        {errors.map((message) => (
+          <FieldError key={message} match>
+            {message}
+          </FieldError>
+        ))}
+      </Field>
+      <Button onClick={onRemove}>
+        Remove<span data-slot="visually-hidden"> {kindLabel}</span>
+      </Button>
+    </Row>
   )
 }
 
@@ -103,46 +108,45 @@ export function IdentifiersEditor({
   errors: AccountFieldErrors
   onChange: (next: readonly IdentifierDraft[]) => void
 }) {
+  const addButton = useRef<HTMLButtonElement>(null)
+
   return (
-    <div className="flex flex-col gap-[10px]">
-      {identifiers.length === 0 ? (
-        <p className="text-[11.5px] leading-[1.5] text-ink-3">
-          {IDENTIFIERS_EMPTY}
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-[10px]">
-          {identifiers.map((draft, index) => (
-            <IdentifierRow
-              key={draft.key}
-              draft={draft}
-              index={index}
-              errors={identifierRowErrors(errors, index)}
-              onChange={(next) => {
-                onChange(
-                  identifiers.map((entry) =>
-                    entry.key === draft.key ? next : entry
-                  )
+    <FieldSet>
+      <FieldLegend>Identifiers</FieldLegend>
+      <FieldDescription>
+        Used to match imported transactions to this account.
+      </FieldDescription>
+      <Stack gap={3}>
+        {identifiers.map((draft, index) => (
+          <IdentifierRow
+            key={draft.key}
+            draft={draft}
+            index={index}
+            errors={identifierRowErrors(errors, index)}
+            onChange={(next) => {
+              onChange(
+                identifiers.map((entry) =>
+                  entry.key === draft.key ? next : entry
                 )
-              }}
-              onRemove={() => {
-                onChange(identifiers.filter((entry) => entry.key !== draft.key))
-              }}
-            />
-          ))}
-        </ul>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="self-start"
-        onClick={() => {
-          onChange([...identifiers, newIdentifierDraft()])
-        }}
-      >
-        <PlusIcon aria-hidden data-icon="inline-start" />
-        {ADD_IDENTIFIER}
-      </Button>
-    </div>
+              )
+            }}
+            onRemove={() => {
+              addButton.current?.focus()
+              onChange(identifiers.filter((entry) => entry.key !== draft.key))
+            }}
+          />
+        ))}
+        <Row>
+          <Button
+            ref={addButton}
+            onClick={() => {
+              onChange([...identifiers, newIdentifierDraft()])
+            }}
+          >
+            Add identifier
+          </Button>
+        </Row>
+      </Stack>
+    </FieldSet>
   )
 }

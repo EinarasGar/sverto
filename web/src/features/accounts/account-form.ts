@@ -31,21 +31,19 @@ export const IDENTIFIER_KIND_PLACEHOLDERS: Record<
   iban: "GB29 NWBK 6016 1331 9268 19",
 }
 
-export const NAME_REQUIRED = "Give the account a name."
-const NAME_TOO_LONG = "Must be between 1 and 200 characters."
-const TYPE_REQUIRED = "Pick an account type."
-const LIQUIDITY_REQUIRED = "Pick a liquidity type."
-export const SHARE_REQUIRED = "Enter a percentage — 100 if it is all yours."
-export const SHARE_UNREADABLE = "That is not a percentage."
-export const SHARE_TOO_LOW = "A share has to be more than 0%."
-export const SHARE_TOO_HIGH = "A share cannot be more than 100%."
+export const NAME_REQUIRED = "Enter a name."
+const NAME_TOO_LONG = "Use 200 characters or fewer."
+const TYPE_REQUIRED = "Choose an account type."
+const LIQUIDITY_REQUIRED = "Choose a liquidity type."
+export const SHARE_REQUIRED = "Enter a share."
+export const SHARE_INVALID = "Enter a share above 0, up to 100."
 const IDENTIFIER_REQUIRED = "Enter a value or remove this row."
-const IDENTIFIER_DUPLICATE = "Duplicate identifier."
+const IDENTIFIER_DUPLICATE = "This identifier is already listed."
 
 const IDENTIFIER_MESSAGES: Record<AccountIdentifierKind, string> = {
-  card_last4: "Card last 4 must be exactly 4 digits.",
-  account_number: "Account number must be 4–34 digits.",
-  iban: "IBAN must be 15–34 chars: 2 letters, 2 digits, then letters/digits.",
+  card_last4: "A card ending is exactly 4 digits.",
+  account_number: "An account number is 4 to 34 digits.",
+  iban: "An IBAN is 15 to 34 characters: 2 letters, 2 digits, then letters or digits.",
 }
 
 export interface IdentifierDraft {
@@ -121,19 +119,14 @@ export interface SharePercentParse {
 export function parseSharePercent(raw: string): SharePercentParse {
   const cleaned = raw.trim().replace(/%$/, "").replace(",", ".").trim()
   if (cleaned === "") return { percent: null, error: SHARE_REQUIRED }
-  if (!/^\d*\.?\d*$/.test(cleaned)) {
-    return { percent: null, error: SHARE_UNREADABLE }
+  const percent = /^\d*\.?\d*$/.test(cleaned) ? Number(cleaned) : Number.NaN
+  if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
+    return { percent: null, error: SHARE_INVALID }
   }
-  const percent = Number(cleaned)
-  if (!Number.isFinite(percent)) {
-    return { percent: null, error: SHARE_UNREADABLE }
-  }
-  if (percent <= 0) return { percent: null, error: SHARE_TOO_LOW }
-  if (percent > 100) return { percent: null, error: SHARE_TOO_HIGH }
   return { percent, error: null }
 }
 
-/** Six decimals keeps 33.3% at 0.333 rather than 0.33299999999999996. */
+// Six decimals keeps 33.3% at 0.333 rather than 0.33299999999999996.
 export function sharePercentToFraction(percent: number): number {
   return Number((percent / 100).toFixed(6))
 }
@@ -244,14 +237,17 @@ export function validateAccountForm(
 
 const FORM_LEVEL_FIELDS = new Set(["query", "transaction"])
 
-/**
- * `AddAccountRequestViewModel` flattens the name into the body, so a rejected name comes
- * back as `field: "body"` with the field name already destroyed by serde. The only other
- * flattened member is the account-type id, which this form can only ever send from the
- * server's own list — so a readable `body` message belongs on the name input.
- */
-export function accountServerErrors(error: unknown): AccountServerErrors {
+// The request flattens the name into the body, so a rejected name arrives as
+// `field: "body"`; the only other flattened member is the type id, which the form takes
+// from the server's own list, so a readable `body` message belongs on the name.
+export function accountServerErrors(
+  error: unknown,
+  name: string
+): AccountServerErrors {
   const normalized = normalizeError(error)
+  if (normalized.kind === "conflict" && normalized.message.includes(name)) {
+    return { fieldErrors: { name: [normalized.message] }, formErrors: [] }
+  }
   if (normalized.kind !== "validation" || normalized.fieldErrors.length === 0) {
     return { fieldErrors: {}, formErrors: [normalized.message] }
   }
@@ -276,18 +272,6 @@ export function accountServerErrors(error: unknown): AccountServerErrors {
   }
 
   return { fieldErrors, formErrors }
-}
-
-export function mergeFieldErrors(
-  ...sources: readonly AccountFieldErrors[]
-): AccountFieldErrors {
-  const merged: Record<string, string[]> = {}
-  for (const source of sources) {
-    for (const [field, messages] of Object.entries(source)) {
-      for (const message of messages) push(merged, field, message)
-    }
-  }
-  return merged
 }
 
 export function identifierRowErrors(

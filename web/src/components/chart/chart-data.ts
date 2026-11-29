@@ -112,7 +112,9 @@ export function yDomainFor(
 
   const min = Math.min(...values)
   const max = Math.max(...values)
-  const range = max - min
+  // Float noise (7594.46 against 7594.460000000001) is a flat series, not a cliff.
+  const range =
+    max - min <= Math.max(Math.abs(min), Math.abs(max)) * 1e-9 ? 0 : max - min
   const pad = range === 0 ? Math.abs(max) * 0.1 || 1 : range * 0.1
 
   if (shape === "liability") return [min - pad, Math.max(0, max)]
@@ -188,12 +190,12 @@ export function axisTicks(
   const ticks: string[] = []
   for (let step = 0; step < count; step += 1) {
     const point = points.at(Math.round((step / (count - 1)) * last))
-    if (point) ticks.push(stamp(point.t))
+    if (point && stamp(point.t) !== ticks.at(-1)) ticks.push(stamp(point.t))
   }
   return ticks
 }
 
-export function stampFormatterFor(
+function stampFormatterFor(
   points: readonly ResolvedPoint[],
   locale?: string
 ): (t: number) => string {
@@ -213,14 +215,4 @@ export function pointStamp(
   const days = spanInDays(points)
   if (days <= 1) return formatDateTimeStamp(point.t, { locale })
   return formatDateStamp(point.t, { locale, year: "always" })
-}
-
-export function valueOffsetRatio(
-  value: number,
-  domain: readonly [number, number]
-): number {
-  const [min, max] = domain
-  if (max === min) return 0.5
-  const ratio = (max - value) / (max - min)
-  return Math.min(1, Math.max(0, ratio))
 }

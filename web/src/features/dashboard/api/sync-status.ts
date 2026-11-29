@@ -23,10 +23,8 @@ export function buildAccountSyncIndex(
   return index
 }
 
-/**
- * Deliberately not suspense: a dead connector service must cost the accounts panel its
- * dots, never its balances.
- */
+// Not suspense: a failed connector call must cost the accounts panel its sync words,
+// never its balances.
 export function useAccountSync(userId: UserId): AccountSyncIndex {
   const connectors = useAccountConnectors(userId).data
   return useMemo(

@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 
-import type { HoldingsView } from "@/features/portfolio/api"
+import type { Holding, HoldingsView } from "@/features/portfolio/api"
 import { useHoldingsSuspense } from "@/features/portfolio/api"
 import type { PropertiesView, Property } from "@/features/properties/api"
 import { usePropertiesSuspense } from "@/features/properties/api"
@@ -8,22 +8,17 @@ import type { AccountClass } from "@/lib/domain/accounts"
 import {
   ACCOUNT_CLASS_LABELS,
   ACCOUNT_CLASS_ORDER,
-  isLiabilityClass,
 } from "@/lib/domain/accounts"
 
 import type { AccountSummary, AccountsView } from "./accounts"
 import { useAccountsSuspense } from "./accounts"
 
 export interface AccountBalance extends AccountSummary {
-  /** Sum of this account's holdings. Already the user's share — holdings apply it. */
   value: number
-  /** Holdings on this account with no rate path, so `value` is short by that much. */
+  holdingCount: number
   ratelessCount: number
-  hasHoldings: boolean
-  /**
-   * Set on a property's own account. Its `loanAccountIds` keep only the loans this list
-   * holds, and `value` includes them.
-   */
+  // On a property's own account `loanAccountIds` keep only the listed loans, and
+  // `value` includes their holdings.
   property: Property | null
 }
 
@@ -32,29 +27,36 @@ export interface AccountClassBalanceGroup {
   label: string
   accounts: AccountBalance[]
   subtotal: number
+  holdingCount: number
+  ratelessCount: number
+}
+
+// `GET /accounts` drops deactivated accounts, but their holdings still count toward net
+// worth, and the holdings call never names them.
+export interface DeactivatedAccount {
+  accountId: string
+  name: string
+  value: number
+  holdingCount: number
   ratelessCount: number
 }
 
 export interface AccountBalancesView {
   accounts: AccountBalance[]
-  /** Every class in render order, including empty ones. Liabilities last. */
   groups: AccountClassBalanceGroup[]
-  /** Sum over the accounts `GET /accounts` returned. */
-  total: number
-  /** Sum of every holding, including accounts the list endpoint filtered out. */
+  deactivated: DeactivatedAccount[]
   netWorth: number
-  /**
-   * `netWorth − total`. Non-zero means holdings sit on accounts that
-   * `GET /accounts` did not return — deactivated ones. Surface it rather than
-   * letting the two totals disagree silently.
-   */
-  unmatchedValue: number
-  unmatchedAccountIds: string[]
-  assetsTotal: number
-  liabilitiesTotal: number
-  liquidTotal: number
-  ratelessCount: number
-  isDegraded: boolean
+}
+
+// Each holding is rounded to cents before it is summed, so the rows, the group totals and
+// net worth all add up on screen: half-cent values from a 50% share would otherwise round
+// differently in each total.
+export function valueInCents(holdings: readonly Holding[]): number {
+  const cents = holdings.reduce((sum, holding) => {
+    const exact = Number(((holding.value ?? 0) * 100).toPrecision(15))
+    return sum + Math.sign(exact) * Math.round(Math.abs(exact))
+  }, 0)
+  return cents / 100
 }
 
 export function buildAccountBalances(
@@ -84,19 +86,29 @@ export function buildAccountBalances(
         .filter((entry) => entry !== undefined)
       return {
         ...account,
-        value: holdings.reduce((sum, entry) => sum + entry.value, 0),
+        value: valueInCents(holdings.flatMap((entry) => entry.holdings)),
+        holdingCount: holdings.reduce(
+          (sum, entry) => sum + entry.holdings.length,
+          0
+        ),
         ratelessCount: holdings.reduce(
           (sum, entry) => sum + entry.ratelessCount,
           0
         ),
-        hasHoldings: holdings.length > 0,
         property,
       }
     })
 
-  const unmatchedAccountIds = holdingsView.byAccount
+  const deactivated = holdingsView.byAccount
     .filter((entry) => accountsView.byId[entry.accountId] === undefined)
-    .map((entry) => entry.accountId)
+    .map((entry): DeactivatedAccount => ({
+      accountId: entry.accountId,
+      name: `Account ${entry.accountId.slice(0, 8)}`,
+      value: valueInCents(entry.holdings),
+      holdingCount: entry.holdings.length,
+      ratelessCount: entry.ratelessCount,
+    }))
+    .sort((a, b) => b.value - a.value)
 
   const groups = ACCOUNT_CLASS_ORDER.map(
     (accountClass): AccountClassBalanceGroup => {
@@ -108,6 +120,10 @@ export function buildAccountBalances(
         label: ACCOUNT_CLASS_LABELS[accountClass],
         accounts: members,
         subtotal: members.reduce((total, account) => total + account.value, 0),
+        holdingCount: members.reduce(
+          (total, account) => total + account.holdingCount,
+          0
+        ),
         ratelessCount: members.reduce(
           (total, account) => total + account.ratelessCount,
           0
@@ -116,26 +132,11 @@ export function buildAccountBalances(
     }
   )
 
-  const total = accounts.reduce((sum, account) => sum + account.value, 0)
-
   return {
     accounts,
     groups,
-    total,
-    netWorth: holdingsView.totalValue,
-    unmatchedValue: holdingsView.totalValue - total,
-    unmatchedAccountIds,
-    assetsTotal: groups
-      .filter((group) => !isLiabilityClass(group.accountClass))
-      .reduce((sum, group) => sum + group.subtotal, 0),
-    liabilitiesTotal: groups
-      .filter((group) => isLiabilityClass(group.accountClass))
-      .reduce((sum, group) => sum + group.subtotal, 0),
-    liquidTotal: accounts
-      .filter((account) => account.isLiquid)
-      .reduce((sum, account) => sum + account.value, 0),
-    ratelessCount: holdingsView.ratelessCount,
-    isDegraded: holdingsView.isDegraded,
+    deactivated,
+    netWorth: valueInCents(holdingsView.holdings),
   }
 }
 

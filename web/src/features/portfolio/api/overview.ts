@@ -1,4 +1,4 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
+import { useSuspenseQuery } from "@tanstack/react-query"
 
 import type {
   AssetPortfolio,
@@ -14,11 +14,8 @@ import { apiQueryOptions, queryKeys, STALE_TIMES } from "@/lib/query"
 import type { PortfolioLookups } from "./refs"
 import { toPortfolioLookups } from "./refs"
 
-/**
- * The backend runs one FIFO ledger per (asset, account) pair, so sales close the
- * oldest lot WITHIN an account. Merged lot tables are ordered by date only — never
- * present them as a cross-account FIFO.
- */
+// One FIFO ledger per (asset, account): sales close the oldest lot within an account.
+// Merged lot tables are ordered by date only; never present them as a cross-account FIFO.
 export type FifoScope = "per-account"
 
 export const FIFO_SCOPE: FifoScope = "per-account"
@@ -31,7 +28,7 @@ export type PortfolioScope =
 export interface PortfolioLot {
   accountId: string
   assetId: number
-  /** Epoch MILLISECONDS. The API sends RFC3339 here and unix seconds elsewhere. */
+  // Epoch milliseconds. The API sends RFC 3339 here and unix seconds elsewhere.
   addedAt: number
   addPrice: number
   unitsAdded: number
@@ -46,10 +43,6 @@ export interface PortfolioLot {
   realisedGains: number
   unrealisedGains: number
   totalGains: number
-  /**
-   * Derived, because the API does not return it. `null` on a closed lot (the design
-   * prints an em dash there) and when the cost basis is zero.
-   */
   returnRatio: number | null
 }
 
@@ -62,10 +55,7 @@ export interface AssetPosition {
   unitsRemaining: number
   marketValue: number
   totalCostBasis: number
-  /**
-   * Derived as `totalCostBasis / unitsAdded`. The API's own `unit_cost_basis` is the
-   * SUM of the per-lot unit costs, not an average, so it is deliberately not surfaced.
-   */
+  // Derived: the API's `unit_cost_basis` is a sum of per-lot unit costs, not an average.
   averageUnitCost: number | null
   realisedGains: number
   unrealisedGains: number
@@ -77,7 +67,6 @@ export interface AssetPosition {
   openLotCount: number
   closedLotCount: number
   dividendLotCount: number
-  /** Lots that have sold units. A lower bound on the sale count, which the API omits. */
   lotsWithSalesCount: number
   heldSince: number | null
 }
@@ -98,13 +87,8 @@ export interface AssetHolding {
   cashDividends: number
   returnRatio: number | null
   heldSince: number | null
-  /**
-   * Fraction of the scope's market value, not a percentage. Always `null` in an
-   * asset-scoped view: the backend has already dropped every other asset, so a share
-   * computed there would be 1 for any holding. Read it from the portfolio-scoped view.
-   */
+  // Null in an asset-scoped view: every other asset is already dropped, so it would be 1.
   allocationShare: number | null
-  /** Every lot across the scope's accounts, ordered by date. See `FifoScope`. */
   lots: PortfolioLot[]
   fifoScope: FifoScope
 }
@@ -120,7 +104,6 @@ export interface CashPosition {
 }
 
 export interface PortfolioTotals {
-  /** Assets only. Cash positions carry no value here — use holdings for net worth. */
   marketValue: number
   totalCostBasis: number
   realisedGains: number
@@ -136,26 +119,15 @@ export interface PortfolioOverviewView {
   assets: AssetHolding[]
   assetsById: Record<number, AssetHolding | undefined>
   positions: AssetPosition[]
-  /**
-   * An asset-scoped response still carries the accounts' own cash rows — the backend
-   * filters the asset portfolios only — so they are unrelated to the scoped asset.
-   */
+  // An asset-scoped response still carries the accounts' cash rows, unrelated to the asset.
   cash: CashPosition[]
   totals: PortfolioTotals
   assetCount: number
-  /** Accounts holding the scope. Asset scope ignores cash-only accounts. */
   accountCount: number
-  /** `null` in an asset-scoped view, for the reason on `AssetHolding.allocationShare`. */
   largestAllocationShare: number | null
-  /**
-   * `GET /portfolio/overview` and the per-asset overview apply the account's
-   * ownership share; `GET /accounts/{id}/portfolio/overview` deliberately does not
-   * (portfolio_overview_service.rs:66-69), so an account's own page shows the full
-   * account while the dashboard shows the user's share.
-   */
+  // The account overview never applies the ownership share; the other two do.
   appliesOwnershipShare: boolean
   fifoScope: FifoScope
-  /** LIFETIME figures only. Period columns and attribution need backend work. */
   isLifetimeOnly: true
   lookups: PortfolioLookups
 }
@@ -372,10 +344,6 @@ export function portfolioOverviewQueryOptions({
   })
 }
 
-export function usePortfolioOverview(params: PortfolioOverviewQueryParams) {
-  return useQuery(portfolioOverviewQueryOptions(params))
-}
-
 export function usePortfolioOverviewSuspense(
   params: PortfolioOverviewQueryParams
 ): PortfolioOverviewView {
@@ -412,20 +380,12 @@ export function assetOverviewQueryOptions({
   })
 }
 
-export function useAssetOverview(params: AssetOverviewQueryParams) {
-  return useQuery(assetOverviewQueryOptions(params))
-}
-
 export function useAssetOverviewSuspense(
   params: AssetOverviewQueryParams
 ): PortfolioOverviewView {
   return useSuspenseQuery(assetOverviewQueryOptions(params)).data
 }
 
-/**
- * The one asset a per-asset overview is about, or `null` when nothing is held (and
- * always `null` for a portfolio- or account-scoped view, which has many assets).
- */
 export function assetHoldingOf(
   view: PortfolioOverviewView
 ): AssetHolding | null {
@@ -460,12 +420,6 @@ export function accountPortfolioOverviewQueryOptions({
     },
     meta: { errorContext: "Account portfolio could not be loaded" },
   })
-}
-
-export function useAccountPortfolioOverview(
-  params: AccountPortfolioOverviewQueryParams
-) {
-  return useQuery(accountPortfolioOverviewQueryOptions(params))
 }
 
 export function useAccountPortfolioOverviewSuspense(

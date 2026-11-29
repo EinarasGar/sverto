@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { API_BASE_URL } from "./api/config"
 
-export const AUTH_PROVIDER_MODES = ["noauth", "database", "clerk"] as const
+const AUTH_PROVIDER_MODES = ["noauth", "database", "clerk"] as const
 
 const authConfigSchema = z
   .object({

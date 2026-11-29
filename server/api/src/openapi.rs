@@ -16,6 +16,7 @@ use crate::view_models::{
         asset_id::{AssetId, RequiredAssetId},
         asset_type_id::{AssetTypeId, RequiredAssetTypeId},
     },
+    base_models::search::TransactionTypeFilter,
     categories::base_models::category_type_id::RequiredCategoryTypeId,
     properties::base_models::property_id::RequiredPropertyId,
     transactions::base_models::{
@@ -206,6 +207,7 @@ mod modifiers;
         schemas(ErrorType),
         schemas(RequiredCategoryTypeId),
         schemas(RequiredPropertyId),
+        schemas(TransactionTypeFilter),
     ),
     modifiers(
         &SecurityAddon,

@@ -9,6 +9,12 @@ import {
 } from "../api/fixtures"
 
 import {
+  CATEGORY_REQUIRED,
+  DATE_REQUIRED,
+  DESCRIPTION_REQUIRED,
+  DESCRIPTION_TOO_LONG,
+} from "./group-copy"
+import {
   editedGroup,
   groupEditorDraft,
   groupEditorErrors,
@@ -46,38 +52,25 @@ describe("groupEditorDraft", () => {
 })
 
 describe("groupEditorErrors", () => {
-  it("refuses a blank description, an unreadable date and no category", () => {
+  it("refuses a blank description, no date and no category", () => {
     const errors = groupEditorErrors({
       description: "   ",
-      dateText: "the day before whenever",
       date: null,
       categoryId: null,
     })
-    expect(errors.description).toBe("A group needs a description.")
-    expect(errors.date).toMatch(/could not be read/)
-    expect(errors.category).toBe("A group needs a category.")
-  })
-
-  it("separates an empty date box from one it cannot read", () => {
-    expect(
-      groupEditorErrors({
-        description: "Shop",
-        dateText: "",
-        date: null,
-        categoryId: 7,
-      }).date
-    ).toBe("A group needs a date.")
+    expect(errors.description).toBe(DESCRIPTION_REQUIRED)
+    expect(errors.date).toBe(DATE_REQUIRED)
+    expect(errors.category).toBe(CATEGORY_REQUIRED)
   })
 
   it("refuses a description past the length the server accepts", () => {
     expect(
       groupEditorErrors({
         description: "x".repeat(501),
-        dateText: "2026-07-14",
         date: 1,
         categoryId: 7,
       }).description
-    ).toMatch(/under 500/)
+    ).toBe(DESCRIPTION_TOO_LONG)
   })
 })
 

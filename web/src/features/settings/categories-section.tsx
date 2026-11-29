@@ -1,19 +1,18 @@
 import { useState } from "react"
-import { Plus } from "lucide-react"
+import { Button } from "@ui-sdk/react/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
+import { PlusIcon, XIcon } from "lucide-react"
 
 import { useUserId } from "@/auth"
 import { countOf } from "@/lib/format"
 import type { Category } from "@/lib/domain/refs"
-import { cn } from "@/lib/utils"
-import { PanelBoundary } from "@/components/layout/route-boundaries"
 import {
-  focusRing,
-  FoldRow,
-  HIT_TARGET,
-  MetaChip,
-  Panel,
+  ConfirmDialog,
+  PageHeader,
+  Section,
+  Stack,
+  toast,
 } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
 import type { CategoryType, CategoryTypeGroup } from "@/features/categories/api"
 import {
   isEditableCategory,
@@ -23,114 +22,65 @@ import {
   useDeleteCategoryType,
 } from "@/features/categories/api"
 
-import { SettingsBlock, SettingsBlocks } from "./blocks"
-import { CategoryDialog, CategoryTypeDialog } from "./category-dialogs"
-import { CategoryIcon } from "./category-icon"
-import { ConfirmDestructive } from "./confirm-dialog"
 import {
-  CATEGORY_COUNT_SCOPE,
-  CATEGORY_DELETE_CONSEQUENCE,
-  CATEGORY_GLOBAL_NOTE,
-  CATEGORY_TYPE_DELETE_CONSEQUENCE,
-} from "./copy"
+  CategoryDialog,
+  CategoryTypeDialog,
+  type CategoryDialogTarget,
+} from "./category-dialogs"
+import { CategoryIcon } from "./category-icon"
 import { CustomAssetsBlock } from "./custom-assets"
-import { SettingsGroupsSkeleton } from "./skeletons"
+import { SettingsBoundary } from "./settings-boundary"
+import { SettingsGroup } from "./settings-group"
+import { useDialogTarget } from "./use-dialog-target"
 
-export const TYPE_GROUPS_DRAWN = 4
+const TYPES_DRAWN = 4
 
-const TYPE_SWATCHES = [
-  "bg-chart-1",
-  "bg-chart-2",
-  "bg-chart-3",
-  "bg-chart-4",
-  "bg-chart-5",
-  "bg-chart-6",
-  "bg-chart-7",
-  "bg-chart-8",
-] as const
-
-const TYPE_INKS = [
-  "text-chart-1",
-  "text-chart-2",
-  "text-chart-3",
-  "text-chart-4",
-  "text-chart-5",
-  "text-chart-6",
-  "text-chart-7",
-  "text-chart-8",
-] as const
-
-function swatchAt(index: number): string {
-  return TYPE_SWATCHES[index % TYPE_SWATCHES.length] ?? "bg-chart-1"
-}
-
-function inkAt(index: number): string {
-  return TYPE_INKS[index % TYPE_INKS.length] ?? "text-chart-1"
-}
-
-function categoryCountLabel(count: number): string {
-  return `${count} categor${count === 1 ? "y" : "ies"}`
+function typeName(type: CategoryType): string {
+  return type.name === "" ? "Unnamed type" : type.name
 }
 
 function CategoryChip({
   category,
-  ink,
   onEdit,
   onDelete,
 }: {
   category: Category
-  ink: string
   onEdit: () => void
   onDelete: () => void
 }) {
-  const editable = isEditableCategory(category)
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-[7px] rounded-sm border border-border-strong px-[10px] py-[7px]",
-        editable && "bg-brand-dim"
-      )}
-    >
-      <span className={ink}>
+  if (!isEditableCategory(category)) {
+    return (
+      <li data-slot="badge" data-variant="outline">
         <CategoryIcon name={category.icon} />
-      </span>
-      {editable ? (
-        <button
-          type="button"
-          onClick={onEdit}
-          className={cn(
-            "text-[11.5px] leading-none font-medium whitespace-nowrap outline-none",
-            focusRing.chip
-          )}
-        >
-          {category.name}
-        </button>
-      ) : (
-        <span className="text-[11.5px] leading-none font-medium whitespace-nowrap">
-          {category.name}
-        </span>
-      )}
-      {editable ? (
-        <button
-          type="button"
-          onClick={onDelete}
-          aria-label={`Delete ${category.name}`}
-          className={cn(
-            "text-[11px] leading-none text-ink-3 outline-none hover:text-negative",
-            HIT_TARGET,
-            focusRing.chip
-          )}
-        >
-          ×
-        </button>
-      ) : null}
-    </span>
+        {category.name}
+      </li>
+    )
+  }
+  return (
+    <li data-slot="badge" data-variant="secondary">
+      <CategoryIcon name={category.icon} />
+      <button
+        type="button"
+        data-slot="chip-action"
+        aria-label={`Edit ${category.name}`}
+        onClick={onEdit}
+      >
+        {category.name}
+      </button>
+      <button
+        type="button"
+        data-slot="chip-action"
+        aria-label={`Delete ${category.name}`}
+        onClick={onDelete}
+      >
+        <XIcon aria-hidden />
+      </button>
+    </li>
   )
 }
 
-function TypeGroup({
+function TypeCard({
   group,
-  index,
   onAddCategory,
   onEditCategory,
   onDeleteCategory,
@@ -138,61 +88,61 @@ function TypeGroup({
   onDeleteType,
 }: {
   group: CategoryTypeGroup
-  index: number
-  onAddCategory: (typeId: number) => void
+  onAddCategory: () => void
   onEditCategory: (category: Category) => void
   onDeleteCategory: (category: Category) => void
-  onRenameType: (type: CategoryType) => void
-  onDeleteType: (type: CategoryType) => void
+  onRenameType: () => void
+  onDeleteType: () => void
 }) {
-  const editable = isEditableCategoryType(group.type)
-  const ink = inkAt(index)
+  const hasCategories = group.categoryCount > 0
 
   return (
-    <Panel>
-      <div className="flex flex-wrap items-center gap-[10px] border-b border-border px-4 py-3">
-        <span
-          aria-hidden
-          className={cn("size-[7px] flex-none rounded-chip", swatchAt(index))}
-        />
-        <span className="text-[12.5px] leading-none font-semibold">
-          {group.type.name === "" ? "Unnamed type" : group.type.name}
-        </span>
-        <span className="text-[11px] leading-none text-ink-3">
-          {categoryCountLabel(group.categoryCount)}
-        </span>
-        <span className="flex-1" />
-        {editable ? <MetaChip tone="brand">Yours</MetaChip> : null}
-        {editable ? (
+    <Section
+      title={
+        <>
+          {typeName(group.type)}
+          <span data-slot="visually-hidden">, </span>
+          <span data-slot="section-title-note">
+            {countOf(group.categoryCount, "category", "categories")}
+          </span>
+        </>
+      }
+      actions={
+        isEditableCategoryType(group.type) ? (
           <>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                onRenameType(group.type)
-              }}
-            >
+            <span data-slot="badge" data-variant="outline">
+              Yours
+            </span>
+            <Button data-variant="ghost" data-size="sm" onClick={onRenameType}>
               Rename
+              <span data-slot="visually-hidden"> {typeName(group.type)}</span>
             </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              className="text-negative hover:text-negative"
-              onClick={() => {
-                onDeleteType(group.type)
-              }}
-            >
-              Delete
-            </Button>
+            <Tooltip disabled={!hasCategories}>
+              <TooltipTrigger
+                render={
+                  <Button
+                    data-variant="destructive"
+                    data-size="sm"
+                    disabled={hasCategories}
+                    focusableWhenDisabled
+                    onClick={onDeleteType}
+                  />
+                }
+              >
+                Delete
+                <span data-slot="visually-hidden"> {typeName(group.type)}</span>
+              </TooltipTrigger>
+              <TooltipContent>Delete its categories first.</TooltipContent>
+            </Tooltip>
           </>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap gap-2 px-4 pt-[14px] pb-[15px]">
+        ) : undefined
+      }
+    >
+      <ul data-slot="category-chips">
         {group.categories.map((category) => (
           <CategoryChip
             key={category.id}
             category={category}
-            ink={ink}
             onEdit={() => {
               onEditCategory(category)
             }}
@@ -201,178 +151,180 @@ function TypeGroup({
             }}
           />
         ))}
-        <button
-          type="button"
-          onClick={() => {
-            onAddCategory(group.type.id)
-          }}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-sm border border-dashed border-border-strong px-[10px] py-[7px] text-[11.5px] leading-none font-semibold whitespace-nowrap text-brand outline-none hover:bg-surface-2",
-            focusRing.sm
-          )}
-        >
-          <Plus aria-hidden className="size-3" />
-          Add
-        </button>
-      </div>
-    </Panel>
+        <li>
+          <button
+            type="button"
+            data-slot="badge"
+            data-variant="outline"
+            data-dashed
+            onClick={onAddCategory}
+          >
+            <PlusIcon aria-hidden />
+            Add
+            <span data-slot="visually-hidden">
+              {" "}
+              a category to {typeName(group.type)}
+            </span>
+          </button>
+        </li>
+      </ul>
+    </Section>
   )
 }
 
-function CategoryTypesBlock() {
+function CategoryTypes() {
   const userId = useUserId()
   const catalogue = useCategoryCatalogue(userId)
   const deleteCategory = useDeleteCategory(userId)
   const deleteType = useDeleteCategoryType(userId)
-
+  const typeDialog = useDialogTarget<CategoryType | null>()
+  const categoryDialog = useDialogTarget<CategoryDialogTarget>()
+  const pendingCategory = useDialogTarget<Category>()
+  const pendingType = useDialogTarget<CategoryType>()
   const [expanded, setExpanded] = useState(false)
-  const [categoryDialog, setCategoryDialog] = useState<{
-    category: Category | null
-    typeId: number | null
-  } | null>(null)
-  const [typeDialog, setTypeDialog] = useState<{
-    type: CategoryType | null
-  } | null>(null)
-  const [pendingCategory, setPendingCategory] = useState<Category | null>(null)
-  const [pendingType, setPendingType] = useState<CategoryType | null>(null)
 
-  const shown = expanded
-    ? catalogue.groups.length
-    : Math.min(TYPE_GROUPS_DRAWN, catalogue.groups.length)
-  const visible = catalogue.groups.slice(0, shown)
-  const foldedNames = catalogue.groups
-    .slice(shown)
-    .map((group) => group.type.name)
-    .join(" · ")
+  // A type you made stays in view when the rest fold away, so adding one shows a result.
+  const drawn = catalogue.groups.filter(
+    (group, index) =>
+      expanded || index < TYPES_DRAWN || isEditableCategoryType(group.type)
+  )
+  const folded = catalogue.groups.filter((group) => !drawn.includes(group))
+  const categoryCount = catalogue.groups.reduce(
+    (sum, group) => sum + group.categoryCount,
+    0
+  )
 
   return (
-    <SettingsBlock
+    <SettingsGroup
       title="Category types"
-      note={`${countOf(catalogue.totalTypes, "type")} · ${countOf(catalogue.totalCategories, "category", "categories")}`}
+      note={`${countOf(catalogue.groups.length, "type")} · ${countOf(categoryCount, "category", "categories")}`}
       action={
         <Button
-          variant="ghost"
-          size="xs"
-          className="text-brand hover:text-brand"
+          data-size="sm"
           onClick={() => {
-            setTypeDialog({ type: null })
+            typeDialog.show(null)
           }}
         >
-          <Plus aria-hidden className="size-3" />
+          <PlusIcon aria-hidden />
           New type
         </Button>
       }
     >
-      <div className="flex flex-col gap-4">
-        {visible.map((group, index) => (
-          <TypeGroup
-            key={group.type.id}
-            group={group}
-            index={index}
-            onAddCategory={(typeId) => {
-              setCategoryDialog({ category: null, typeId })
-            }}
-            onEditCategory={(category) => {
-              setCategoryDialog({ category, typeId: category.typeId })
-            }}
-            onDeleteCategory={setPendingCategory}
-            onRenameType={(type) => {
-              setTypeDialog({ type })
-            }}
-            onDeleteType={setPendingType}
-          />
-        ))}
-        <FoldRow
-          variant="panel"
-          total={catalogue.groups.length}
-          shown={shown}
-          mode="remainder"
-          names={foldedNames}
-          actionLabel="Show all"
-          onShowAll={() => {
-            setExpanded(true)
+      {drawn.map((group) => (
+        <TypeCard
+          key={group.type.id}
+          group={group}
+          onAddCategory={() => {
+            categoryDialog.show({ category: null, typeId: group.type.id })
+          }}
+          onEditCategory={(category) => {
+            categoryDialog.show({ category, typeId: category.typeId })
+          }}
+          onDeleteCategory={pendingCategory.show}
+          onRenameType={() => {
+            typeDialog.show(group.type)
+          }}
+          onDeleteType={() => {
+            pendingType.show(group.type)
           }}
         />
-        <p className="text-[11px] leading-[1.5] text-pretty text-ink-3">
-          {CATEGORY_COUNT_SCOPE} {CATEGORY_GLOBAL_NOTE}
-        </p>
-      </div>
+      ))}
+      {folded.length === 0 ? null : (
+        <div data-slot="item" data-variant="outline">
+          <div data-slot="item-content">
+            <div data-slot="item-title">+{folded.length} more</div>
+            <p data-slot="item-description">
+              {folded.map((group) => typeName(group.type)).join(" · ")}
+            </p>
+          </div>
+          <div data-slot="item-actions">
+            <Button
+              data-variant="ghost"
+              data-size="sm"
+              onClick={() => {
+                setExpanded(true)
+              }}
+            >
+              Show all
+              <span data-slot="visually-hidden"> category types</span>
+            </Button>
+          </div>
+        </div>
+      )}
 
-      {categoryDialog === null ? null : (
+      {categoryDialog.target === null ? null : (
         <CategoryDialog
-          onOpenChange={(open) => {
-            if (!open) setCategoryDialog(null)
-          }}
-          category={categoryDialog.category}
-          typeId={categoryDialog.typeId}
+          key={categoryDialog.version}
+          open={categoryDialog.open}
+          onOpenChange={categoryDialog.setOpen}
+          target={categoryDialog.target}
           types={catalogue.types}
         />
       )}
-      {typeDialog === null ? null : (
+      <ConfirmDialog
+        open={pendingCategory.open}
+        onOpenChange={pendingCategory.setOpen}
+        title={`Delete ${pendingCategory.target?.name ?? ""}?`}
+        description="Its transactions become uncategorised. This cannot be undone."
+        confirmLabel="Delete category"
+        onConfirm={() => {
+          const target = pendingCategory.target
+          if (target === null) return undefined
+          return deleteCategory
+            .mutateAsync({ categoryId: target.id })
+            .then(() => {
+              toast.add({ type: "success", title: `${target.name} deleted` })
+            })
+            .catch(() => undefined)
+        }}
+      />
+      <ConfirmDialog
+        open={pendingType.open}
+        onOpenChange={pendingType.setOpen}
+        title={`Delete ${pendingType.target === null ? "" : typeName(pendingType.target)}?`}
+        description="This cannot be undone."
+        confirmLabel="Delete type"
+        onConfirm={() => {
+          const target = pendingType.target
+          if (target === null) return undefined
+          return deleteType
+            .mutateAsync({ typeId: target.id })
+            .then(() => {
+              toast.add({
+                type: "success",
+                title: `${typeName(target)} deleted`,
+              })
+            })
+            .catch(() => undefined)
+        }}
+      />
+      {typeDialog.version === 0 ? null : (
         <CategoryTypeDialog
-          onOpenChange={(open) => {
-            if (!open) setTypeDialog(null)
-          }}
-          type={typeDialog.type}
+          key={typeDialog.version}
+          open={typeDialog.open}
+          onOpenChange={typeDialog.setOpen}
+          type={typeDialog.target}
         />
       )}
-      <ConfirmDestructive
-        open={pendingCategory !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingCategory(null)
-        }}
-        title={`Delete ${pendingCategory?.name ?? "this category"}?`}
-        lost="The category disappears from every picker and from the transactions that carried it."
-        survives={CATEGORY_DELETE_CONSEQUENCE}
-        confirmLabel="Delete category"
-        pending={deleteCategory.isPending}
-        onConfirm={() => {
-          const target = pendingCategory
-          if (target === null) return
-          deleteCategory.mutate(
-            { categoryId: target.id },
-            {
-              onSettled: () => {
-                setPendingCategory(null)
-              },
-            }
-          )
-        }}
-      />
-      <ConfirmDestructive
-        open={pendingType !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingType(null)
-        }}
-        title={`Delete the ${pendingType?.name ?? ""} type?`}
-        lost="The type disappears from this page and from the type picker."
-        survives={CATEGORY_TYPE_DELETE_CONSEQUENCE}
-        confirmLabel="Delete type"
-        pending={deleteType.isPending}
-        onConfirm={() => {
-          const target = pendingType
-          if (target === null) return
-          deleteType.mutate(
-            { typeId: target.id },
-            {
-              onSettled: () => {
-                setPendingType(null)
-              },
-            }
-          )
-        }}
-      />
-    </SettingsBlock>
+    </SettingsGroup>
   )
 }
 
 export function CategoriesSection() {
   return (
-    <SettingsBlocks>
-      <PanelBoundary pending={<SettingsGroupsSkeleton />}>
-        <CategoryTypesBlock />
-      </PanelBoundary>
+    <Stack gap={8}>
+      <PageHeader
+        title="Categories & assets"
+        description="Types hold categories. The ones Sverto provides are fixed; anything you add is marked Yours and can be renamed or deleted."
+      />
+      <SettingsBoundary
+        loading="Loading categories"
+        failed="Categories could not be loaded"
+        headingLevel={2}
+      >
+        <CategoryTypes />
+      </SettingsBoundary>
       <CustomAssetsBlock />
-    </SettingsBlocks>
+    </Stack>
   )
 }

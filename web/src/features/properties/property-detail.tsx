@@ -1,60 +1,70 @@
-import { useState } from "react"
+import { Suspense, useMemo, useState } from "react"
+import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { History, PencilIcon, Plus } from "lucide-react"
+import { Button } from "@ui-sdk/react/button"
 
-import { useUserId } from "@/auth"
+import { useBaseCurrency, useUserId } from "@/auth"
 import { Figure } from "@/components/figure"
 import { PanelBoundary } from "@/components/layout/route-boundaries"
 import {
-  CountChip,
-  Footnote,
   PageHeader,
   PageHeaderBackLink,
-  SectionHeader,
+  Stack,
+  Stat,
+  StatList,
 } from "@/components/primitives"
-import { Button, buttonVariants } from "@/components/ui/button"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+import { LoadingState } from "@/components/states"
 import { AccountRecentTransactions } from "@/features/accounts/account-recent"
-import { Tile } from "@/features/accounts/account-tiles"
+import { AccountsNotFound } from "@/features/accounts/accounts-not-found"
 import {
   useAccountBalancesSuspense,
   useAccountsSuspense,
 } from "@/features/accounts/api"
-import { AccountPanelSkeleton } from "@/features/accounts/skeletons"
+import { ValuationDialog } from "@/features/assets"
+import type { RatePoint } from "@/features/assets/api"
+import {
+  userAssetConvertedRatesQueryOptions,
+  userAssetPairRatesQueryOptions,
+} from "@/features/assets/api"
 import {
   useHoldingsSuspense,
   useRequiredBaseAssetId,
 } from "@/features/portfolio/api"
-import { countOf } from "@/lib/format"
-import { cn } from "@/lib/utils"
 
 import type { Property } from "./api"
 import { usePropertiesSuspense } from "./api"
-import { EditPropertyDialog } from "./edit-property-dialog"
+import { EditPropertySheet } from "./edit-property-sheet"
 import { propertyFigures } from "./figures"
 import { LinkLoanDialog } from "./link-loan-dialog"
-import { PROPERTY_KIND_ICONS, PROPERTY_KIND_LABELS } from "./presentation"
+import { loanName } from "./loans"
 import { PropertyLoans } from "./property-loans"
-import { PropertyNotFound } from "./property-not-found"
+import { propertyTrend } from "./property-trend"
 import { PropertyValueChart } from "./property-value-chart"
 import { usePropertyCurrency } from "./use-property-currency"
-import { ValuationDialog } from "./valuation-dialog"
 
 type PropertyDialog = "value" | "edit" | "link"
 
-function PropertyBody({
-  property,
-  onLinkLoan,
-}: {
+const LOADING = <LoadingState label="Loading property" />
+
+interface PropertyBodyProps {
   property: Property
   onLinkLoan: () => void
+}
+
+const NO_RATE = "No exchange rate"
+
+function PropertyOverview({
+  property,
+  onLinkLoan,
+  valuations,
+  noRate,
+}: PropertyBodyProps & {
+  valuations: readonly RatePoint[]
+  noRate: boolean
 }) {
   const userId = useUserId()
   const defaultAssetId = useRequiredBaseAssetId()
+  const baseCurrency = useBaseCurrency()
   const accounts = useAccountsSuspense(userId)
   const wholeHoldings = useHoldingsSuspense({
     userId,
@@ -63,61 +73,81 @@ function PropertyBody({
   })
   const balances = useAccountBalancesSuspense({ userId, defaultAssetId })
   const figures = propertyFigures(property, accounts, wholeHoldings)
-  const yourEquity =
-    balances.accounts.find((row) => row.accountId === property.accountId)
-      ?.value ?? null
-  const loanCount = figures.loans.length
+  const [now] = useState(() => Date.now())
+  const trend = useMemo(
+    () => propertyTrend(valuations, figures.value, baseCurrency, now),
+    [valuations, figures.value, baseCurrency, now]
+  )
+  const shareRow = balances.accounts.find(
+    (row) => row.accountId === property.accountId
+  )
+  const hasLoans = figures.loans.length > 0
+  // Each linked loan counts at its own account's share, so with a different one the
+  // figure is no longer that percentage of the equity.
+  const sharesDiffer = figures.loans.some(
+    (loan) =>
+      loan.account !== null &&
+      loan.account.ownershipShare !== property.ownershipShare
+  )
+  const valueEmpty = noRate ? { emptyLabel: NO_RATE } : {}
 
   return (
-    <div className="flex flex-col gap-[26px]">
-      <PropertyValueChart property={property} currentValue={figures.value} />
-      <div>
-        <div
-          data-slot="property-tiles"
-          className={cn(
-            "grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-border bg-border",
-            property.isJoint ? "lg:grid-cols-5" : "lg:grid-cols-4"
-          )}
-        >
-          <Tile label="Value">
-            <Figure value={figures.value} size="md" />
-          </Tile>
-          <Tile
-            label="Loan left"
-            note={loanCount === 0 ? "none linked" : countOf(loanCount, "loan")}
-          >
-            <Figure value={figures.loanBalance} size="md" />
-          </Tile>
-          <Tile label="Equity">
-            <Figure value={figures.equity} size="md" />
-          </Tile>
-          <Tile label="Loan-to-value">
-            <Figure
-              value={figures.loanToValue}
-              kind="percent"
-              scale="ratio"
-              size="md"
-            />
-          </Tile>
-          {property.isJoint ? (
-            <Tile
-              label="Your share"
-              note="of equity"
-              className="col-span-2 lg:col-span-1"
-            >
-              <Figure value={yourEquity} size="md" />
-            </Tile>
-          ) : null}
-        </div>
-        <Footnote className="mt-[10px]">
-          Value, loan left and equity are for the whole{" "}
-          {property.kind === "vehicle" ? "vehicle" : "property"} and its loans,
-          in your base currency at today&rsquo;s rates.
-          {property.isJoint
-            ? " Your share applies each account's ownership share, the same figure your accounts list and net worth use."
-            : ""}
-        </Footnote>
-      </div>
+    <Stack gap={6}>
+      <PropertyValueChart
+        trend={trend}
+        value={figures.value}
+        noRate={noRate}
+        summary={
+          hasLoans || property.isJoint ? (
+            <StatList>
+              {hasLoans ? (
+                <>
+                  <Stat label="Loan balance">
+                    <Figure value={figures.loanBalance} emptyLabel={NO_RATE} />
+                  </Stat>
+                  <Stat label="Equity">
+                    <Figure value={figures.equity} {...valueEmpty} />
+                  </Stat>
+                  <Stat label="Loan to value">
+                    <Figure
+                      value={figures.loanToValue}
+                      kind="percent"
+                      scale="ratio"
+                      {...valueEmpty}
+                    />
+                  </Stat>
+                </>
+              ) : null}
+              {property.isJoint ? (
+                <Stat
+                  label="Your share"
+                  {...(sharesDiffer
+                    ? {}
+                    : {
+                        detail: (
+                          <Figure
+                            value={property.ownershipSharePercent}
+                            kind="percent"
+                            scale="percent"
+                            decimals={0}
+                          />
+                        ),
+                      })}
+                >
+                  <Figure
+                    value={
+                      figures.equity === null || shareRow === undefined
+                        ? null
+                        : shareRow.value
+                    }
+                    {...valueEmpty}
+                  />
+                </Stat>
+              ) : null}
+            </StatList>
+          ) : null
+        }
+      />
 
       <PropertyLoans
         property={property}
@@ -126,133 +156,157 @@ function PropertyBody({
       />
 
       {figures.loans.map((loan) => (
-        <section key={loan.accountId} data-slot="property-loan-activity">
-          <SectionHeader
-            label={loan.account?.name ?? "Loan"}
-            note="loan activity"
-          />
-          <AccountRecentTransactions
-            accountId={loan.accountId}
-            accountName={loan.account?.name ?? "this loan"}
-          />
-        </section>
+        <AccountRecentTransactions
+          key={loan.accountId}
+          title={`${loanName(loan)}: recent transactions`}
+          accountId={loan.accountId}
+          accountName={loanName(loan)}
+        />
       ))}
-    </div>
+    </Stack>
+  )
+}
+
+function OwnCurrencyOverview(props: PropertyBodyProps) {
+  const userId = useUserId()
+  const { property } = props
+  const valuations = useSuspenseQuery(
+    userAssetPairRatesQueryOptions(
+      userId,
+      property.assetId,
+      property.currencyAssetId,
+      "all"
+    )
+  ).data
+  return <PropertyOverview {...props} valuations={valuations} noRate={false} />
+}
+
+function BaseCurrencyOverview(props: PropertyBodyProps) {
+  const userId = useUserId()
+  const baseAssetId = useRequiredBaseAssetId()
+  const { property } = props
+  const [converted, own] = useSuspenseQueries({
+    queries: [
+      userAssetConvertedRatesQueryOptions(
+        userId,
+        property.assetId,
+        baseAssetId,
+        "all"
+      ),
+      userAssetPairRatesQueryOptions(
+        userId,
+        property.assetId,
+        property.currencyAssetId,
+        "all"
+      ),
+    ],
+  })
+  return (
+    <PropertyOverview
+      {...props}
+      valuations={converted.data}
+      noRate={own.data.length > 0 && converted.data.length === 0}
+    />
+  )
+}
+
+function PropertyBody(props: PropertyBodyProps) {
+  const baseAssetId = useRequiredBaseAssetId()
+  return props.property.currencyAssetId === baseAssetId ? (
+    <OwnCurrencyOverview {...props} />
+  ) : (
+    <BaseCurrencyOverview {...props} />
   )
 }
 
 function PropertyScreen({ property }: { property: Property }) {
   const currency = usePropertyCurrency(property)
   const [dialog, setDialog] = useState<PropertyDialog | null>(null)
-  const KindIcon = PROPERTY_KIND_ICONS[property.kind]
 
   const closeDialog = (open: boolean) => {
     if (!open) setDialog(null)
   }
 
   return (
-    <>
+    <Stack gap={6}>
       <PageHeader
         back={
           <PageHeaderBackLink render={<Link to="/accounts" />}>
             Accounts
           </PageHeaderBackLink>
         }
-        eyebrow={
-          <span className="inline-flex items-center gap-[6px]">
-            <KindIcon aria-hidden className="size-3" />
-            {PROPERTY_KIND_LABELS[property.kind]}
-          </span>
-        }
         title={property.name}
-        meta={
-          property.isJoint ? (
-            <CountChip>
-              Joint · {Math.round(property.ownershipSharePercent)}% yours
-            </CountChip>
-          ) : null
-        }
         actions={
           <>
             <Button
-              variant="outline"
-              size="lg"
               onClick={() => {
                 setDialog("edit")
               }}
             >
-              <PencilIcon aria-hidden data-icon="inline-start" />
-              Edit
+              Edit property
             </Button>
-            <div className="flex items-center">
-              <Button
-                size="lg"
-                className="rounded-r-none"
-                disabled={currency === null}
-                onClick={() => {
-                  setDialog("value")
-                }}
-              >
-                <Plus aria-hidden data-icon="inline-start" />
-                Add valuation
-              </Button>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Link
-                      to="/properties/$propertyId/valuations"
-                      params={{ propertyId: property.propertyId }}
-                      aria-label="Valuations"
-                      className={cn(
-                        buttonVariants({ size: "lg" }),
-                        "rounded-l-none border-l border-l-scrim px-2"
-                      )}
-                    />
-                  }
-                >
-                  <History aria-hidden className="size-3.5" />
-                </TooltipTrigger>
-                <TooltipContent>Valuations</TooltipContent>
-              </Tooltip>
-            </div>
+            <Button
+              render={
+                <Link
+                  to="/properties/$propertyId/valuations"
+                  params={{ propertyId: property.propertyId }}
+                />
+              }
+            >
+              Valuations
+            </Button>
+            <Button
+              data-variant="solid"
+              disabled={currency === null}
+              onClick={() => {
+                setDialog("value")
+              }}
+            >
+              Add valuation
+            </Button>
           </>
         }
       />
-      <div className="flex flex-col gap-[26px]">
-        <PanelBoundary
-          pending={<AccountPanelSkeleton label="Loading property" rows={4} />}
-        >
-          <PropertyBody
-            property={property}
-            onLinkLoan={() => {
-              setDialog("link")
-            }}
-          />
-        </PanelBoundary>
-      </div>
+      <PanelBoundary pending={LOADING}>
+        <PropertyBody
+          property={property}
+          onLinkLoan={() => {
+            setDialog("link")
+          }}
+        />
+      </PanelBoundary>
 
       {dialog === "value" && currency !== null ? (
         <ValuationDialog
-          property={property}
+          assetId={property.assetId}
+          referenceId={property.currencyAssetId}
           currency={currency}
+          noun="Value"
           onOpenChange={closeDialog}
         />
       ) : null}
-      {dialog === "edit" ? (
-        <EditPropertyDialog property={property} onOpenChange={closeDialog} />
-      ) : null}
+      <EditPropertySheet
+        property={property}
+        open={dialog === "edit"}
+        onOpenChange={closeDialog}
+      />
       {dialog === "link" ? (
         <LinkLoanDialog property={property} onOpenChange={closeDialog} />
       ) : null}
-    </>
+    </Stack>
   )
 }
 
-export function PropertyDetail({ propertyId }: { propertyId: string }) {
-  const properties = usePropertiesSuspense(useUserId())
-  const property = properties.byId.get(propertyId)
-
-  if (property === undefined) return <PropertyNotFound />
-
+function PropertyLookup({ propertyId }: { propertyId: string }) {
+  const property = usePropertiesSuspense(useUserId()).byId.get(propertyId)
+  if (property === undefined) return <AccountsNotFound thing="Property" />
   return <PropertyScreen key={property.propertyId} property={property} />
+}
+
+export function PropertyDetail({ propertyId }: { propertyId: string }) {
+  return (
+    <Suspense fallback={LOADING}>
+      <PropertyLookup propertyId={propertyId} />
+    </Suspense>
+  )
 }

@@ -1,9 +1,5 @@
-/**
- * The server serialises every `rust_decimal` as a JSON *string* ("-42.50"), while the
- * generated client declares those fields `number`. The lie is silent: `<Figure>` parses a
- * string fine, so a single value looks right, but `a + b` concatenates and `a / b` is NaN.
- * Every wire decimal that a view derives anything from goes through here first.
- */
+// The server sends every decimal as a JSON string while the generated client types it
+// `number`: `a + b` concatenates. Every wire decimal goes through here before arithmetic.
 export function decimal(value: number | string | null | undefined): number {
   return decimalOrNull(value) ?? 0
 }

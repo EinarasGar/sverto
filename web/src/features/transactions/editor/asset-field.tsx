@@ -1,40 +1,26 @@
 import { useMemo } from "react"
 
 import type { AssetRef } from "@/lib/domain/refs"
-import { assetDisplayName, assetLabel } from "@/lib/domain/refs"
 import { useAssetSearch } from "@/features/assets/api"
 
-import type { FieldOption, ProvenanceFieldProps } from "./fields"
+import { ASSET_EMPTY, ASSET_PLACEHOLDER } from "./copy"
+import type { FieldOption } from "./fields"
 import { SelectField } from "./fields"
-
-const ASSET_SEARCH_PLACEHOLDER = "Search assets…"
-const ASSET_SEARCH_EMPTY = "Nothing matches that."
-const ASSET_SEARCH_HINT = "Type a ticker or a name to search every asset."
-
-function assetOption(asset: AssetRef): FieldOption {
-  const label = assetLabel(asset)
-  const name = assetDisplayName(asset)
-  return {
-    value: String(asset.assetId),
-    label,
-    ...(name === label ? {} : { subLabel: name, keywords: [name] }),
-  }
-}
+import { assetOption } from "./references"
 
 export function AssetSearchField({
+  label,
   value,
   onChange,
   known,
-  label,
   errors,
-  mark,
-  hint,
   onResolved,
-}: ProvenanceFieldProps & {
+}: {
+  label: string
   value: number | null
   onChange: (assetId: number | null) => void
   known: readonly AssetRef[]
-  label: string
+  errors?: readonly string[]
   onResolved: (asset: AssetRef) => void
 }) {
   const search = useAssetSearch()
@@ -46,19 +32,16 @@ export function AssetSearchField({
     return assets
   }, [known, search.assets])
 
-  /**
-   * A field's own value must always be in its own option list, or editing a saved
-   * transaction reads as unset the moment the search results do not happen to contain it.
-   */
+  // A saved transaction can name an asset the search never returned; the picker must
+  // still hold it or the field reads as unset. It goes last so Enter takes the first match.
   const options = useMemo<FieldOption[]>(() => {
+    const current = value === null ? undefined : byId.get(value)
     const shown =
       search.query.trim() === ""
         ? [...byId.values()]
         : [
-            ...(value === null ? [] : [byId.get(value)]).filter(
-              (asset): asset is AssetRef => asset !== undefined
-            ),
             ...search.assets.filter((asset) => asset.assetId !== value),
+            ...(current === undefined ? [] : [current]),
           ]
     return shown.map(assetOption)
   }, [byId, search.assets, search.query, value])
@@ -66,11 +49,9 @@ export function AssetSearchField({
   return (
     <SelectField
       label={label}
-      hint={hint ?? ASSET_SEARCH_HINT}
       {...(errors === undefined ? {} : { errors })}
-      {...(mark === undefined ? {} : { mark })}
-      placeholder={ASSET_SEARCH_PLACEHOLDER}
-      emptyLabel={ASSET_SEARCH_EMPTY}
+      placeholder={ASSET_PLACEHOLDER}
+      emptyLabel={ASSET_EMPTY}
       value={value === null ? "" : String(value)}
       options={options}
       search={{

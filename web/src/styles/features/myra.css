@@ -1,0 +1,425 @@
+@reference "../base.css";
+
+@layer components {
+  /* The chat fills main: the header, then a thread that scrolls above a composer that
+     stays put. */
+  [data-slot="myra-screen"] {
+    @apply absolute inset-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)];
+
+    & > [data-slot="page-container"] {
+      @apply flex h-full max-w-7xl flex-col pb-4 md:pb-6;
+    }
+  }
+
+  /* The thread, and from xl the chats beside it at the sidebar's own width. */
+  [data-slot="myra-body"] {
+    @apply grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_--spacing(64)];
+  }
+
+  [data-slot="myra-thread-column"] {
+    @apply flex min-h-0 flex-col gap-4;
+  }
+
+  /* Conversation: "relative flex-1 overflow-y-hidden". */
+  [data-slot="myra-thread"] {
+    @apply relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)];
+
+    /* A spacing unit wider than the column on each side, so a ring at a turn's edge is not
+       cut by the scroller. */
+    & > [data-slot="scroll-area"] {
+      @apply -mx-1;
+    }
+
+    & > [data-slot="scroll-area"] {
+      @apply min-h-0;
+    }
+
+    /* type="hover": the scrollbar shows while the thread is scrolled or pointed at. */
+    & [data-slot="scroll-area-scrollbar"] {
+      @apply opacity-0 transition-opacity data-visible:opacity-100;
+    }
+
+    /* A wide table scrolls in its own box; the thread itself never scrolls sideways. */
+    & [data-slot="scroll-area-content"] {
+      @apply min-w-0!;
+    }
+  }
+
+  /* One reading column for the turns, the composer and the states that stand in for the
+     thread: "mx-auto max-w-2xl", near the 65 to 75 characters a line of prose should run. */
+  :is(
+    [data-slot="myra-turns"],
+    [data-slot="myra-footer"],
+    [data-slot="myra-column"]
+  ) {
+    @apply mx-auto w-full max-w-2xl;
+  }
+
+  /* ConversationContent: "flex flex-col gap-8 p-4". The page already pads the sides. */
+  [data-slot="myra-turns"] {
+    @apply box-content flex w-auto flex-col gap-8 px-1 pt-2 pb-8;
+
+    /* A turn's hidden heading is positioned; it must scroll with its turn. */
+    & > article {
+      @apply relative;
+    }
+  }
+
+  [data-slot="myra-footer"] {
+    @apply flex flex-col gap-3;
+
+    /* Alert, with AlertDescription's type. */
+    & [data-slot="rate-limit-banner"] {
+      @apply rounded-lg border bg-card px-2.5 py-2 text-sm text-card-foreground;
+    }
+  }
+
+  /* ConversationScrollButton: an outline icon button, "absolute bottom-4 left-[50%]
+     translate-x-[-50%] rounded-full". */
+  [data-slot="myra-jump"] {
+    @apply pointer-events-none absolute inset-x-0 bottom-4 flex justify-center;
+
+    & > [data-slot="button"] {
+      @apply pointer-events-auto rounded-full bg-background shadow-xs dark:bg-input;
+    }
+  }
+
+  /* The states that stand in for the thread keep its place, so the composer stays at the
+     bottom. */
+  :is([data-slot="myra-empty"], [data-slot="myra-loading"]) {
+    @apply flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto;
+  }
+
+  [data-slot="myra-column"] {
+    @apply flex-1;
+  }
+
+  /* Spinner: "size-4 animate-spin". */
+  [data-slot="myra-screen"] [data-slot="spinner"] {
+    @apply size-4 shrink-0 animate-spin text-muted-foreground;
+  }
+
+  /* Empty, with EmptyTitle's "text-lg font-medium tracking-tight" and EmptyDescription's
+     "text-sm/relaxed text-muted-foreground". */
+  [data-slot="myra-empty"] > [data-slot="empty-state"] {
+    @apply flex-none;
+
+    & > h2 {
+      @apply text-lg;
+    }
+
+    & > p {
+      @apply -mt-2 max-w-sm text-sm/relaxed text-muted-foreground;
+    }
+
+    /* Suggestion: Button outline sm, "rounded-full px-4". */
+    & > [data-slot="state-actions"] {
+      @apply max-w-md pt-2;
+
+      & > [data-slot="button"] {
+        @apply h-auto min-h-7 rounded-full px-4 py-1 text-[0.8rem] whitespace-normal;
+      }
+    }
+  }
+
+  /* Message from the user: "ml-auto max-w-[80%]", content "w-fit rounded-lg bg-secondary
+     px-4 py-3 text-sm text-foreground". */
+  [data-slot="myra-user-turn"] {
+    @apply ml-auto flex w-fit max-w-[80%] flex-col items-end gap-2;
+  }
+
+  [data-slot="myra-user-message"] {
+    @apply w-fit rounded-lg bg-secondary px-4 py-3 text-sm wrap-break-word whitespace-pre-wrap text-foreground;
+  }
+
+  /* Message from the assistant: no surface, "flex w-full flex-col gap-2 text-sm". The gap
+     is wider, as the blocks here are lines, cards and prose and not one run of text. */
+  [data-slot="myra-assistant-turn"] {
+    @apply flex w-full min-w-0 flex-col gap-4 text-sm;
+  }
+
+  /* An attachment: Badge outline, with its file name cut where it runs long. */
+  :is([data-slot="myra-attachments"], [data-slot="myra-composer-files"]) {
+    @apply flex flex-wrap gap-1.5;
+  }
+
+  [data-slot="myra-attachments"] {
+    @apply justify-end;
+  }
+
+  [data-slot="myra-attachment"] {
+    @apply inline-flex h-6 max-w-full items-center gap-1 rounded-4xl border border-border pr-2 pl-2 text-xs font-medium whitespace-nowrap text-foreground [&>svg]:size-3 [&>svg]:shrink-0 [&>svg]:text-muted-foreground;
+
+    & > span {
+      @apply max-w-48 truncate;
+    }
+
+    &:has([data-slot="button"]) {
+      @apply pr-0.5;
+    }
+
+    & > [data-slot="button"] {
+      @apply size-5 rounded-full;
+    }
+
+    &[data-failed] {
+      @apply border-destructive/40 text-destructive;
+    }
+  }
+
+  [data-slot="myra-attachment-reason"] {
+    @apply font-normal;
+  }
+
+  /* TaskTrigger and ReasoningTrigger: "flex items-center gap-2 text-sm text-muted-foreground
+     transition-colors hover:text-foreground", with the chevron turning as the panel opens. */
+  [data-slot="myra-assistant-turn"] [data-slot="collapsible-trigger"] {
+    @apply flex w-fit max-w-full items-center gap-2 rounded-sm text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg:not([data-slot])]:transition-transform data-open:[&>svg:not([data-slot])]:rotate-90;
+  }
+
+  /* TaskContent: "mt-4 space-y-2 pl-4", without its rule down the side. */
+  [data-slot="myra-assistant-turn"] [data-slot="collapsible-panel"] {
+    @apply mt-3 flex flex-col gap-4 pl-6 text-muted-foreground;
+  }
+
+  /* ToolInput and ToolOutput: a small label over a code block ("rounded-md bg-muted/50",
+     "overflow-x-auto text-xs"). */
+  [data-slot="myra-step"] {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+
+  [data-slot="myra-step-name"] {
+    @apply font-mono text-xs text-foreground;
+  }
+
+  [data-slot="myra-step-label"] {
+    @apply text-xs font-medium text-muted-foreground;
+  }
+
+  [data-slot="myra-step-note"] {
+    @apply text-xs;
+  }
+
+  [data-slot="myra-code"] {
+    @apply max-h-64 overflow-auto rounded-md bg-muted/50 p-3 font-mono text-xs text-foreground;
+  }
+
+  [data-slot="myra-working"] {
+    @apply flex h-5 items-center;
+  }
+
+  /* Actions under an answer: ghost icon buttons, pulled left so the icon sits on the
+     text's edge. */
+  [data-slot="myra-turn-actions"] {
+    @apply -mt-2 -ml-1.5 flex items-center gap-1 text-muted-foreground;
+  }
+
+  /* A proposal: Card size sm ("gap-4 rounded-xl bg-card py-4 text-sm ring-1
+     ring-foreground/10"), with CardHeader, CardTitle, CardDescription and CardFooter. */
+  [data-slot="myra-proposal"] {
+    @apply flex w-full max-w-md flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-sm text-card-foreground ring-1 ring-foreground/10;
+
+    & > * {
+      @apply px-4;
+    }
+
+    /* dashboard-05's details list, one fact a line: the label, then its value at the far
+       edge. */
+    & > [data-slot="description-list"] {
+      @apply grid grid-cols-1 gap-3;
+
+      & > [data-slot="description-item"] {
+        @apply flex items-center justify-between gap-4;
+      }
+
+      & dd {
+        @apply min-w-0 text-right wrap-break-word;
+      }
+    }
+  }
+
+  [data-slot="myra-proposal-header"] {
+    @apply grid auto-rows-min items-start gap-1 has-data-[slot=badge]:grid-cols-[1fr_auto];
+
+    & > h4 {
+      @apply font-heading text-base leading-snug font-medium;
+    }
+
+    & > p {
+      @apply text-sm text-muted-foreground;
+    }
+  }
+
+  :is([data-slot="myra-proposal-actions"], [data-slot="myra-approve-all"]) {
+    @apply flex items-center gap-2;
+  }
+
+  /* The answer's prose, as Streamdown's own elements set theirs. */
+  [data-slot="markdown"] {
+    @apply min-w-0 text-sm/relaxed wrap-break-word;
+
+    & > div {
+      @apply flex flex-col gap-4;
+    }
+
+    & :is(h4, h5) {
+      @apply mt-2 text-base font-semibold;
+    }
+
+    & h6 {
+      @apply mt-2 text-sm font-semibold;
+    }
+
+    & ul {
+      @apply list-disc pl-5;
+    }
+
+    & ol {
+      @apply list-decimal pl-5;
+    }
+
+    & li {
+      @apply py-0.5 marker:text-muted-foreground;
+    }
+
+    & li > :is(ul, ol) {
+      @apply mt-1;
+    }
+
+    & strong {
+      @apply font-semibold;
+    }
+
+    /* The second :not only adds weight, so this outranks the app's link colour, which is hard to
+       read on a dark page. */
+    & a:not([data-slot]):not([data-x]) {
+      @apply font-medium wrap-anywhere text-foreground underline underline-offset-4;
+    }
+
+    & blockquote {
+      @apply border-l-2 pl-4 text-muted-foreground;
+    }
+
+    & hr {
+      @apply border-border;
+    }
+
+    & :not(pre) > code {
+      @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.8125rem];
+    }
+
+    & [data-slot="markdown-code"] {
+      @apply overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs;
+    }
+
+    & [data-slot="markdown-image"] {
+      @apply max-w-full rounded-lg;
+    }
+  }
+
+  /* A table in an answer: the app's own table, with its copy button under it. */
+  [data-slot="markdown-table"] {
+    @apply flex min-w-0 flex-col items-start gap-1;
+
+    & > [data-slot="data-table"] {
+      @apply w-full;
+    }
+
+    & > div:last-child {
+      @apply -ml-1.5 text-muted-foreground;
+    }
+  }
+
+  /* InputGroup holding a textarea with a block-end addon: "h-auto flex-col", the ring taken
+     from the control inside it. */
+  [data-slot="myra-composer"] {
+    @apply relative flex w-full min-w-0 cursor-text flex-col rounded-lg border border-input transition-colors outline-none has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-ring/50 dark:bg-input/30;
+
+    /* InputGroupTextarea: "flex-1 resize-none rounded-none border-0 bg-transparent py-2
+       shadow-none ring-0 focus-visible:ring-0". */
+    & > [data-slot="textarea"] {
+      @apply max-h-48 min-h-10 flex-1 resize-none rounded-none border-0 bg-transparent px-3 pt-3 pb-1 shadow-none ring-0 focus-visible:ring-0 dark:bg-transparent;
+    }
+  }
+
+  /* InputGroupAddon align block-start: "order-first w-full justify-start px-2.5 pt-2". */
+  [data-slot="myra-composer-files"] {
+    @apply cursor-default px-2.5 pt-2.5;
+  }
+
+  /* InputGroupAddon align block-end: "order-last w-full justify-start px-2.5 pb-2". */
+  [data-slot="myra-composer-bar"] {
+    @apply flex w-full items-center gap-2 px-2 pb-2;
+
+    /* InputGroupButton ghost, size icon-sm. */
+    & > [data-slot="file-input-trigger"] {
+      @apply size-7 rounded-[min(var(--radius-md),12px)] border-transparent bg-transparent px-0 text-muted-foreground hover:bg-muted hover:text-foreground dark:border-transparent dark:bg-transparent dark:hover:bg-muted/50;
+    }
+  }
+
+  /* InputGroupText ("text-sm text-muted-foreground") with "ml-auto", then the send button
+     as the example rounds it. */
+  [data-slot="myra-composer-end"] {
+    @apply ml-auto flex items-center gap-2 text-sm text-muted-foreground;
+
+    & > [data-slot="button"] {
+      @apply rounded-full;
+    }
+  }
+
+  [data-slot="myra-usage"] {
+    @apply text-xs;
+  }
+
+  /* The chats: SidebarGroupLabel, SidebarMenuButton and SidebarMenuAction with
+     showOnHover, on the page's surface instead of the sidebar's. */
+  [data-slot="myra-chats"] {
+    @apply min-h-0 overflow-y-auto;
+  }
+
+  [data-slot="myra-chat-list"] {
+    @apply flex flex-col gap-4;
+  }
+
+  [data-slot="myra-chat-group"] {
+    & > h2 {
+      @apply flex h-8 items-center px-2 text-xs font-medium text-muted-foreground;
+    }
+
+    & > ul {
+      @apply flex flex-col gap-1;
+    }
+  }
+
+  [data-slot="myra-chat-item"] {
+    @apply relative;
+  }
+
+  [data-slot="myra-chat-link"] {
+    @apply flex h-8 w-full items-center gap-2 overflow-hidden rounded-md p-2 pr-8 text-left text-sm text-foreground no-underline outline-hidden hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-muted aria-[current=page]:font-medium;
+
+    & > span {
+      @apply truncate;
+    }
+  }
+
+  [data-slot="myra-chat-action"] {
+    @apply absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-muted-foreground outline-hidden after:absolute after:-inset-2 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring md:opacity-0 md:after:hidden [&>svg]:size-4 [&>svg]:shrink-0;
+
+    [data-slot="myra-chat-item"]:is(:hover, :focus-within) > & {
+      @apply opacity-100;
+    }
+  }
+
+  [data-slot="myra-chat-none"] {
+    @apply px-2 py-1.5 text-sm text-muted-foreground;
+  }
+
+  [data-slot="myra-chat-skeleton"] {
+    @apply flex flex-col gap-2 px-2 pt-2;
+
+    & > [data-slot="skeleton"] {
+      @apply h-4 w-full nth-[2n]:w-3/4;
+    }
+  }
+}

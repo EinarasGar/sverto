@@ -111,6 +111,12 @@ describe("useLedger", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
       expect.anything()
     )
   })
@@ -223,7 +229,7 @@ describe("useLedger", () => {
       () =>
         useLedger({
           userId: USER,
-          tokens: [{ key: "category", categoryId: 7, label: "Groceries" }],
+          tokens: [{ key: "text", value: "tesco" }],
         }),
       { wrapper: wrapper(queryClient) }
     )
@@ -231,7 +237,6 @@ describe("useLedger", () => {
       expect(filtered.result.current.isEmpty).toBe(true)
     })
     expect(filtered.result.current.isEmptyBecauseFiltered).toBe(true)
-    expect(filtered.result.current.plan.hasUnsupportedTokens).toBe(true)
   })
 
   it("still throws a genuine account listing failure", async () => {

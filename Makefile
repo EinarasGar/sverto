@@ -3,6 +3,15 @@
 
 -include .env
 
+# Plain `cc` links against the Command Line Tools SDK, which can be newer than the selected
+# Xcode's linker can read; C build scripts such as aws-lc-sys then fail to link.
+ifeq ($(shell uname -s),Darwin)
+MACOS_SDK := $(shell xcrun --sdk macosx --show-sdk-path 2>/dev/null)
+ifneq ($(MACOS_SDK),)
+setup-env backend-run worker-run market-data-run generate-api: export SDKROOT ?= $(MACOS_SDK)
+endif
+endif
+
 # Colors for output
 GREEN = \033[0;32m
 YELLOW = \033[1;33m

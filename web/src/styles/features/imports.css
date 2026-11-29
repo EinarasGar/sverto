@@ -1,0 +1,329 @@
+@reference "../base.css";
+
+@layer components {
+  /* shadcn Spinner ("size-4 animate-spin"). */
+  [data-slot="import-spinner"] {
+    @apply animate-spin;
+  }
+
+  /* The outcome is a Card of its header alone: CardTitle at section-cards' size, since it
+     is the figure the page is read for, and no gap left for content it does not have. */
+  [data-slot="import-outcome"] [data-slot="section"] {
+    @apply gap-0;
+
+    & h2 {
+      @apply text-lg font-semibold tabular-nums;
+    }
+
+    & > [data-slot="section-header"] {
+      @apply items-center;
+    }
+  }
+
+  /* The outcome and its button stay in reach while the decisions and the rows scroll under
+     them, as the ledger keeps its bulk actions in view. A phone has no room to spare. */
+  [data-slot="app-shell"]:not([data-width="phone"])
+    [data-slot="import-outcome"] {
+    @apply sticky top-2 z-10;
+
+    /* Lifted off the rows that pass under it, as the bulk-action bar is ("shadow-md"). */
+    & > [data-slot="section"] {
+      @apply shadow-md;
+    }
+  }
+
+  /* A part the outcome's button goes to stops below the outcome, not under it. */
+  [data-slot="import-session"] [data-slot="section"][id] {
+    @apply scroll-mt-28;
+  }
+
+  /* On a phone the Apply button moves under the outcome and takes the card's width. */
+  [data-slot="app-shell"][data-width="phone"]
+    [data-slot="import-outcome"]
+    [data-slot="section-header"] {
+    @apply grid-cols-1;
+
+    & > [data-slot="section-actions"] {
+      @apply col-start-1 row-span-1 row-start-auto mt-2 justify-self-stretch;
+
+      & > [data-slot="button"] {
+        @apply h-9 w-full;
+      }
+    }
+  }
+
+  /* Tables in a card run edge to edge, as a Table inside a Card does; the first and last
+     cells take the card's padding so text lines up with the title. */
+  [data-slot="import-session"] [data-slot="section"] {
+    &:has(
+      > :is([data-slot="ledger-table"], [data-slot="data-table"]):last-child
+    ) {
+      @apply pb-0;
+    }
+
+    & > [data-slot="ledger-table"],
+    & > [data-slot="data-table"] {
+      @apply px-0;
+    }
+
+    & [data-slot="data-table"] :is(th, td):first-child {
+      @apply pl-(--card-spacing);
+    }
+
+    & [data-slot="data-table"] :is(th, td):last-child {
+      @apply pr-(--card-spacing);
+    }
+
+    & [data-slot="data-table"] thead tr {
+      @apply border-t;
+    }
+  }
+
+  /* An imported row is drawn as a ledger row; the description takes the width the other
+     columns leave. */
+  [data-slot="import-session"] [data-slot="ledger-table"] th[scope="row"] {
+    @apply w-full xl:min-w-0;
+  }
+
+  /* The badges that name a row's state follow its description, as the Tasks example sets
+     a label beside a title. */
+  [data-slot="import-row-title"] {
+    @apply flex flex-wrap items-center gap-x-2 gap-y-1;
+  }
+
+  /* A skipped row steps back, as an amount that changes nothing does in the ledger. */
+  [data-slot="import-row-title"][data-skipped] {
+    @apply text-muted-foreground;
+  }
+
+  /* Why a correction cannot be made: FieldError's text. */
+  [data-slot="import-refusal"] {
+    @apply text-sm font-normal whitespace-normal text-destructive;
+  }
+
+  /* A row's choices open from a ghost icon-sm Button, as the data table's row actions. */
+  [data-slot="import-session"]
+    [data-slot="menu-trigger"][data-variant="ghost"] {
+    @apply size-7 rounded-[min(var(--radius-md),12px)] px-0 text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50;
+  }
+
+  [data-slot="import-session"] [data-column="choices"] {
+    @apply w-px;
+  }
+
+  /* The buttons that settle a row sit at the row's end, no wider than they need. */
+  [data-slot="import-session"] [data-column="decision"] {
+    @apply w-px text-right;
+  }
+
+  /* A ledger transaction the statement row may already be sits under it, indented past
+     the row's icon. */
+  [data-slot="import-session"]
+    [data-slot="ledger-table"]
+    [data-slot="data-table"]
+    [data-slot="data-table-row"][data-depth="1"]
+    > th[scope="row"] {
+    @apply pl-11;
+  }
+
+  /* On a phone a row's decision sits under its text, where a column would not fit. */
+  [data-slot="import-inline-decision"] {
+    @apply mt-2 flex;
+  }
+
+  /* What is behind an account that is off: a titled list under the table, each line with
+     its action at the end, divided as table rows are. */
+  [data-slot="import-balance-detail"] {
+    @apply flex flex-col gap-2;
+
+    & h3 {
+      @apply text-sm font-medium;
+    }
+
+    & h4 {
+      @apply text-sm text-muted-foreground;
+    }
+  }
+
+  [data-slot="import-balance-lines"] {
+    @apply flex flex-col;
+
+    /* A ledger transaction named in a line: the line's own colour, underlined, as a
+       link in an AlertDescription. */
+    & a:not([data-slot]) {
+      @apply text-foreground underline underline-offset-3;
+    }
+
+    & > li {
+      @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b py-2 last:border-0;
+    }
+  }
+
+  /* A balance to enter: the field takes the width of a figure, not of the card. */
+  [data-slot="import-balance-form"] [data-slot="field"] {
+    @apply max-w-sm min-w-0 flex-1;
+  }
+
+  /* Questions are divided as a FieldGroup's sets are, with FieldSeparator's rule. */
+  [data-slot="import-questions"] {
+    @apply flex flex-col;
+
+    & > li {
+      @apply border-b py-(--card-spacing) first:pt-0 last:border-0 last:pb-0;
+    }
+
+    /* The picker reads as a form field, not as a line the width of the card. */
+    & [data-slot="field"]:has([data-slot="combobox-input"]) {
+      @apply max-w-md;
+    }
+  }
+
+  /* The rows waiting on a question open from a ghost sm Button led by a chevron that
+     turns when they are shown, as an Accordion's does. */
+  [data-slot="import-questions"] [data-slot="collapsible-trigger"] {
+    @apply -ml-2 inline-flex h-7 items-center gap-1 rounded-[min(var(--radius-md),12px)] px-2 text-[0.8rem] font-medium text-muted-foreground transition-all outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50 [&_svg]:size-3.5 [&_svg]:transition-transform;
+
+    &[data-open] svg {
+      @apply rotate-90;
+    }
+  }
+
+  [data-slot="import-questions"] [data-slot="collapsible-panel"] {
+    @apply mt-2 rounded-lg border;
+  }
+
+  [data-slot="import-pending-row"] {
+    @apply grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-baseline gap-3 px-3 py-2 text-sm tabular-nums;
+  }
+
+  /* The files are Items in the card; a file that could not be read says so in the
+     destructive colour, as FieldError does. */
+  [data-slot="import-files"] {
+    /* The name keeps a readable width; where the buttons would squeeze it they drop to
+       a line of their own, at the row's end. */
+    & [data-slot="item-content"] {
+      @apply min-w-40;
+    }
+
+    & [data-slot="item-actions"] {
+      @apply ml-auto;
+    }
+
+    /* A file is known by its whole name, so a long one wraps and is not cut short. */
+    & [data-slot="item-title"] {
+      @apply line-clamp-none block w-full wrap-anywhere;
+    }
+
+    /* What went wrong with a file, and how its dates were read, are shown whole. */
+    & [data-slot="item-description"] {
+      @apply line-clamp-none;
+    }
+
+    & [data-slot="item-description"][data-state="error"] {
+      @apply text-destructive;
+    }
+
+    /* An item is followed by the chooser, so the card keeps its foot. */
+    & [data-slot="section"]:has(> [data-slot="item-rows"]:last-child) {
+      @apply pb-0;
+    }
+
+    & [data-slot="item-rows"] {
+      @apply border-y;
+    }
+
+    & [data-slot="section"] > [data-slot="item-rows"]:last-child {
+      @apply border-b-0;
+    }
+  }
+
+  /* Uploads on their way in join the files as rows of the same list: divided the same
+     way, the name in ItemTitle's weight, the state under it in ItemDescription's muted
+     text, and a reason it failed in the destructive colour. */
+  [data-slot="import-files"] [data-slot="section"] > [data-slot="upload-list"] {
+    @apply border-t px-0;
+
+    & > ul {
+      @apply gap-0;
+    }
+  }
+
+  [data-slot="import-files"]
+    [data-slot="item-rows"]
+    + [data-slot="upload-list"] {
+    @apply border-t-0;
+  }
+
+  [data-slot="import-files"] [data-slot="upload-row"] {
+    @apply border-b px-(--card-spacing) py-3 text-sm;
+
+    & [data-slot="stack"] > span:first-child {
+      @apply leading-snug font-medium;
+    }
+
+    & [data-slot="stack"] > span:last-child:not(:first-child) {
+      @apply text-muted-foreground;
+    }
+
+    &:is([data-phase="rejected"], [data-phase="failed"])
+      [data-slot="stack"]
+      > span:last-child:not(:first-child) {
+      @apply text-destructive;
+    }
+
+    & [data-slot="button"] {
+      @apply h-7 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem];
+    }
+
+    /* The bar alone: the phase is already in words above it. */
+    & [data-slot="progress-value"] {
+      @apply hidden;
+    }
+  }
+
+  /* The chooser: its button and the formats it takes on one line. Files can be dropped
+     anywhere on it; a drag over it shows Input's focus ring. */
+  [data-slot="import-files"] [data-slot="file-input-dropzone"] {
+    @apply flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg text-sm text-muted-foreground;
+
+    &[data-dragging] {
+      @apply ring-3 ring-ring/50;
+    }
+  }
+
+  /* With no file yet the chooser is the page: shadcn Empty's dashed box ("flex flex-col
+     items-center justify-center gap-4 rounded-xl border border-dashed p-6 text-center"),
+     EmptyTitle over EmptyDescription over the button. */
+  [data-slot="import-files"][data-empty] [data-slot="file-input-dropzone"] {
+    @apply flex-col justify-center gap-2 rounded-xl border border-dashed px-6 py-12 text-center text-balance;
+
+    & > p:first-child {
+      @apply font-heading text-sm font-medium tracking-tight text-foreground;
+    }
+
+    & > [data-slot="file-input-trigger"] {
+      @apply order-last mt-2;
+    }
+
+    &[data-dragging] {
+      @apply border-ring bg-muted/50;
+    }
+  }
+
+  /* Virtualised rows: the list sets each row's place itself. */
+  [data-slot="import-virtual-list"] {
+    @apply max-h-80 overflow-y-auto;
+
+    & > ul {
+      @apply relative m-0 list-none p-0;
+    }
+
+    & > ul > li {
+      @apply absolute top-0 left-0 w-full;
+    }
+
+    & > ul > li:not([data-index="0"]) {
+      @apply border-t;
+    }
+  }
+}

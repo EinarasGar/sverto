@@ -74,12 +74,20 @@ const properties = buildPropertiesView({
 
 const accounts = buildAccountsView(accountsResponse)
 
-function wholeHoldings(houseValue: number | null) {
+function wholeHoldings(
+  houseValue: number | null,
+  mortgageValue: number | null = -150000
+) {
   return buildHoldingsView(
     {
       holdings: [
         { account_id: HOUSE, asset_id: 9, units: 1, value: houseValue },
-        { account_id: MORTGAGE, asset_id: 1, units: -150000, value: -150000 },
+        {
+          account_id: MORTGAGE,
+          asset_id: 1,
+          units: -150000,
+          value: mortgageValue,
+        },
         {
           account_id: SECOND_CHARGE,
           asset_id: 1,
@@ -116,6 +124,18 @@ describe("propertyFigures", () => {
     expect(figures.equity).toBeNull()
     expect(figures.loanToValue).toBeNull()
     expect(figures.loanBalance).toBe(-160000)
+  })
+
+  it("leaves the loan balance, equity and loan-to-value empty when a loan cannot be priced", () => {
+    const figures = propertyFigures(
+      property,
+      accounts,
+      wholeHoldings(320000, null)
+    )
+    expect(figures.value).toBe(320000)
+    expect(figures.loanBalance).toBeNull()
+    expect(figures.equity).toBeNull()
+    expect(figures.loanToValue).toBeNull()
   })
 })
 

@@ -3,10 +3,8 @@ import type { TransactionWithEntryIds } from "@/api"
 import type { CachedItem, CachedTransaction } from "../../api/cache-shape"
 import { isGroupItem, mapCachedTransactions } from "../../api/cache-shape"
 
-/**
- * Rebuilt from the payload rather than spread over the old row: a type change leaves the
- * previous type's fields behind, and a half-merged row renders as neither type.
- */
+// Rebuilt from the payload, not spread over the old row: a type change would leave the old
+// type's fields behind.
 function replaced(
   item: CachedTransaction,
   transaction: TransactionWithEntryIds

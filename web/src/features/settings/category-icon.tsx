@@ -1,34 +1,19 @@
-import type { ComponentProps } from "react"
-import { DynamicIcon } from "lucide-react/dynamic"
+import { createElement } from "react"
+import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic"
 
-import { cn } from "@/lib/utils"
+import { curatedIcon } from "./icon-picker-options"
 
-type IconName = ComponentProps<typeof DynamicIcon>["name"]
+const LUCIDE_NAMES: ReadonlySet<string> = new Set(iconNames)
 
-function IconDot() {
-  return (
-    <span
-      aria-hidden
-      className="inline-block size-[5px] rounded-full bg-current"
-    />
-  )
+function isIconName(name: string): name is IconName {
+  return LUCIDE_NAMES.has(name)
 }
 
-export function CategoryIcon({
-  name,
-  className,
-}: {
-  name: string
-  className?: string
-}) {
+export function CategoryIcon({ name }: { name: string }) {
   const trimmed = name.trim()
-  if (trimmed === "") return <IconDot />
-  return (
-    <DynamicIcon
-      name={trimmed as IconName}
-      aria-hidden
-      fallback={IconDot}
-      className={cn("size-[13px] stroke-[1.8]", className)}
-    />
-  )
+  const curated = curatedIcon(trimmed)
+  if (curated !== undefined)
+    return createElement(curated, { "aria-hidden": true })
+  if (!isIconName(trimmed)) return null
+  return <DynamicIcon name={trimmed} aria-hidden />
 }

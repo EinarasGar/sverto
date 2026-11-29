@@ -72,13 +72,13 @@ describe("describeTransaction", () => {
     )
   })
 
-  it("falls back again when the lookup tables omit categories", () => {
+  it("falls back to the type name when the lookup tables omit categories", () => {
     expect(
       describeTransaction(
         regular({ description: "  " }),
         lookupWithoutCategories
       ).primary
-    ).toBe("Transaction")
+    ).toBe("Purchase")
   })
 
   it("synthesises a purchase with units and implied unit price", () => {

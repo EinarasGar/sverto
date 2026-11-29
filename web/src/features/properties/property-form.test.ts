@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import type { PropertyFormState } from "./property-form"
 import {
-  DATE_IN_FUTURE,
   DATE_REQUIRED,
   emptyPropertyForm,
   isBoughtBeforeToday,
@@ -16,17 +15,17 @@ const NOW = new Date(2026, 10, 21, 12)
 
 function form(overrides: Partial<PropertyFormState> = {}): PropertyFormState {
   return {
-    ...emptyPropertyForm(45),
+    ...emptyPropertyForm(45, NOW),
     name: "Flat 12",
-    price: "296,000",
+    price: "296000",
     ...overrides,
   }
 }
 
 describe("validatePropertyForm", () => {
   it("defaults to bought today and sends the price as its only value", () => {
-    expect(emptyPropertyForm(45).boughtOn).toBe("today")
-    expect(validatePropertyForm(form({ value: "junk" }), NOW)).toEqual({
+    expect(emptyPropertyForm(45, NOW).boughtOn).toBe("2026-11-21")
+    expect(validatePropertyForm(form({ value: "5" }), NOW)).toEqual({
       payload: {
         kind: "real_estate",
         name: "Flat 12",
@@ -39,7 +38,7 @@ describe("validatePropertyForm", () => {
     })
   })
 
-  it("treats today's date typed out as bought today", () => {
+  it("treats today's date as bought today", () => {
     const { payload } = validatePropertyForm(
       form({ boughtOn: "2026-11-21" }),
       NOW
@@ -53,7 +52,7 @@ describe("validatePropertyForm", () => {
       form({
         sharePercent: "50",
         boughtOn: "2021-03-01",
-        value: "328,000",
+        value: "328000",
         loanAccountIds: ["m1"],
       }),
       NOW
@@ -81,7 +80,7 @@ describe("validatePropertyForm", () => {
 
   it("requires the day it was bought and the price", () => {
     const { payload, fieldErrors } = validatePropertyForm(
-      form({ boughtOn: " ", price: "0" }),
+      form({ boughtOn: "", price: "" }),
       NOW
     )
     expect(payload).toBeNull()
@@ -89,29 +88,24 @@ describe("validatePropertyForm", () => {
     expect(fieldErrors["purchase.price"]).toBe(PRICE_REQUIRED)
   })
 
-  it("refuses a purchase date after today", () => {
-    const { payload, fieldErrors } = validatePropertyForm(
-      form({ boughtOn: "2026-11-22", value: "328000" }),
-      NOW
-    )
-    expect(payload).toBeNull()
-    expect(fieldErrors["purchase.date"]).toBe(DATE_IN_FUTURE)
+  it("reads a typed decimal comma in the price", () => {
+    expect(
+      validatePropertyForm(form({ price: "296000,50" }), NOW).payload?.value
+    ).toBe(296000.5)
   })
 })
 
 describe("isBoughtBeforeToday", () => {
-  it("is true only for a readable day before today", () => {
+  it("is true only for a day before today", () => {
     expect(isBoughtBeforeToday("2025-03-01", NOW)).toBe(true)
-    expect(isBoughtBeforeToday("yesterday", NOW)).toBe(true)
-    expect(isBoughtBeforeToday("today", NOW)).toBe(false)
     expect(isBoughtBeforeToday("2026-11-21", NOW)).toBe(false)
     expect(isBoughtBeforeToday("2026-11-22", NOW)).toBe(false)
-    expect(isBoughtBeforeToday("not a date", NOW)).toBe(false)
+    expect(isBoughtBeforeToday("", NOW)).toBe(false)
   })
 })
 
 describe("propertyServerErrors", () => {
-  it("puts a field error on its field and a conflict above the form", () => {
+  it("puts a field error on its field and a duplicate name on the name", () => {
     const validation = Object.assign(new Error("rejected"), {
       isAxiosError: true,
       response: {
@@ -125,9 +119,9 @@ describe("propertyServerErrors", () => {
         },
       },
     })
-    expect(propertyServerErrors(validation).fieldErrors["purchase.date"]).toBe(
-      "Must not be in the future."
-    )
+    expect(
+      propertyServerErrors(validation, "Flat 12").fieldErrors["purchase.date"]
+    ).toBe("Must not be in the future.")
 
     const conflict = Object.assign(new Error("rejected"), {
       isAxiosError: true,
@@ -140,7 +134,11 @@ describe("propertyServerErrors", () => {
         },
       },
     })
-    expect(propertyServerErrors(conflict)).toEqual({
+    expect(propertyServerErrors(conflict, "Flat 12")).toEqual({
+      fieldErrors: { name: "An account named Flat 12 already exists." },
+      formError: null,
+    })
+    expect(propertyServerErrors(conflict, "Cottage")).toEqual({
       fieldErrors: {},
       formError: "An account named Flat 12 already exists.",
     })

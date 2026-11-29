@@ -16,10 +16,15 @@ import {
 
 import { Figure } from "@/components/figure"
 import { useShellWidth } from "@/components/layout/breakpoints"
-import { FOCUS_RING_INSET } from "@/components/primitives"
-import { ChartContainer } from "@/components/ui/chart"
-import { countOf, formatMoney, toDate, type DateInput } from "@/lib/format"
-import { cn } from "@/lib/utils"
+import { Stat, StatList } from "@/components/primitives/stat"
+import {
+  countOf,
+  formatDateStamp,
+  formatFigure,
+  formatMoney,
+  toDate,
+  type DateInput,
+} from "@/lib/format"
 
 import {
   axisTicks,
@@ -31,7 +36,6 @@ import {
   ratioAtTime,
   resolvePoints,
   spanInDays,
-  valueOffsetRatio,
   yDomainFor,
   type ChartPoint,
   type ChartShape,
@@ -39,7 +43,6 @@ import {
 import { heroChartHeight, type HeroChartSize } from "./heights"
 import { PeriodSelector } from "./period-selector"
 import { CHART_PERIODS, type ChartPeriod } from "./periods"
-import { useDrawIn } from "./use-draw-in"
 
 export interface ChartMarker {
   date: DateInput
@@ -47,36 +50,32 @@ export interface ChartMarker {
   label?: string
 }
 
-export interface ChartReferenceLine {
+interface ChartReferenceLine {
   value: number
   label?: string
 }
 
-export type HeroChartKind = "money" | "rate" | "plain" | "units"
+type HeroChartKind = "money" | "rate" | "plain" | "units"
 
 interface HeroChartBaseProps {
   data: readonly ChartPoint[]
-  label?: ReactNode
+  label: ReactNode
   controls?: ReactNode
   value?: number | null
+  valueEmptyLabel?: string
   shape?: ChartShape
   size?: HeroChartSize
   period?: ChartPeriod
   periods?: readonly ChartPeriod[]
   onPeriodChange?: (period: ChartPeriod) => void
-  periodLabel?: string
-  note?: ReactNode
   summary?: ReactNode
-  footer?: ReactNode
   showChangeRatio?: boolean
-  degraded?: ReactNode
+  // Decimal places for the figures; each kind's own default when left out.
+  decimals?: number
   markers?: readonly ChartMarker[]
   referenceLine?: ChartReferenceLine
   emptyLabel?: string
-  scrubLabel?: string
-  axisTickCount?: number
   locale?: string
-  className?: string
 }
 
 type HeroChartCurrencyProps =
@@ -87,11 +86,28 @@ export type HeroChartProps = HeroChartBaseProps & HeroChartCurrencyProps
 
 const PLOT_MARGIN = { top: 2, right: 0, bottom: 0, left: 0 } as const
 
+// How near the pointer must be, in pixels, to count as on a marker or on the dashed line.
+const MARKER_HIT_RADIUS = 10
+const LINE_HIT_DISTANCE = 6
+// Within this distance of an edge the tooltip opens away from it.
+const TOOLTIP_EDGE = 96
+const TOOLTIP_HEADROOM = 56
+
+interface ChartHover {
+  x: number
+  y: number
+  align: "start" | "center" | "end"
+  side: "top" | "bottom"
+  title: string
+  detail?: string
+}
+
 export function HeroChart({
   data,
   label,
   controls,
   value,
+  valueEmptyLabel,
   currency,
   kind = "money",
   shape = "asset",
@@ -99,40 +115,41 @@ export function HeroChart({
   period,
   periods = CHART_PERIODS,
   onPeriodChange,
-  periodLabel,
-  note,
   summary,
-  footer,
   showChangeRatio = true,
-  degraded,
+  decimals,
   markers,
   referenceLine,
-  emptyLabel = "No history for this period yet",
-  scrubLabel = "Scrub the chart",
-  axisTickCount = 5,
+  emptyLabel = "No history in this period",
   locale,
-  className,
 }: HeroChartProps) {
   const width = useShellWidth()
   const height = heroChartHeight(size, width)
 
   const points = useMemo(() => resolvePoints(data), [data])
   const plottable = hasPlottableSeries(points)
-  const domain = useMemo(() => yDomainFor(points, shape), [points, shape])
-  const ticks = useMemo(
-    () => axisTicks(points, axisTickCount, locale),
-    [points, axisTickCount, locale]
+  const domain = useMemo(
+    () =>
+      yDomainFor(
+        referenceLine === undefined
+          ? points
+          : [...points, { t: 0, value: referenceLine.value }],
+        shape
+      ),
+    [points, shape, referenceLine]
   )
+  const ticks = useMemo(() => axisTicks(points, 5, locale), [points, locale])
 
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const scrubbing = activeIndex !== null && activeIndex < points.length
   const activePoint = scrubbing ? points[activeIndex] : undefined
 
-  const drawn = useDrawIn(plottable)
-
   const delta = useMemo(
-    () => chartDelta(points, scrubbing ? activeIndex : undefined),
-    [points, scrubbing, activeIndex]
+    () =>
+      plottable
+        ? chartDelta(points, scrubbing ? activeIndex : undefined)
+        : null,
+    [plottable, points, scrubbing, activeIndex]
   )
 
   const lastValue = useMemo(
@@ -148,18 +165,85 @@ export function HeroChart({
         const at = toDate(marker.date)
         const ratio = at === null ? null : ratioAtTime(points, at.getTime())
         if (marker.label === undefined || ratio === null) return []
-        return [{ marker, ratio, index: indexAtRatio(points, ratio) }]
+        return [{ marker, index: indexAtRatio(points, ratio) }]
       }),
     [markers, points]
   )
-  const activeMarkers = scrubbing
-    ? markerSpots.filter((spot) => spot.index === activeIndex)
+  const activeMarkerLabels = scrubbing
+    ? markerSpots
+        .filter((spot) => spot.index === activeIndex)
+        .map((spot) => spot.marker.label)
     : []
-  const anchorMarker = activeMarkers.at(-1)
 
   const headlineValue = scrubbing
     ? (activePoint?.value ?? null)
-    : (value ?? lastValue)
+    : value === undefined
+      ? lastValue
+      : value
+
+  const [hover, setHover] = useState<ChartHover | null>(null)
+
+  const figureText = (amount: number): string | null =>
+    kind === "money"
+      ? currency === undefined
+        ? null
+        : formatMoney(amount, { currency, locale })
+      : formatFigure(amount, { kind, locale, decimals })
+
+  // The scrubber covers the plot, so markers and the dashed line are found by position.
+  const hoverAt = (
+    px: number,
+    py: number,
+    plotWidth: number,
+    plotHeight: number
+  ): ChartHover | null => {
+    const first = points[0]?.t
+    const last = points.at(-1)?.t
+    const [min, max] = domain
+    if (first === undefined || last === undefined || max === min) return null
+
+    const yOf = (amount: number) =>
+      PLOT_MARGIN.top +
+      ((max - amount) / (max - min)) * (plotHeight - PLOT_MARGIN.top)
+    const placed = (x: number, y: number) => ({
+      x,
+      y,
+      align:
+        x < TOOLTIP_EDGE
+          ? ("start" as const)
+          : x > plotWidth - TOOLTIP_EDGE
+            ? ("end" as const)
+            : ("center" as const),
+      side: y < TOOLTIP_HEADROOM ? ("bottom" as const) : ("top" as const),
+    })
+
+    let nearest: { distance: number; hover: ChartHover } | null = null
+    for (const marker of markers ?? []) {
+      const at = toDate(marker.date)?.getTime()
+      if (at === undefined || at < first || at > last) continue
+      const x = last === first ? 0 : ((at - first) / (last - first)) * plotWidth
+      const y = yOf(marker.value)
+      const distance = Math.hypot(px - x, py - y)
+      if (distance > MARKER_HIT_RADIUS) continue
+      if (nearest !== null && nearest.distance <= distance) continue
+      const detail = marker.label ?? figureText(marker.value)
+      nearest = {
+        distance,
+        hover: {
+          ...placed(x, y),
+          title: formatDateStamp(at, { locale, year: "always" }),
+          ...(detail === null ? {} : { detail }),
+        },
+      }
+    }
+    if (nearest !== null) return nearest.hover
+
+    if (referenceLine?.label === undefined) return null
+    const lineY = yOf(referenceLine.value)
+    return Math.abs(py - lineY) <= LINE_HIT_DISTANCE
+      ? { ...placed(px, lineY), title: referenceLine.label }
+      : null
+  }
 
   const moveTo = (next: number) => {
     setActiveIndex(Math.min(points.length - 1, Math.max(0, next)))
@@ -170,6 +254,14 @@ export function HeroChart({
     if (rect.width === 0) return
     const next = indexAtRatio(points, (event.clientX - rect.left) / rect.width)
     if (next !== null) setActiveIndex(next)
+    setHover(
+      hoverAt(
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        rect.width,
+        rect.height
+      )
+    )
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -197,17 +289,17 @@ export function HeroChart({
     event.preventDefault()
   }
 
+  const scrubStamp = scrubbing
+    ? [pointStamp(points, activeIndex, locale), ...activeMarkerLabels].join(
+        ", "
+      )
+    : undefined
+
   const scrubValueText = () => {
-    if (!activePoint) return undefined
-    const stamp = [
-      pointStamp(points, activeIndex ?? 0, locale),
-      ...activeMarkers.map((spot) => spot.marker.label),
-    ].join(", ")
-    if (activePoint.value === null) return stamp
-    if (kind === "money" && currency) {
-      return `${stamp}, ${formatMoney(activePoint.value, { currency, locale })}`
-    }
-    return stamp
+    if (!activePoint || scrubStamp === undefined) return undefined
+    if (activePoint.value === null) return scrubStamp
+    const figure = figureText(activePoint.value)
+    return figure === null ? scrubStamp : `${scrubStamp}, ${figure}`
   }
 
   const showPeriods = period !== undefined && onPeriodChange !== undefined
@@ -218,290 +310,184 @@ export function HeroChart({
       data-state={plottable ? "ready" : "empty"}
       data-shape={shape}
       data-scrubbing={scrubbing ? "true" : "false"}
-      data-degraded={degraded ? "true" : "false"}
-      className={cn("flex flex-col", className)}
     >
-      <header
-        data-slot="hero-chart-header"
-        className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 md:flex-nowrap"
-      >
-        <div className="min-w-0">
-          {controls === undefined ? null : (
-            <div data-slot="hero-chart-controls" className="mb-[14px]">
-              {controls}
-            </div>
-          )}
-          {label === undefined ? null : (
-            <div
-              data-slot="hero-chart-label"
-              className="text-[10px] leading-none font-semibold tracking-[0.12em] text-ink-3 uppercase"
-            >
-              {label}
-            </div>
-          )}
-          <div
-            className={cn(
-              "flex flex-wrap items-end gap-x-4 gap-y-1 md:flex-nowrap",
-              label === undefined ? undefined : "mt-[14px]"
-            )}
-          >
-            <Figure
-              data-slot="hero-chart-value"
-              value={headlineValue}
-              kind={kind}
-              currency={currency}
-              size="hero"
-              locale={locale}
-              className="flex-none"
-            />
-            <div
-              data-slot="hero-chart-delta"
-              className="flex min-h-[14px] items-baseline gap-[6px] pb-[7px] whitespace-nowrap"
+      <div data-slot="hero-chart-header">
+        <div data-slot="hero-chart-summary">
+          {controls}
+          <StatList>
+            <Stat label={label}>
+              <Figure
+                value={headlineValue}
+                kind={kind}
+                currency={currency}
+                decimals={decimals}
+                locale={locale}
+                {...(valueEmptyLabel === undefined
+                  ? {}
+                  : { emptyLabel: valueEmptyLabel })}
+              />
+            </Stat>
+            <Stat
+              label="Change"
+              detail={
+                scrubbing ? (
+                  scrubStamp
+                ) : delta === null ? undefined : (
+                  <>
+                    {showChangeRatio && delta.ratio !== null ? (
+                      <>
+                        <Figure
+                          value={delta.ratio}
+                          kind="percent"
+                          scale="ratio"
+                          sign="always"
+                          locale={locale}
+                        />{" "}
+                      </>
+                    ) : null}
+                    {periodNote(spanInDays(points))}
+                  </>
+                )
+              }
             >
               <Figure
                 value={delta?.change ?? null}
                 kind={kind}
                 currency={currency}
+                decimals={decimals}
                 intent="gainLoss"
-                size="delta"
                 locale={locale}
-                arrow
               />
-              <span
-                data-slot="hero-chart-note"
-                className="flex items-baseline gap-[5px] text-[13px] leading-none text-ink-2"
-              >
-                <span aria-hidden>·</span>
-                {scrubbing ? (
-                  <span className="font-mono text-[11.5px] leading-none">
-                    {pointStamp(points, activeIndex ?? 0, locale)}
-                  </span>
-                ) : (
-                  (note ?? (
-                    <>
-                      {showChangeRatio ? (
-                        <Figure
-                          value={delta === null ? null : delta.ratio}
-                          kind="percent"
-                          scale="ratio"
-                          intent="secondary"
-                          sign="always"
-                          size="base"
-                          locale={locale}
-                        />
-                      ) : null}
-                      <span>{periodNote(spanInDays(points))}</span>
-                    </>
-                  ))
-                )}
-              </span>
-            </div>
-          </div>
-          {summary === undefined ? null : (
-            <div data-slot="hero-chart-summary" className="mt-[14px]">
-              {summary}
-            </div>
-          )}
+            </Stat>
+          </StatList>
+          {summary}
         </div>
         {showPeriods ? (
           <PeriodSelector
             value={period}
             periods={periods}
             onValueChange={onPeriodChange}
-            label={periodLabel}
-            className="flex-none pb-[7px]"
           />
         ) : null}
-      </header>
+      </div>
 
       {plottable ? (
-        <div
-          data-slot="hero-chart-plot"
-          className="relative mt-5"
-          style={{ height }}
-        >
-          <div
-            data-slot="hero-chart-draw"
-            data-drawn={drawn ? "true" : "false"}
-            className="h-full w-full transition-[clip-path] duration-sheet ease-out-quick"
-            style={{ clipPath: drawn ? "inset(0 0 0 0)" : "inset(0 100% 0 0)" }}
+        <div data-slot="hero-chart-plot" style={{ height }}>
+          <AreaChart
+            responsive
+            data={points}
+            margin={PLOT_MARGIN}
+            style={{ height }}
           >
-            <ChartContainer config={{}} className="aspect-auto h-full w-full">
-              <AreaChart data={points} margin={PLOT_MARGIN}>
-                <XAxis
-                  type="number"
-                  dataKey="t"
-                  domain={["dataMin", "dataMax"]}
-                  hide
-                />
-                <YAxis type="number" domain={domain} hide />
-                <Area
-                  dataKey="value"
-                  type="monotone"
-                  stroke="var(--color-brand)"
+            <XAxis
+              type="number"
+              dataKey="t"
+              domain={["dataMin", "dataMax"]}
+              hide
+            />
+            <YAxis type="number" domain={domain} hide />
+            <Area
+              dataKey="value"
+              type="monotone"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinejoin="round"
+              fill="var(--muted)"
+              baseValue={baseValueFor(domain, shape)}
+              dot={false}
+              activeDot={false}
+              connectNulls={false}
+              isAnimationActive={false}
+            />
+            {referenceLine === undefined ? null : (
+              <ReferenceLine
+                y={referenceLine.value}
+                stroke="currentColor"
+                strokeWidth={1}
+                strokeDasharray="4 4"
+              />
+            )}
+            {(markers ?? []).map((marker) => {
+              const at = toDate(marker.date)
+              if (!at) return null
+              return (
+                <ReferenceDot
+                  key={`${at.getTime()}-${marker.value}`}
+                  x={at.getTime()}
+                  y={marker.value}
+                  r={4.5}
+                  fill="var(--background)"
+                  stroke="currentColor"
                   strokeWidth={2}
-                  strokeLinejoin="round"
-                  fill="var(--color-brand)"
-                  fillOpacity={0.12}
-                  baseValue={baseValueFor(domain, shape)}
-                  dot={false}
-                  activeDot={false}
-                  connectNulls={false}
-                  isAnimationActive={false}
                 />
-                {referenceLine === undefined ? null : (
-                  <ReferenceLine
-                    y={referenceLine.value}
-                    stroke="var(--color-ink-3)"
-                    strokeWidth={1}
-                    strokeDasharray="4 4"
-                  />
-                )}
-                {(markers ?? []).map((marker) => {
-                  const at = toDate(marker.date)
-                  if (!at) return null
-                  return (
-                    <ReferenceDot
-                      key={`${at.getTime()}-${marker.value}`}
-                      x={at.getTime()}
-                      y={marker.value}
-                      r={4.5}
-                      fill="var(--color-background)"
-                      stroke="var(--color-brand)"
-                      strokeWidth={2}
-                    />
-                  )
-                })}
-                {activePoint === undefined ? null : (
-                  <ReferenceLine
-                    x={activePoint.t}
-                    stroke="var(--color-border-strong)"
-                    strokeWidth={1}
-                  />
-                )}
-                {activePoint === undefined ||
-                activePoint.value === null ? null : (
-                  <ReferenceDot
-                    x={activePoint.t}
-                    y={activePoint.value}
-                    r={4}
-                    fill="var(--color-background)"
-                    stroke="var(--color-brand)"
-                    strokeWidth={2}
-                  />
-                )}
-              </AreaChart>
-            </ChartContainer>
-          </div>
-
-          {anchorMarker === undefined ? null : (
-            <div
-              data-slot="hero-chart-marker-label"
-              className={cn(
-                "pointer-events-none absolute flex -translate-y-[calc(100%+10px)] flex-col gap-[5px] rounded-md bg-foreground px-[9px] py-[5px] text-[11px] leading-none whitespace-nowrap text-background",
-                anchorMarker.ratio < 0.15
-                  ? "translate-x-0"
-                  : anchorMarker.ratio > 0.85
-                    ? "-translate-x-full"
-                    : "-translate-x-1/2"
-              )}
-              style={{
-                left: `${anchorMarker.ratio * 100}%`,
-                top:
-                  PLOT_MARGIN.top +
-                  (height - PLOT_MARGIN.top) *
-                    valueOffsetRatio(
-                      Math.max(
-                        ...activeMarkers.map((spot) => spot.marker.value)
-                      ),
-                      domain
-                    ),
-              }}
-            >
-              {activeMarkers.map((spot) => (
-                <span key={`${spot.ratio}-${spot.marker.value}`}>
-                  {spot.marker.label}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {referenceLine?.label === undefined ? null : (
-            <div
-              data-slot="hero-chart-reference-label"
-              className="pointer-events-none absolute right-0 -translate-y-1/2 rounded-chip border border-border-strong bg-background px-[7px] py-[3px] font-mono text-[10px] leading-none font-semibold whitespace-nowrap text-ink-2"
-              style={{
-                top:
-                  PLOT_MARGIN.top +
-                  (height - PLOT_MARGIN.top) *
-                    valueOffsetRatio(referenceLine.value, domain),
-              }}
-            >
-              {referenceLine.label}
-            </div>
-          )}
-
+              )
+            })}
+            {activePoint === undefined ? null : (
+              <ReferenceLine
+                x={activePoint.t}
+                stroke="var(--border)"
+                strokeWidth={1}
+              />
+            )}
+            {activePoint === undefined || activePoint.value === null ? null : (
+              <ReferenceDot
+                x={activePoint.t}
+                y={activePoint.value}
+                r={4}
+                fill="var(--background)"
+                stroke="currentColor"
+                strokeWidth={2}
+              />
+            )}
+          </AreaChart>
           <div
             data-slot="hero-chart-scrubber"
             role="slider"
             tabIndex={0}
-            aria-label={scrubLabel}
+            aria-label="Scrub the chart"
             aria-valuemin={0}
             aria-valuemax={Math.max(0, points.length - 1)}
             aria-valuenow={activeIndex ?? Math.max(0, points.length - 1)}
             aria-valuetext={scrubValueText()}
-            className={cn("absolute inset-0 touch-none", FOCUS_RING_INSET)}
             onPointerMove={handlePointerMove}
-            onPointerLeave={() => setActiveIndex(null)}
+            onPointerLeave={() => {
+              setActiveIndex(null)
+              setHover(null)
+            }}
             onKeyDown={handleKeyDown}
             onBlur={() => setActiveIndex(null)}
           />
+          {hover === null ? null : (
+            <div
+              data-slot="chart-tooltip"
+              data-align={hover.align}
+              data-side={hover.side}
+              style={{ left: hover.x, top: hover.y }}
+              aria-hidden="true"
+            >
+              <span data-slot="chart-tooltip-title">{hover.title}</span>
+              {hover.detail === undefined ? null : (
+                <span data-slot="chart-tooltip-detail">{hover.detail}</span>
+              )}
+            </div>
+          )}
         </div>
       ) : (
-        <div
-          data-slot="hero-chart-empty"
-          className="mt-5 flex items-end justify-center border-b border-dashed border-border-strong pb-4"
-          style={{ height }}
-        >
-          <span className="text-[12.5px] leading-none text-ink-3">
-            {emptyLabel}
-          </span>
-        </div>
+        <p data-slot="hero-chart-empty">{emptyLabel}</p>
       )}
 
       {plottable && ticks.length > 0 ? (
-        <div
-          data-slot="hero-chart-axis"
-          className="mt-[10px] flex justify-between font-mono text-[10px] leading-none font-medium text-ink-3"
-        >
+        <div data-slot="hero-chart-axis" aria-hidden="true">
           {ticks.map((tick, index) => (
             <span key={`${tick}-${index}`}>{tick}</span>
           ))}
         </div>
       ) : null}
 
-      {degraded === undefined ? null : (
-        <div
-          data-slot="hero-chart-degraded"
-          className="mt-[10px] flex items-start gap-[7px]"
-        >
-          <span
-            aria-hidden
-            className="text-[11px] leading-[1.5] font-semibold text-attention"
-          >
-            ◇
-          </span>
-          <span className="text-[11px] leading-[1.5] text-ink-3">
-            {degraded}
-          </span>
-        </div>
-      )}
-
-      {footer === undefined ? null : (
-        <div data-slot="hero-chart-footer" className="mt-[10px]">
-          {footer}
-        </div>
-      )}
+      {/* Sighted users read the dashed line's name by pointing at it. */}
+      {plottable && referenceLine?.label !== undefined ? (
+        <p data-slot="visually-hidden">Dashed line: {referenceLine.label}</p>
+      ) : null}
     </section>
   )
 }

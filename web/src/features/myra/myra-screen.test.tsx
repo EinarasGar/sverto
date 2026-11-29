@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { AuthMe } from "@/api"
 import { authMeQueryKey } from "@/auth"
+import { TEST_USER_ID } from "@/auth/test-harness"
+import { stubViewport } from "@/test/viewport"
 
 const createConversation = vi.fn()
 const listConversations = vi.fn()
 const getMessages = vi.fn()
+const deleteConversation = vi.fn()
 const getUsage = vi.fn()
 const getAccounts = vi.fn()
 const postAiFeatures = vi.fn()
@@ -23,6 +26,8 @@ vi.mock("@/api", async (importOriginal) => ({
       listConversations(userId, options) as unknown,
     getMessages: (userId: string, id: string, options: unknown) =>
       getMessages(userId, id, options) as unknown,
+    deleteConversation: (userId: string, id: string) =>
+      deleteConversation(userId, id) as unknown,
   }),
   AIApiFactory: () => ({
     getUsage: (userId: string, options: unknown) =>
@@ -38,15 +43,8 @@ vi.mock("@/api", async (importOriginal) => ({
   }),
 }))
 
-const { MyraScreen } = await import("./myra-screen")
-const {
-  createTestQueryClient,
-  renderMyra,
-  sseFrame,
-  sseResponse,
-  stubViewport,
-  TEST_USER_ID,
-} = await import("./test-harness")
+const { createTestQueryClient, renderMyra, RoutedMyra, sseFrame, sseResponse } =
+  await import("./test-harness")
 
 const AGGREGATE_OUTPUT = JSON.stringify({
   currency: "GBP",
@@ -113,11 +111,12 @@ beforeEach(() => {
     ],
   })
   getMessages.mockResolvedValue({ data: [] })
+  deleteConversation.mockResolvedValue({ data: undefined })
   postAiFeatures.mockResolvedValue({ data: {} })
   getUsage.mockResolvedValue({
     data: {
       hourly: {
-        input: { used: 41, limit: 100 },
+        input: { used: 85, limit: 100 },
         output: { used: 0, limit: 0 },
         reset_at: "2026-07-31T10:00:00.000Z",
       },
@@ -156,18 +155,16 @@ afterEach(() => {
 
 async function ask(question: string) {
   const user = userEvent.setup()
-  const input = await screen.findByRole("textbox", {
-    name: /ask about your money/i,
-  })
+  const input = await screen.findByRole("textbox", { name: "Message" })
   await user.type(input, question)
-  await user.click(screen.getByRole("button", { name: /^send/i }))
+  await user.click(screen.getByRole("button", { name: "Send" }))
   return user
 }
 
 describe("Myra, end to end over a real SSE stream", () => {
-  it("sends a question, streams the answer, and prints the tool's own figures", async () => {
+  it("sends a question and streams the answer under it", async () => {
     sseQueue = [sseResponse(ANSWER_FRAMES)]
-    await renderMyra(<MyraScreen />)
+    await renderMyra(<RoutedMyra />)
     await ask("what did I spend on groceries?")
 
     await waitFor(() => {
@@ -183,132 +180,185 @@ describe("Myra, end to end over a real SSE stream", () => {
       file_ids: [],
     })
 
-    const card = await screen.findByTestId("answer")
-    expect(within(card).getByText("Totals by category")).toBeInTheDocument()
-    expect(within(card).getByText("−£499.75")).toBeInTheDocument()
-    expect(within(card).getByText("Groceries")).toBeInTheDocument()
-    expect(within(card).getByText("−£412.50")).toBeInTheDocument()
     expect(
       await screen.findByText("You spent most on groceries.")
     ).toBeInTheDocument()
+    expect(
+      screen.getByText("what did I spend on groceries?")
+    ).toBeInTheDocument()
   })
 
-  it("prints provenance and a working ledger link on the answer", async () => {
-    sseQueue = [sseResponse(ANSWER_FRAMES)]
-    await renderMyra(<MyraScreen />)
+  it("replaces a finished answer with the stored one, which the stream can fall short of", async () => {
+    sseQueue = [
+      sseResponse([
+        sseFrame("text", "You spent on groceries."),
+        sseFrame("done", ""),
+      ]),
+    ]
+    getMessages.mockResolvedValue({
+      data: [
+        {
+          id: "m1",
+          role: "user",
+          content: { type: "user", content: "groceries?" },
+          file_ids: [],
+          created_at: "2026-07-31T08:00:00.000Z",
+        },
+        {
+          id: "m2",
+          role: "assistant",
+          content: {
+            type: "assistant",
+            content: "You spent £412.50 on groceries.",
+          },
+          file_ids: [],
+          created_at: "2026-07-31T08:00:01.000Z",
+        },
+      ],
+    })
+    await renderMyra(<RoutedMyra />)
     await ask("groceries?")
 
-    const card = await screen.findByTestId("answer")
     expect(
-      within(card).getByText(/aggregate_transactions · 2 groups in GBP/)
+      await screen.findByText("You spent £412.50 on groceries.")
     ).toBeInTheDocument()
-    expect(within(card).getByText(/read \d\d:\d\d/)).toBeInTheDocument()
-    const link = within(card).getByRole("link", { name: /open these/i })
-    expect(link).toHaveAttribute("href", expect.stringContaining("q=tesco"))
-  })
-
-  it("collapses the tool call to one line and reveals steps then raw on demand", async () => {
-    sseQueue = [sseResponse(ANSWER_FRAMES)]
-    await renderMyra(<MyraScreen />)
-    const user = await ask("groceries?")
-
-    const showWork = await screen.findByRole("button", { name: /show work/i })
-    expect(screen.queryByText("Parameters")).not.toBeInTheDocument()
-
-    await user.click(showWork)
-    expect(screen.queryByText("Parameters")).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /^raw$/i })).toBeInTheDocument()
-
-    await user.click(screen.getByRole("button", { name: /^raw$/i }))
-    expect(screen.getByText("Parameters")).toBeInTheDocument()
-    expect(screen.getByText("group_by")).toBeInTheDocument()
-    expect(screen.getByText(AGGREGATE_OUTPUT)).toBeInTheDocument()
-  })
-
-  it("re-runs the question with one parameter changed when a refinement is used", async () => {
-    sseQueue = [sseResponse(ANSWER_FRAMES), sseResponse(ANSWER_FRAMES)]
-    await renderMyra(<MyraScreen />)
-    const user = await ask("groceries?")
-
-    await screen.findByTestId("answer")
-    await user.click(screen.getByRole("button", { name: "by month" }))
-
-    await waitFor(() => {
-      expect(sseCalls).toHaveLength(2)
-    })
-    expect(JSON.parse(String(sseCalls[1]?.init?.body))).toEqual({
-      message: "Same question, but group by month instead.",
-      file_ids: [],
-    })
-  })
-
-  it("pins an answer and refuses a comparison it cannot make", async () => {
-    sseQueue = [sseResponse(ANSWER_FRAMES)]
-    await renderMyra(<MyraScreen />)
-    const user = await ask("groceries?")
-
-    await screen.findByTestId("answer")
-    await user.click(screen.getByRole("button", { name: "Pin" }))
-
-    const pins = screen.getByRole("region", { name: /pinned/i })
-    expect(within(pins).getByText("Totals by category")).toBeInTheDocument()
-    expect(within(pins).getByText("−£499.75")).toBeInTheDocument()
     expect(
-      within(pins).getByText(/Pins last for this visit/)
-    ).toBeInTheDocument()
+      screen.queryByText("You spent on groceries.")
+    ).not.toBeInTheDocument()
   })
 
-  it("shows the approval card as the loud element and writes nothing until approved", async () => {
+  it("stops an answer mid-stream, keeps what arrived and offers Send again", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(sseFrame("text", "So far"))
+            )
+            init?.signal?.addEventListener("abort", () => {
+              controller.error(new DOMException("Aborted", "AbortError"))
+            })
+          },
+        })
+        return Promise.resolve(
+          new Response(body, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          })
+        )
+      })
+    )
+    await renderMyra(<RoutedMyra />)
+    const user = await ask("a long question")
+
+    expect(await screen.findByText("So far")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Stop" }))
+
+    expect(await screen.findByRole("button", { name: "Send" })).toBeDisabled()
+    expect(screen.getByText("So far")).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("collapses the tool call to one line and shows parameters and result on demand", async () => {
+    sseQueue = [sseResponse(ANSWER_FRAMES)]
+    await renderMyra(<RoutedMyra />)
+    const user = await ask("groceries?")
+
+    const line = await screen.findByRole("button", {
+      name: "Ran aggregate transactions",
+    })
+    expect(screen.queryByText(/group_by/)).not.toBeInTheDocument()
+
+    await user.click(line)
+    expect(
+      await screen.findByText(/"group_by": "category"/)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/"group_name": "Groceries"/)).toBeInTheDocument()
+  })
+
+  it("asks for approval and writes nothing until approved", async () => {
     sseQueue = [
       sseResponse(PROPOSAL_FRAMES),
       sseResponse([sseFrame("done", "")]),
     ]
-    await renderMyra(<MyraScreen />)
+    await renderMyra(<RoutedMyra />)
     const user = await ask("log a £42.18 tesco shop")
 
-    const approval = await screen.findByTestId("approval")
+    const approval = await screen.findByTestId("proposal")
     expect(
-      within(approval).getByText("Your approval is needed")
-    ).toBeInTheDocument()
-    expect(
-      within(approval).getByText("Record a transaction")
+      within(approval).getByRole("heading", {
+        level: 4,
+        name: "Record a transaction",
+      })
     ).toBeInTheDocument()
     expect(within(approval).getByText("Tesco")).toBeInTheDocument()
     expect(
       await within(approval).findByText("Lloyds Current")
     ).toBeInTheDocument()
-    expect(
-      within(approval).getByText(/net effect on net worth is not shown/i)
-    ).toBeInTheDocument()
     expect(sseCalls).toHaveLength(1)
 
-    await user.click(
-      within(approval).getByRole("button", { name: /^approve$/i })
-    )
+    await user.click(within(approval).getByRole("button", { name: "Approve" }))
     await waitFor(() => {
       expect(sseCalls).toHaveLength(2)
     })
     expect(JSON.parse(String(sseCalls[1]?.init?.body))).toEqual({
       tool_approvals: [{ tool_call_id: "call-w1", approved: true }],
     })
+    expect(await within(approval).findByText("Approved")).toBeInTheDocument()
+    expect(within(approval).getByText("Tesco")).toBeInTheDocument()
+    expect(
+      within(approval).queryByRole("button", { name: "Approve" })
+    ).not.toBeInTheDocument()
   })
 
-  it("records a denial as a receipt instead of writing", async () => {
+  it("marks a denied proposal and sends the refusal", async () => {
     sseQueue = [
       sseResponse(PROPOSAL_FRAMES),
       sseResponse([sseFrame("done", "")]),
     ]
-    await renderMyra(<MyraScreen />)
+    await renderMyra(<RoutedMyra />)
     const user = await ask("log a tesco shop")
 
-    const approval = await screen.findByTestId("approval")
-    await user.click(within(approval).getByRole("button", { name: /deny/i }))
+    const approval = await screen.findByTestId("proposal")
+    await user.click(within(approval).getByRole("button", { name: "Deny" }))
 
-    expect(
-      await screen.findByText(/You denied this. Nothing was written./)
-    ).toBeInTheDocument()
+    expect(await within(approval).findByText("Denied")).toBeInTheDocument()
     expect(JSON.parse(String(sseCalls[1]?.init?.body))).toEqual({
       tool_approvals: [{ tool_call_id: "call-w1", approved: false }],
+    })
+  })
+
+  it("shows every pending proposal at once with one Approve all", async () => {
+    sseQueue = [
+      sseResponse([
+        sseFrame("tool_request", {
+          tool_call_id: "call-w1",
+          name: "create_transaction",
+          args: { description: "Tesco", amount: 42.18 },
+        }),
+        sseFrame("tool_request", {
+          tool_call_id: "call-w2",
+          name: "delete_transaction",
+          args: { transaction_id: "t9" },
+        }),
+        sseFrame("done", ""),
+      ]),
+      sseResponse([sseFrame("done", "")]),
+    ]
+    await renderMyra(<RoutedMyra />)
+    const user = await ask("tidy up")
+
+    expect(await screen.findAllByTestId("proposal")).toHaveLength(2)
+    await user.click(screen.getByRole("button", { name: "Approve all 2" }))
+    await waitFor(() => {
+      expect(sseCalls).toHaveLength(2)
+    })
+    expect(JSON.parse(String(sseCalls[1]?.init?.body))).toEqual({
+      tool_approvals: [
+        { tool_call_id: "call-w1", approved: true },
+        { tool_call_id: "call-w2", approved: true },
+      ],
     })
   })
 
@@ -317,29 +367,32 @@ describe("Myra, end to end over a real SSE stream", () => {
       sseResponse([
         sseFrame("text", "Working on it"),
         sseFrame("error", {
-          kind: "fatal",
+          kind: "provider_unavailable",
           message: "The model stopped responding.",
         }),
       ]),
       sseResponse([sseFrame("text", " — done."), sseFrame("done", "")]),
     ]
-    await renderMyra(<MyraScreen />)
+    await renderMyra(<RoutedMyra />)
     const user = await ask("groceries?")
 
     const alert = await screen.findByRole("alert")
+    expect(
+      within(alert).getByText("This answer did not finish.")
+    ).toBeInTheDocument()
     expect(
       within(alert).getByText("The model stopped responding.")
     ).toBeInTheDocument()
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 
-    await user.click(within(alert).getByRole("button", { name: /retry/i }))
+    await user.click(within(alert).getByRole("button", { name: "Try again" }))
     await waitFor(() => {
       expect(sseCalls[1]?.url).toContain("/conversations/conv-1/retry")
     })
     expect(sseCalls[1]?.init?.body).toBeUndefined()
   })
 
-  it("shows a rate limit as a banner and drops the message that was never sent", async () => {
+  it("shows a rate limit above the composer and hands the unsent message back", async () => {
     sseQueue = [
       new Response(
         JSON.stringify({
@@ -355,37 +408,36 @@ describe("Myra, end to end over a real SSE stream", () => {
         { status: 429, headers: { "content-type": "application/json" } }
       ),
     ]
-    await renderMyra(<MyraScreen />)
+    await renderMyra(<RoutedMyra />)
     await ask("groceries?")
 
     const banner = await screen.findByTestId("rate-limit")
     expect(
       within(banner).getByText(/used this hour's Myra allowance/)
     ).toBeInTheDocument()
+    expect(within(banner).getByText(/Try again after/)).toBeInTheDocument()
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    expect(screen.queryByText("groceries?")).not.toBeInTheDocument()
+    expect(screen.queryByRole("log")).not.toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(
+      "groceries?"
+    )
   })
 
-  it("asks the question the palette carried, with the page it was asked from", async () => {
+  it("asks the question the palette carried", async () => {
     sseQueue = [sseResponse(ANSWER_FRAMES)]
     const consumed = vi.fn()
     await renderMyra(
-      <MyraScreen
-        ask="is my portfolio up?"
-        contextPage="Portfolio"
-        onAskConsumed={consumed}
-      />
+      <RoutedMyra ask="is my portfolio up?" onAskConsumed={consumed} />
     )
 
     await waitFor(() => {
       expect(sseCalls).toHaveLength(1)
     })
     expect(JSON.parse(String(sseCalls[0]?.init?.body))).toEqual({
-      message: "is my portfolio up?\n\n(Asked from the Portfolio page.)",
+      message: "is my portfolio up?",
       file_ids: [],
     })
     expect(consumed).toHaveBeenCalled()
-    expect(await screen.findByText("Asked from Portfolio")).toBeInTheDocument()
   })
 
   it("sends the same palette question again after the first was consumed", async () => {
@@ -395,7 +447,7 @@ describe("Myra, end to end over a real SSE stream", () => {
       const [askValue, set] = useState<string | undefined>("groceries?")
       setAsk = set
       return (
-        <MyraScreen
+        <RoutedMyra
           ask={askValue}
           onAskConsumed={() => {
             set(undefined)
@@ -417,10 +469,10 @@ describe("Myra, end to end over a real SSE stream", () => {
     })
   })
 
-  it("reads the quota from the API and says it does not move mid-turn", async () => {
-    await renderMyra(<MyraScreen />)
-    expect(await screen.findByText("hourly")).toBeInTheDocument()
-    expect(screen.getByText("41%")).toBeInTheDocument()
+  it("names only the usage windows that are close to their limit", async () => {
+    await renderMyra(<RoutedMyra />)
+    const usage = await screen.findByText(/Hourly limit/)
+    expect(usage).toHaveTextContent(/^Hourly limit 85% used\.$/)
   })
 
   it("opens a stored chat from the list and restores its proposal state", async () => {
@@ -447,15 +499,80 @@ describe("Myra, end to end over a real SSE stream", () => {
         },
       ],
     })
-    await renderMyra(<MyraScreen />)
+    await renderMyra(<RoutedMyra />)
+    const user = userEvent.setup()
+    const chat = await screen.findByRole("link", {
+      name: "Groceries last month",
+    })
+    await user.click(chat)
+
+    const approval = await screen.findByTestId("proposal")
+    expect(within(approval).getByText("Tesco")).toBeInTheDocument()
+    expect(
+      within(approval).getByRole("button", { name: "Approve" })
+    ).toBeInTheDocument()
+    expect(screen.getByText("log a shop")).toBeInTheDocument()
+    expect(chat).toHaveAttribute("aria-current", "page")
+  })
+
+  it("deletes a chat after asking, and leaves it if it was open", async () => {
+    deleteConversation.mockImplementation(() => {
+      listConversations.mockResolvedValue({ data: [] })
+      return Promise.resolve({ data: undefined })
+    })
+    await renderMyra(<RoutedMyra />)
     const user = userEvent.setup()
     await user.click(
-      await screen.findByRole("button", { name: "Groceries last month" })
+      await screen.findByRole("link", { name: "Groceries last month" })
+    )
+    await user.click(
+      screen.getByRole("button", { name: "Delete Groceries last month" })
+    )
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Delete chat",
+      })
     )
 
-    const approval = await screen.findByTestId("approval")
-    expect(within(approval).getByText("Tesco")).toBeInTheDocument()
-    expect(screen.getByText("log a shop")).toBeInTheDocument()
+    await waitFor(() => {
+      expect(deleteConversation).toHaveBeenCalledWith(TEST_USER_ID, "conv-0")
+    })
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("link", { name: "Groceries last month" })
+      ).not.toBeInTheDocument()
+    })
+    expect(
+      screen.getByRole("heading", { name: "Ask Myra about your money" })
+    ).toBeInTheDocument()
+  })
+
+  it("offers Try again on a stored chat that stopped mid-answer", async () => {
+    getMessages.mockResolvedValue({
+      data: [
+        {
+          id: "m1",
+          role: "user",
+          content: { type: "user", content: "how much on food?" },
+          file_ids: [],
+          created_at: "2026-07-31T08:00:00.000Z",
+        },
+      ],
+    })
+    await renderMyra(<RoutedMyra />)
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole("link", { name: "Groceries last month" })
+    )
+
+    const alert = await screen.findByRole("alert")
+    expect(
+      within(alert).getByText("This answer did not finish.")
+    ).toBeInTheDocument()
+    await user.click(within(alert).getByRole("button", { name: "Try again" }))
+    await waitFor(() => {
+      expect(sseCalls[0]?.url).toContain("/conversations/conv-0/retry")
+    })
   })
 })
 
@@ -471,13 +588,13 @@ function aiFeaturesDisabledResponse(): Response {
 }
 
 function messageBox(): HTMLElement {
-  return screen.getByRole("textbox", { name: /ask about your money/i })
+  return screen.getByRole("textbox", { name: "Message" })
 }
 
 describe("Myra while AI features are off", () => {
   it("asks before sending, and keeps the draft when the answer is Not now", async () => {
     await renderMyra(
-      <MyraScreen />,
+      <RoutedMyra />,
       createTestQueryClient({ aiFeaturesEnabled: false })
     )
     const user = await ask("groceries?")
@@ -495,10 +612,26 @@ describe("Myra while AI features are off", () => {
     expect(messageBox()).toHaveValue("groceries?")
   })
 
+  it("puts a palette question in the composer when the answer is Not now", async () => {
+    const user = userEvent.setup()
+    await renderMyra(
+      <RoutedMyra ask="is my portfolio up?" />,
+      createTestQueryClient({ aiFeaturesEnabled: false })
+    )
+
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: "Not now" }))
+
+    await waitFor(() => {
+      expect(messageBox()).toHaveValue("is my portfolio up?")
+    })
+    expect(sseCalls).toHaveLength(0)
+  })
+
   it("sends the message once AI features are turned on", async () => {
     sseQueue = [sseResponse(ANSWER_FRAMES)]
     await renderMyra(
-      <MyraScreen />,
+      <RoutedMyra />,
       createTestQueryClient({ aiFeaturesEnabled: false })
     )
     const user = await ask("groceries?")
@@ -524,7 +657,7 @@ describe("Myra while AI features are off", () => {
   it("asks again when the server refuses a stale flag, then resends the same message", async () => {
     sseQueue = [aiFeaturesDisabledResponse(), sseResponse(ANSWER_FRAMES)]
     const queryClient = createTestQueryClient()
-    await renderMyra(<MyraScreen />, queryClient)
+    await renderMyra(<RoutedMyra />, queryClient)
     const user = await ask("groceries?")
 
     const dialog = await screen.findByRole("alertdialog")
@@ -555,18 +688,16 @@ describe("Myra while AI features are off", () => {
       sseResponse([sseFrame("done", "")]),
     ]
     const queryClient = createTestQueryClient()
-    await renderMyra(<MyraScreen />, queryClient)
+    await renderMyra(<RoutedMyra />, queryClient)
     const user = await ask("log a tesco shop")
-    const approval = await screen.findByTestId("approval")
+    const approval = await screen.findByTestId("proposal")
 
     act(() => {
       queryClient.setQueryData<AuthMe>(authMeQueryKey, (me) =>
         me === undefined ? me : { ...me, ai_features_enabled: false }
       )
     })
-    await user.click(
-      within(approval).getByRole("button", { name: /^approve$/i })
-    )
+    await user.click(within(approval).getByRole("button", { name: "Approve" }))
 
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument()
     expect(sseCalls).toHaveLength(1)
@@ -582,13 +713,11 @@ describe("Myra while AI features are off", () => {
 
   it("puts a refused approval back to pending so it can be approved again", async () => {
     sseQueue = [sseResponse(PROPOSAL_FRAMES), aiFeaturesDisabledResponse()]
-    await renderMyra(<MyraScreen />)
+    await renderMyra(<RoutedMyra />)
     const user = await ask("log a tesco shop")
-    const approval = await screen.findByTestId("approval")
+    const approval = await screen.findByTestId("proposal")
 
-    await user.click(
-      within(approval).getByRole("button", { name: /^approve$/i })
-    )
+    await user.click(within(approval).getByRole("button", { name: "Approve" }))
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", {
         name: "Not now",
@@ -596,42 +725,8 @@ describe("Myra while AI features are off", () => {
     )
 
     expect(
-      await within(approval).findByRole("button", { name: /^approve$/i })
+      await within(approval).findByRole("button", { name: "Approve" })
     ).toBeEnabled()
     expect(sseCalls).toHaveLength(2)
   })
-})
-
-describe("Myra at every width", () => {
-  it.each([
-    ["full", 1440, true],
-    ["tight", 1100, true],
-    ["stacked", 900, false],
-    ["phone", 390, false],
-  ] as const)(
-    "keeps one composer and a reachable answer at %s",
-    async (_name, width, sidebarBesideTranscript) => {
-      stubViewport(width)
-      sseQueue = [sseResponse(ANSWER_FRAMES)]
-      await renderMyra(<MyraScreen />)
-      await ask("groceries?")
-
-      const card = await screen.findByTestId("answer")
-      expect(within(card).getByText("−£499.75")).toBeInTheDocument()
-      expect(
-        screen.getAllByRole("textbox", { name: /ask about your money/i })
-      ).toHaveLength(1)
-      expect(screen.getAllByRole("navigation", { name: "Chats" })).toHaveLength(
-        1
-      )
-
-      const nav = screen.getByRole("navigation", { name: "Chats" })
-      const transcript = screen.getByLabelText("Conversation with Myra")
-      const navBeforeTranscript = Boolean(
-        nav.compareDocumentPosition(transcript) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-      )
-      expect(navBeforeTranscript).toBe(sidebarBesideTranscript)
-    }
-  )
 })

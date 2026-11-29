@@ -7,7 +7,7 @@ export const SHELL_WIDTHS = ["phone", "stacked", "tight", "full"] as const
 
 export type ShellWidth = (typeof SHELL_WIDTHS)[number]
 
-export const SHELL_BREAKPOINTS = {
+const SHELL_BREAKPOINTS = {
   stacked: 768,
   tight: 1024,
   full: 1280,
@@ -27,13 +27,6 @@ function canMatchMedia(): boolean {
   )
 }
 
-export function shellWidthFor(viewportWidth: number): ShellWidth {
-  if (viewportWidth >= SHELL_BREAKPOINTS.full) return "full"
-  if (viewportWidth >= SHELL_BREAKPOINTS.tight) return "tight"
-  if (viewportWidth >= SHELL_BREAKPOINTS.stacked) return "stacked"
-  return "phone"
-}
-
 function readShellWidth(): ShellWidth {
   if (!canMatchMedia()) return SERVER_WIDTH
   if (window.matchMedia(MEDIA_QUERIES.full).matches) return "full"
@@ -46,10 +39,8 @@ const subscribers = new Set<() => void>()
 
 let mediaLists: MediaQueryList[] | null = null
 
-/**
- * React flushes a sync store update per subscriber, and effects subscribe child before parent,
- * so notifying one at a time renders a child against a width its parent has not reached yet.
- */
+// Effects subscribe child before parent, so notifying one subscriber at a time would
+// render a child against a width its parent has not reached yet.
 function notifySubscribers(): void {
   flushSync(() => {
     for (const subscriber of [...subscribers]) subscriber()
@@ -87,10 +78,6 @@ function readServerWidth(): ShellWidth {
 
 const ShellWidthContext = createContext<ShellWidth | null>(null)
 
-/**
- * Every consumer in a tree has to change width in one render pass: a parent that sheds a
- * column and the child grid it lays out on cannot be allowed to disagree for a commit.
- */
 export function ShellWidthProvider({ children }: { children: ReactNode }) {
   const width = useSyncExternalStore(
     subscribeToShellWidth,
@@ -109,16 +96,3 @@ export function useShellWidth(): ShellWidth {
   )
   return provided ?? measured
 }
-
-export function useHasKeyboardAffordances(): boolean {
-  const width = useShellWidth()
-  return width === "tight" || width === "full"
-}
-
-export const PAGE_PADDING_X = "px-4 md:px-5 lg:px-7 xl:px-10"
-
-export const PAGE_PADDING_BOTTOM = "pb-[18px] md:pb-6 lg:pb-7 xl:pb-10"
-
-export const CONTENT_MAX_WIDTH = "mx-auto w-full max-w-[1280px]"
-
-export const KEYBOARD_ONLY = "hidden lg:inline-flex"

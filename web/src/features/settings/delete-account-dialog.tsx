@@ -1,20 +1,19 @@
 import { useNavigate } from "@tanstack/react-router"
 
 import { useAuth, useUserId } from "@/auth"
+import { ConfirmDialog } from "@/components/primitives"
 
 import { useDeleteUser } from "./api/mutations"
-import { ConfirmDestructive } from "./confirm-dialog"
-import {
-  ACCOUNT_DANGER_BODY,
-  ACCOUNT_DANGER_SURVIVES,
-  ACCOUNT_DANGER_TITLE,
-  DELETE_ACCOUNT_CONFIRM,
-} from "./copy"
+
+const WHAT_GOES =
+  "accounts, transactions, custom assets, your categories, Myra chats, bank connections and uploaded files. This cannot be undone."
 
 export function DeleteAccountDialog({
+  username,
   open,
   onOpenChange,
 }: {
+  username: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -24,22 +23,20 @@ export function DeleteAccountDialog({
   const remove = useDeleteUser(userId)
 
   return (
-    <ConfirmDestructive
+    <ConfirmDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!remove.isPending) onOpenChange(next)
-      }}
-      title={ACCOUNT_DANGER_TITLE}
-      lost={ACCOUNT_DANGER_BODY}
-      survives={ACCOUNT_DANGER_SURVIVES}
-      confirmLabel={remove.isPending ? "Deleting…" : DELETE_ACCOUNT_CONFIRM}
-      pending={remove.isPending}
-      onConfirm={() => {
-        remove.mutate(undefined, {
-          onSuccess: () => {
-            void signOut().then(() => navigate({ to: "/login" }))
-          },
-        })
+      onOpenChange={onOpenChange}
+      title="Delete your Sverto account?"
+      description={
+        username === null
+          ? `This permanently deletes your Sverto account and everything in it: ${WHAT_GOES}`
+          : `This permanently deletes the Sverto account ${username} and everything in it: ${WHAT_GOES}`
+      }
+      confirmLabel="Delete Sverto account"
+      onConfirm={async () => {
+        await remove.mutateAsync()
+        await signOut()
+        await navigate({ to: "/login" })
       }}
     />
   )

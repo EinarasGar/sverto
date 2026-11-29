@@ -12,6 +12,7 @@ import {
   accountPortfolioHistoryQueryOptions,
   accountPortfolioOverviewQueryOptions,
   accountQueryOptions,
+  accountsQueryOptions,
 } from "@/features/accounts/api"
 import { holdingsQueryOptions } from "@/features/portfolio/api"
 import { warm } from "@/lib/query"
@@ -38,23 +39,32 @@ export const Route = createFileRoute("/_auth/_shell/accounts/$accountId")({
     if (scope === null) return
     const { queryClient, userId, defaultAssetId } = scope
     const { accountId } = params
+    const accounts = queryClient.ensureQueryData(accountsQueryOptions(userId))
     warm([
-      queryClient.ensureQueryData(accountQueryOptions({ userId, accountId })),
-      queryClient.ensureQueryData(
-        accountPortfolioOverviewQueryOptions({
-          userId,
-          accountId,
-          defaultAssetId,
-        })
-      ),
-      queryClient.ensureQueryData(
-        accountPortfolioHistoryQueryOptions({
-          userId,
-          accountId,
-          defaultAssetId,
-          range: deps.period,
-        })
-      ),
+      accounts,
+      accounts.then((view) => {
+        if (view.byId[accountId] === undefined) return
+        return Promise.all([
+          queryClient.ensureQueryData(
+            accountQueryOptions({ userId, accountId })
+          ),
+          queryClient.ensureQueryData(
+            accountPortfolioOverviewQueryOptions({
+              userId,
+              accountId,
+              defaultAssetId,
+            })
+          ),
+          queryClient.ensureQueryData(
+            accountPortfolioHistoryQueryOptions({
+              userId,
+              accountId,
+              defaultAssetId,
+              range: deps.period,
+            })
+          ),
+        ])
+      }),
       queryClient.ensureQueryData(
         holdingsQueryOptions({ userId, defaultAssetId })
       ),
@@ -62,6 +72,14 @@ export const Route = createFileRoute("/_auth/_shell/accounts/$accountId")({
         holdingsQueryOptions({
           userId,
           defaultAssetId,
+          applyOwnershipShare: false,
+        })
+      ),
+      queryClient.ensureQueryData(
+        holdingsQueryOptions({
+          userId,
+          defaultAssetId,
+          applyOwnershipShare: false,
           includeZeroBalances: true,
         })
       ),

@@ -1,7 +1,18 @@
-import { useState } from "react"
+import { useId, useRef, useState, type MouseEvent } from "react"
+import { Button } from "@ui-sdk/react/button"
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@ui-sdk/react/dialog"
+import { Field, FieldLabel } from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
 
 import { useUserId } from "@/auth"
 import type { Category } from "@/lib/domain/refs"
+import { EntityPicker, Row, Stack, toast } from "@/components/primitives"
 import type { CategoryType } from "@/features/categories/api"
 import {
   categoryFormSchema,
@@ -11,231 +22,251 @@ import {
   useUpdateCategory,
   useUpdateCategoryType,
 } from "@/features/categories/api"
-import { Button } from "@/components/ui/button"
+
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { EntityPicker, IconPicker } from "@/components/primitives"
+  focusFirstInvalid,
+  serverIssues,
+  zodIssues,
+  type FieldIssues,
+} from "./form-issues"
+import { IconPicker } from "./icon-picker"
+import { IssueText } from "./issue-text"
 
-import { CATEGORY_ICON_HINT } from "./copy"
+export interface CategoryDialogTarget {
+  readonly category: Category | null
+  readonly typeId: number | null
+}
 
-type FieldIssues = Partial<Record<string, string>>
+function CategoryForm({
+  target,
+  types,
+  pending,
+  onSave,
+}: {
+  target: CategoryDialogTarget
+  types: readonly CategoryType[]
+  pending: boolean
+  onSave: (body: {
+    category: string
+    icon: string
+    category_type_id: number
+  }) => Promise<unknown>
+}) {
+  const formRef = useRef<HTMLFormElement>(null)
+  const iconLabelId = useId()
+  const { category } = target
+  const [name, setName] = useState(category?.name ?? "")
+  const [icon, setIcon] = useState(category?.icon ?? "circle")
+  const [typeId, setTypeId] = useState<string | null>(() => {
+    const initial = category?.typeId ?? target.typeId
+    return initial === null ? null : String(initial)
+  })
+  const [issues, setIssues] = useState<FieldIssues>({})
 
-function issuesOf(error: {
-  issues: readonly { path: PropertyKey[]; message: string }[]
-}): FieldIssues {
-  const issues: FieldIssues = {}
-  for (const issue of error.issues) {
-    const key = String(issue.path[0] ?? "")
-    if (key !== "" && issues[key] === undefined) issues[key] = issue.message
+  const submit = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    const parsed = categoryFormSchema.safeParse({
+      category: name,
+      icon,
+      category_type_id: Number(typeId),
+    })
+    if (!parsed.success) {
+      setIssues(zodIssues(parsed.error))
+      focusFirstInvalid(formRef.current)
+      return undefined
+    }
+    setIssues({})
+    return onSave(parsed.data).catch((error: unknown) => {
+      setIssues(serverIssues(error))
+      focusFirstInvalid(formRef.current)
+    })
   }
-  return issues
+
+  return (
+    <Stack
+      render={
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+          }}
+        />
+      }
+    >
+      <Field invalid={issues.category !== undefined} disabled={pending}>
+        <FieldLabel>Name</FieldLabel>
+        <Input value={name} onValueChange={setName} />
+        <IssueText message={issues.category} />
+      </Field>
+      <Field invalid={issues.icon !== undefined} disabled={pending}>
+        <FieldLabel id={iconLabelId}>Icon</FieldLabel>
+        <IconPicker
+          value={icon}
+          onValueChange={setIcon}
+          labelledBy={iconLabelId}
+          invalid={issues.icon !== undefined}
+          disabled={pending}
+        />
+        <IssueText message={issues.icon} />
+      </Field>
+      <Field invalid={issues.category_type_id !== undefined} disabled={pending}>
+        <FieldLabel>Type</FieldLabel>
+        <EntityPicker
+          value={typeId}
+          onValueChange={setTypeId}
+          options={types.map((type) => ({
+            value: String(type.id),
+            label: type.name === "" ? "Unnamed type" : type.name,
+          }))}
+          placeholder="Search types"
+          invalid={issues.category_type_id !== undefined}
+          disabled={pending}
+        />
+        <IssueText message={issues.category_type_id} />
+      </Field>
+      <Row justify="end" wrap>
+        <DialogClose disabled={pending}>Cancel</DialogClose>
+        <Button type="submit" data-variant="solid" onClick={submit}>
+          {category === null ? "Add category" : "Save changes"}
+        </Button>
+      </Row>
+    </Stack>
+  )
 }
 
 export function CategoryDialog({
+  open,
   onOpenChange,
-  category,
-  typeId,
+  target,
   types,
 }: {
+  open: boolean
   onOpenChange: (open: boolean) => void
-  category: Category | null
-  typeId: number | null
+  target: CategoryDialogTarget
   types: readonly CategoryType[]
 }) {
   const userId = useUserId()
   const create = useCreateCategory(userId)
   const update = useUpdateCategory(userId)
-  const [name, setName] = useState(category?.name ?? "")
-  const [icon, setIcon] = useState(category?.icon ?? "circle")
-  const [selectedType, setSelectedType] = useState(
-    String(category?.typeId ?? typeId ?? types[0]?.id ?? "")
-  )
-  const [issues, setIssues] = useState<FieldIssues>({})
-
   const pending = create.isPending || update.isPending
-
-  function submit() {
-    const parsed = categoryFormSchema.safeParse({
-      category: name,
-      icon,
-      category_type_id: Number(selectedType),
-    })
-    if (!parsed.success) {
-      setIssues(issuesOf(parsed.error))
-      return
-    }
-    setIssues({})
-    const done = () => {
-      onOpenChange(false)
-    }
-    if (category === null) {
-      create.mutate({ body: parsed.data }, { onSuccess: done })
-    } else {
-      update.mutate(
-        { categoryId: category.id, body: parsed.data },
-        { onSuccess: done }
-      )
-    }
-  }
+  const { category } = target
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {category === null ? "New category" : `Rename ${category.name}`}
-          </DialogTitle>
-          <DialogDescription>
-            Categories belong to exactly one type. Moving one between types
-            changes where it is listed and nothing else.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-4">
-          <Field data-invalid={issues.category !== undefined}>
-            <FieldLabel htmlFor="category-name">Name</FieldLabel>
-            <Input
-              id="category-name"
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value)
-              }}
-            />
-            {issues.category ? (
-              <FieldError>{issues.category}</FieldError>
-            ) : null}
-          </Field>
-          <Field data-invalid={issues.icon !== undefined}>
-            <FieldLabel htmlFor="category-icon">Icon</FieldLabel>
-            <IconPicker
-              id="category-icon"
-              value={icon === "" ? null : icon}
-              invalid={issues.icon !== undefined}
-              onValueChange={(next) => {
-                setIcon(next ?? "")
-              }}
-            />
-            <FieldDescription>{CATEGORY_ICON_HINT}</FieldDescription>
-            {issues.icon ? <FieldError>{issues.icon}</FieldError> : null}
-          </Field>
-          <Field data-invalid={issues.category_type_id !== undefined}>
-            <FieldLabel htmlFor="category-type">Type</FieldLabel>
-            <EntityPicker
-              id="category-type"
-              value={selectedType}
-              placeholder="Select a type"
-              invalid={issues.category_type_id !== undefined}
-              options={types.map((type) => ({
-                value: String(type.id),
-                label: type.name,
-              }))}
-              onValueChange={(next) => {
-                setSelectedType(next ?? "")
-              }}
-            />
-            {issues.category_type_id ? (
-              <FieldError>{issues.category_type_id}</FieldError>
-            ) : null}
-          </Field>
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              onOpenChange(false)
-            }}
-          >
-            Cancel
-          </Button>
-          <Button disabled={pending} onClick={submit}>
-            {pending ? "Saving…" : category === null ? "Add category" : "Save"}
-          </Button>
-        </DialogFooter>
+    <Dialog open={open} onOpenChange={onOpenChange} dismissible={!pending}>
+      <DialogBackdrop />
+      <DialogContent>
+        <DialogTitle>
+          {category === null ? "Add category" : "Edit category"}
+        </DialogTitle>
+        <CategoryForm
+          target={target}
+          types={types}
+          pending={pending}
+          onSave={async (body) => {
+            if (category === null) {
+              await create.mutateAsync({ body })
+              toast.add({ type: "success", title: `${body.category} added` })
+            } else {
+              await update.mutateAsync({ categoryId: category.id, body })
+            }
+            onOpenChange(false)
+          }}
+        />
       </DialogContent>
     </Dialog>
   )
 }
 
+function CategoryTypeForm({
+  type,
+  pending,
+  onSave,
+}: {
+  type: CategoryType | null
+  pending: boolean
+  onSave: (body: { name: string }) => Promise<unknown>
+}) {
+  const formRef = useRef<HTMLFormElement>(null)
+  const [name, setName] = useState(type?.name ?? "")
+  const [issues, setIssues] = useState<FieldIssues>({})
+
+  const submit = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    const parsed = categoryTypeFormSchema.safeParse({ name })
+    if (!parsed.success) {
+      setIssues(zodIssues(parsed.error))
+      focusFirstInvalid(formRef.current)
+      return undefined
+    }
+    setIssues({})
+    return onSave(parsed.data).catch((error: unknown) => {
+      setIssues(serverIssues(error))
+      focusFirstInvalid(formRef.current)
+    })
+  }
+
+  return (
+    <Stack
+      render={
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+          }}
+        />
+      }
+    >
+      <Field invalid={issues.name !== undefined} disabled={pending}>
+        <FieldLabel>Name</FieldLabel>
+        <Input value={name} onValueChange={setName} />
+        <IssueText message={issues.name} />
+      </Field>
+      <Row justify="end" wrap>
+        <DialogClose disabled={pending}>Cancel</DialogClose>
+        <Button type="submit" data-variant="solid" onClick={submit}>
+          {type === null ? "Add type" : "Save changes"}
+        </Button>
+      </Row>
+    </Stack>
+  )
+}
+
 export function CategoryTypeDialog({
+  open,
   onOpenChange,
   type,
 }: {
+  open: boolean
   onOpenChange: (open: boolean) => void
   type: CategoryType | null
 }) {
   const userId = useUserId()
   const create = useCreateCategoryType(userId)
   const update = useUpdateCategoryType(userId)
-  const [name, setName] = useState(type?.name ?? "")
-  const [issues, setIssues] = useState<FieldIssues>({})
-
   const pending = create.isPending || update.isPending
 
-  function submit() {
-    const parsed = categoryTypeFormSchema.safeParse({ name })
-    if (!parsed.success) {
-      setIssues(issuesOf(parsed.error))
-      return
-    }
-    setIssues({})
-    const done = () => {
-      onOpenChange(false)
-    }
-    if (type === null) {
-      create.mutate({ body: parsed.data }, { onSuccess: done })
-    } else {
-      update.mutate({ typeId: type.id, body: parsed.data }, { onSuccess: done })
-    }
-  }
-
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {type === null ? "New category type" : `Rename ${type.name}`}
-          </DialogTitle>
-          <DialogDescription>
-            A type is a folder for categories. An empty type stays on this page
-            until you put something in it.
-          </DialogDescription>
-        </DialogHeader>
-        <Field data-invalid={issues.name !== undefined}>
-          <FieldLabel htmlFor="category-type-name">Name</FieldLabel>
-          <Input
-            id="category-type-name"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-            }}
-          />
-          {issues.name ? <FieldError>{issues.name}</FieldError> : null}
-        </Field>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              onOpenChange(false)
-            }}
-          >
-            Cancel
-          </Button>
-          <Button disabled={pending} onClick={submit}>
-            {pending ? "Saving…" : type === null ? "Add type" : "Save"}
-          </Button>
-        </DialogFooter>
+    <Dialog open={open} onOpenChange={onOpenChange} dismissible={!pending}>
+      <DialogBackdrop />
+      <DialogContent>
+        <DialogTitle>
+          {type === null ? "Add type" : `Rename ${type.name}`}
+        </DialogTitle>
+        <CategoryTypeForm
+          type={type}
+          pending={pending}
+          onSave={async (body) => {
+            if (type === null) {
+              await create.mutateAsync({ body })
+              toast.add({ type: "success", title: `${body.name} added` })
+            } else {
+              await update.mutateAsync({ typeId: type.id, body })
+            }
+            onOpenChange(false)
+          }}
+        />
       </DialogContent>
     </Dialog>
   )

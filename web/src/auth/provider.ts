@@ -1,1 +1,1 @@
-export { AuthProvider } from "./impl/noauth"
+export { AuthProvider, ManageProfile } from "./impl/noauth"

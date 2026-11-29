@@ -1,20 +1,14 @@
 import { use, useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
-import type { ReactNode } from "react"
 
 import { AuthSessionContext } from "@/auth"
 import { accountsQueryOptions } from "@/features/accounts/api"
-import type { SettingsSection } from "@/features/settings"
-import { SETTINGS_SECTION_LIST } from "@/features/settings"
+import type { SettingsSection } from "@/features/settings/nav"
+import { SETTINGS_SECTION_LIST } from "@/features/settings/nav"
 
 export interface PaletteItem {
   id: string
   title: string
-  meta?: string
-  glyph?: ReactNode
-  keywords?: readonly string[]
-  value?: ReactNode
-  keyHint?: string
   onSelect: () => void
 }
 
@@ -45,10 +39,8 @@ export interface PaletteJump {
   toSettingsSection: (section: SettingsSection) => void
 }
 
-/**
- * The palette lives above the auth guard, so it reads the session rather than requiring
- * one, and fetches only while it is open: a shortcut nobody presses costs nothing.
- */
+// The palette lives above the auth guard, so it reads the session rather than requiring
+// one, and fetches only while it is open.
 export function useAccountSection(
   query: string,
   open: boolean,
@@ -75,10 +67,6 @@ export function useAccountSection(
       .map<PaletteItem>((account) => ({
         id: `account:${account.accountId}`,
         title: account.name,
-        ...(account.accountTypeName === null
-          ? {}
-          : { meta: account.accountTypeName }),
-        glyph: "◦",
         onSelect: () => {
           jump.toAccount(account.accountId)
         },
@@ -96,11 +84,10 @@ export function useSettingsSection(
       id: "settings-sections",
       label: "Settings",
       items: SETTINGS_SECTION_LIST.filter((meta) =>
-        matchesQuery(query, [meta.title, meta.intro, "settings"])
+        matchesQuery(query, [meta.title, "settings"])
       ).map<PaletteItem>((meta) => ({
         id: `settings:${meta.id}`,
-        title: `Settings · ${meta.title}`,
-        glyph: "→",
+        title: meta.title,
         onSelect: () => {
           jump.toSettingsSection(meta.id)
         },

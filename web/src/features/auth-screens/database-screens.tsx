@@ -1,36 +1,34 @@
-import { useState, type FormEvent, type ReactNode } from "react"
+import {
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { useMutation } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
+import { Button } from "@ui-sdk/react/button"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
+import {
+  PasswordInput,
+  PasswordInputControl,
+  PasswordInputToggle,
+} from "@ui-sdk/react/password-input"
+import { EyeIcon, EyeOffIcon } from "lucide-react"
 
 import { UsersApiFactory } from "@/api"
 import { signInWithPassword } from "@/auth/impl/database-session"
 import { api } from "@/lib/api"
-import { Button } from "@/components/ui/button"
+import { Stack } from "@/components/primitives"
+import { focusFirstInvalid } from "@/features/settings/form-issues"
 
-import { AuthFailureState } from "./auth-errors"
-import { AuthScreenFrame } from "./auth-screen-frame"
-import {
-  CONFIRM_PASSWORD_LABEL,
-  PASSWORD_LABEL,
-  PASSWORD_RULE,
-  SIGN_IN_CTA,
-  SIGN_IN_EYEBROW,
-  SIGN_IN_PENDING_CTA,
-  SIGN_IN_SWITCH_LINK,
-  SIGN_IN_SWITCH_PROMPT,
-  SIGN_IN_TITLE,
-  SIGN_UP_CTA,
-  SIGN_UP_EYEBROW,
-  SIGN_UP_FOOT,
-  SIGN_UP_INTRO,
-  SIGN_UP_PENDING_CTA,
-  SIGN_UP_SWITCH_LINK,
-  SIGN_UP_SWITCH_PROMPT,
-  SIGN_UP_TITLE,
-  USERNAME_LABEL,
-  USERNAME_NOTE,
-} from "./copy"
-import { CredentialField } from "./credential-field"
+import { AuthMessages } from "./auth-errors"
 import {
   hasErrors,
   serverCredentialErrors,
@@ -41,57 +39,90 @@ import {
 
 const NO_ERRORS: CredentialErrors = { fieldErrors: {}, formErrors: [] }
 
-function FormErrors({ messages }: { messages: readonly string[] }) {
-  if (messages.length === 0) return null
-  return (
-    <p
-      role="alert"
-      className="rounded-sm border border-negative bg-negative-dim px-[13px] py-[10px] text-[12px] leading-[1.5] text-pretty text-ink"
-    >
-      {messages.join(" ")}
-    </p>
+function Errors({ messages }: { messages: readonly string[] | undefined }) {
+  return messages === undefined || messages.length === 0 ? null : (
+    <FieldError match>{messages.join(" ")}</FieldError>
   )
 }
 
-function SwitchLine({
-  prompt,
-  linkLabel,
-  to,
+function PasswordField({
+  name,
+  label,
+  description,
+  value,
+  onValueChange,
+  autoComplete,
+  disabled,
+  errors,
 }: {
-  prompt: string
-  linkLabel: string
-  to: "/login" | "/signup"
+  name: string
+  label: string
+  description?: string
+  value: string
+  onValueChange: (value: string) => void
+  autoComplete: "current-password" | "new-password"
+  disabled: boolean
+  errors: readonly string[] | undefined
 }) {
   return (
-    <p className="text-center">
-      {prompt}{" "}
-      <Link to={to} className="font-semibold text-brand">
-        {linkLabel}
-      </Link>
-    </p>
+    <Field
+      name={name}
+      invalid={errors !== undefined && errors.length > 0}
+      disabled={disabled}
+    >
+      <FieldLabel>{label}</FieldLabel>
+      <PasswordInput
+        value={value}
+        onValueChange={onValueChange}
+        autoComplete={autoComplete}
+      >
+        <PasswordInputControl />
+        <PasswordInputToggle aria-label={`Show ${label.toLowerCase()}`}>
+          {(state) => (state.visible ? <EyeOffIcon /> : <EyeIcon />)}
+        </PasswordInputToggle>
+      </PasswordInput>
+      {description === undefined ? null : (
+        <FieldDescription>{description}</FieldDescription>
+      )}
+      <Errors messages={errors} />
+    </Field>
   )
 }
 
 function CredentialForm({
+  title,
+  formRef,
+  footer,
   children,
-  onSubmit,
 }: {
+  title: string
+  formRef: RefObject<HTMLFormElement | null>
+  footer: ReactNode
   children: ReactNode
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }) {
   return (
-    <form
-      noValidate
-      onSubmit={onSubmit}
-      className="flex flex-col gap-[15px]"
-      data-slot="credential-form"
-    >
-      {children}
-    </form>
+    <Stack gap={6}>
+      <h1>{title}</h1>
+      <Stack
+        render={
+          <form
+            ref={formRef}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+            }}
+          />
+        }
+      >
+        {children}
+      </Stack>
+      {footer}
+    </Stack>
   )
 }
 
 export function DatabaseSignIn() {
+  const formRef = useRef<HTMLFormElement>(null)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [localErrors, setLocalErrors] = useState<CredentialErrors>(NO_ERRORS)
@@ -101,71 +132,71 @@ export function DatabaseSignIn() {
     meta: { suppressGlobalError: true },
   })
 
-  const serverErrors = signIn.error
-    ? serverCredentialErrors(signIn.error)
-    : NO_ERRORS
-  const showServerState = signIn.error !== null && !hasErrors(serverErrors)
+  const serverErrors =
+    signIn.error === null ? NO_ERRORS : serverCredentialErrors(signIn.error)
   const busy = signIn.isPending || signIn.isSuccess
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: MouseEvent<HTMLElement>) => {
     event.preventDefault()
     const next = validateSignIn({ username, password })
     setLocalErrors(next)
-    if (hasErrors(next)) return
-    signIn.mutate()
+    if (hasErrors(next)) return undefined
+    return signIn.mutateAsync().catch(() => {
+      focusFirstInvalid(formRef.current, "password")
+    })
   }
 
   return (
-    <AuthScreenFrame
-      eyebrow={SIGN_IN_EYEBROW}
-      title={SIGN_IN_TITLE}
+    <CredentialForm
+      title="Sign in to Sverto"
+      formRef={formRef}
       footer={
-        <SwitchLine
-          prompt={SIGN_UP_SWITCH_PROMPT}
-          linkLabel={SIGN_UP_SWITCH_LINK}
-          to="/signup"
-        />
+        <p>
+          No Sverto account yet? <Link to="/signup">Create one</Link>
+        </p>
       }
     >
-      <CredentialForm onSubmit={submit}>
-        <FormErrors
-          messages={[...localErrors.formErrors, ...serverErrors.formErrors]}
-        />
-        {showServerState ? (
-          <AuthFailureState
-            error={signIn.error}
-            endpoint="sign-in"
-            path="/api/auth"
-            onRetry={() => signIn.reset()}
-          />
-        ) : null}
-        <CredentialField
-          label={USERNAME_LABEL}
-          note={USERNAME_NOTE}
+      <AuthMessages
+        messages={[...localErrors.formErrors, ...serverErrors.formErrors]}
+        error={signIn.error}
+        endpoint="sign-in"
+      />
+      <Field
+        name="username"
+        invalid={serverErrors.fieldErrors.username !== undefined}
+        disabled={busy}
+      >
+        <FieldLabel>Username</FieldLabel>
+        <Input
           value={username}
           onValueChange={setUsername}
           autoComplete="username"
-          disabled={busy}
-          errors={serverErrors.fieldErrors.username ?? []}
         />
-        <CredentialField
-          label={PASSWORD_LABEL}
-          type="password"
-          value={password}
-          onValueChange={setPassword}
-          autoComplete="current-password"
-          disabled={busy}
-          errors={serverErrors.fieldErrors.password ?? []}
-        />
-        <Button type="submit" size="lg" disabled={busy} className="w-full">
-          {busy ? SIGN_IN_PENDING_CTA : SIGN_IN_CTA}
-        </Button>
-      </CredentialForm>
-    </AuthScreenFrame>
+        <Errors messages={serverErrors.fieldErrors.username} />
+      </Field>
+      <PasswordField
+        name="password"
+        label="Password"
+        value={password}
+        onValueChange={setPassword}
+        autoComplete="current-password"
+        disabled={busy}
+        errors={serverErrors.fieldErrors.password}
+      />
+      <Button
+        type="submit"
+        data-variant="solid"
+        disabled={signIn.isSuccess}
+        onClick={submit}
+      >
+        Sign in
+      </Button>
+    </CredentialForm>
   )
 }
 
 export function DatabaseSignUp() {
+  const formRef = useRef<HTMLFormElement>(null)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
@@ -179,85 +210,81 @@ export function DatabaseSignUp() {
     meta: { suppressGlobalError: true },
   })
 
-  const serverErrors = signUp.error
-    ? serverCredentialErrors(signUp.error)
-    : NO_ERRORS
-  const showServerState = signUp.error !== null && !hasErrors(serverErrors)
+  const serverErrors =
+    signUp.error === null ? NO_ERRORS : serverCredentialErrors(signUp.error)
   const busy = signUp.isPending || signUp.isSuccess
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: MouseEvent<HTMLElement>) => {
     event.preventDefault()
     const next = validateSignUp({ username, password, confirmPassword })
     setLocalErrors(next)
-    if (hasErrors(next)) return
-    signUp.mutate()
+    if (hasErrors(next)) {
+      focusFirstInvalid(formRef.current)
+      return undefined
+    }
+    return signUp.mutateAsync().catch(() => {
+      focusFirstInvalid(formRef.current, "username")
+    })
   }
 
   return (
-    <AuthScreenFrame
-      eyebrow={SIGN_UP_EYEBROW}
-      title={SIGN_UP_TITLE}
-      intro={SIGN_UP_INTRO}
+    <CredentialForm
+      title="Create your Sverto account"
+      formRef={formRef}
       footer={
-        <>
-          <p className="text-pretty">{SIGN_UP_FOOT}</p>
-          <div className="mt-[10px]">
-            <SwitchLine
-              prompt={SIGN_IN_SWITCH_PROMPT}
-              linkLabel={SIGN_IN_SWITCH_LINK}
-              to="/login"
-            />
-          </div>
-        </>
+        <p>
+          Already have a Sverto account? <Link to="/login">Sign in</Link>
+        </p>
       }
     >
-      <CredentialForm onSubmit={submit}>
-        <FormErrors
-          messages={[...localErrors.formErrors, ...serverErrors.formErrors]}
-        />
-        {showServerState ? (
-          <AuthFailureState
-            error={signUp.error}
-            endpoint="sign-up"
-            path="/api/users"
-            onRetry={() => signUp.reset()}
-          />
-        ) : null}
-        <CredentialField
-          label={USERNAME_LABEL}
-          note={USERNAME_NOTE}
+      <AuthMessages
+        messages={[...localErrors.formErrors, ...serverErrors.formErrors]}
+        error={signUp.error}
+        endpoint="sign-up"
+      />
+      <Field
+        name="username"
+        invalid={serverErrors.fieldErrors.username !== undefined}
+        disabled={busy}
+      >
+        <FieldLabel>Username</FieldLabel>
+        <Input
           value={username}
           onValueChange={setUsername}
           autoComplete="username"
-          disabled={busy}
-          errors={serverErrors.fieldErrors.username ?? []}
         />
-        <CredentialField
-          label={PASSWORD_LABEL}
-          note={PASSWORD_RULE}
-          type="password"
-          value={password}
-          onValueChange={setPassword}
-          autoComplete="new-password"
-          disabled={busy}
-          errors={[
-            ...(localErrors.fieldErrors.password ?? []),
-            ...(serverErrors.fieldErrors.password ?? []),
-          ]}
-        />
-        <CredentialField
-          label={CONFIRM_PASSWORD_LABEL}
-          type="password"
-          value={confirmPassword}
-          onValueChange={setConfirmPassword}
-          autoComplete="new-password"
-          disabled={busy}
-          errors={localErrors.fieldErrors.confirmPassword ?? []}
-        />
-        <Button type="submit" size="lg" disabled={busy} className="w-full">
-          {busy ? SIGN_UP_PENDING_CTA : SIGN_UP_CTA}
-        </Button>
-      </CredentialForm>
-    </AuthScreenFrame>
+        <Errors messages={serverErrors.fieldErrors.username} />
+      </Field>
+      <PasswordField
+        name="password"
+        label="Password"
+        description="8 to 200 characters."
+        value={password}
+        onValueChange={setPassword}
+        autoComplete="new-password"
+        disabled={busy}
+        errors={[
+          ...(localErrors.fieldErrors.password ?? []),
+          ...(serverErrors.fieldErrors.password ?? []),
+        ]}
+      />
+      <PasswordField
+        name="confirmPassword"
+        label="Confirm password"
+        value={confirmPassword}
+        onValueChange={setConfirmPassword}
+        autoComplete="new-password"
+        disabled={busy}
+        errors={localErrors.fieldErrors.confirmPassword}
+      />
+      <Button
+        type="submit"
+        data-variant="solid"
+        disabled={signUp.isSuccess}
+        onClick={submit}
+      >
+        Create Sverto account
+      </Button>
+    </CredentialForm>
   )
 }

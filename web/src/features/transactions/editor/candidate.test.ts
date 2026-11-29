@@ -9,11 +9,7 @@ import {
   type TransactionTypeTag,
 } from "@/lib/domain/transaction-types"
 
-import {
-  buildCandidate,
-  buildUpdatePayload,
-  candidateFieldNames,
-} from "./candidate"
+import { buildCandidate, buildUpdatePayload } from "./candidate"
 import type { EditorDraft } from "./draft"
 import { emptyDraft, setSlot } from "./draft"
 
@@ -30,7 +26,7 @@ function filled(type: TransactionTypeTag): EditorDraft {
   )
   const sameAsset = config.rules.some((rule) => rule.kind === "sameAsset")
 
-  let draft = emptyDraft({ date: DATE, dateText: "26 Jul 2026", type })
+  let draft = emptyDraft({ date: DATE, type })
   draft = setSlot(draft, "primary", {
     accountId: ACCOUNT_A,
     assetId: GBP,
@@ -57,7 +53,10 @@ describe("the candidate assembler", () => {
     const schemaFields = Object.keys(transactionInputSchemas[type].shape).sort(
       (a, b) => a.localeCompare(b)
     )
-    expect(candidateFieldNames(type)).toEqual(schemaFields)
+    const candidate = buildCandidate(type, emptyDraft({ date: 0, type }))
+    expect(Object.keys(candidate).sort((a, b) => a.localeCompare(b))).toEqual(
+      schemaFields
+    )
   })
 
   it.each(TRANSACTION_TYPES)(

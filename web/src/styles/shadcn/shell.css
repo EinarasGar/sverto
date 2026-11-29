@@ -1,0 +1,254 @@
+@reference "../base.css";
+
+@layer components {
+  [data-slot="app-shell"] {
+    --sidebar-width: 16rem;
+    --sidebar-width-icon: 3rem;
+    --header-height: calc(var(--spacing) * 12);
+    @apply flex min-h-svh w-full;
+
+    /* SidebarProvider wrapper with an inset sidebar: has-data-[variant=inset]:bg-sidebar. */
+    &:has([data-slot="side-nav"]) {
+      @apply bg-sidebar;
+    }
+  }
+
+  /* Sidebar root + sidebar gap: reserves the width in the page flow. */
+  [data-slot="side-nav"] {
+    @apply relative w-(--sidebar-width) bg-transparent text-sidebar-foreground transition-[width] duration-200 ease-linear;
+
+    /* collapsible="icon" on the inset variant: the gap and the container shrink to the icon
+       rail. Buttons keep their height and padding and are clipped by the rail, so no icon
+       moves while it collapses. */
+    &[data-state="collapsed"] {
+      @apply w-[calc(var(--sidebar-width-icon)+(--spacing(4)))];
+
+      & > [data-slot="side-nav-content"] {
+        @apply w-[calc(var(--sidebar-width-icon)+(--spacing(4)))];
+      }
+
+      & [data-slot="side-nav-body"] {
+        @apply overflow-hidden;
+      }
+    }
+  }
+
+  /* Sidebar container (left side, inset variant: p-2 and no border) + inner + content. The
+     app shows and hides the sidebar itself, so shadcn's `hidden md:flex` is left out. */
+  [data-slot="side-nav-content"] {
+    @apply fixed inset-y-0 left-0 z-10 flex h-svh w-(--sidebar-width) flex-col gap-0 overflow-auto bg-sidebar p-2 no-scrollbar transition-[left,right,width] duration-200 ease-linear;
+  }
+
+  /* SidebarHeader and SidebarFooter. No side padding, so the logo and the avatar inside
+     their size="lg" buttons sit on the same centre line as the menu icons, expanded or not. */
+  :is([data-slot="side-nav-header"], [data-slot="side-nav-footer"]) {
+    @apply flex flex-col gap-2 py-2;
+  }
+
+  /* SidebarContent. */
+  [data-slot="side-nav-body"] {
+    @apply flex min-h-0 flex-1 flex-col gap-0 overflow-auto no-scrollbar;
+  }
+
+  [data-slot="side-nav-brand"] {
+    @apply flex items-center gap-1;
+
+    & > [data-slot="sidebar-trigger"] {
+      @apply mr-2;
+    }
+  }
+
+  /* sidebar-08 header: SidebarMenuButton size="lg" with a size-8 rounded-lg logo square. */
+  [data-slot="side-nav"] [data-slot="app-home"] {
+    @apply flex h-12 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm leading-tight font-medium ring-sidebar-ring outline-hidden transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground [&>span:last-child]:truncate;
+
+    & > [data-slot="app-logo"] {
+      @apply aspect-square size-8 rounded-lg;
+    }
+  }
+
+  /* SidebarInput (Input + "h-8 w-full bg-background shadow-none") as the button that opens
+     search, with the search form's icon ("left-2") and a Kbd. */
+  [data-slot="sidebar-search"] {
+    @apply mx-2 flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-input bg-background px-[calc(--spacing(2)-1px)] py-1 text-left text-sm text-muted-foreground shadow-none transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-sidebar-accent;
+
+    & > svg {
+      @apply size-4 shrink-0 opacity-50;
+    }
+
+    & > span {
+      @apply flex-1 truncate;
+    }
+
+    /* KbdGroup holding one Kbd per key. */
+    & > [data-slot="kbd-group"] {
+      @apply inline-flex h-auto items-center gap-1 bg-transparent p-0;
+    }
+
+    & kbd kbd {
+      @apply pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm bg-muted px-1 font-sans text-xs font-medium text-muted-foreground select-none;
+    }
+  }
+
+  /* NavUser: SidebarMenuButton size="lg" holding an Avatar, the name and a chevron. */
+  [data-slot="side-nav-footer"] [data-slot="menu-trigger"] {
+    @apply flex h-12 w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-expanded:bg-muted data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0;
+
+    & > span:not([data-slot]) {
+      @apply flex-1 truncate leading-tight font-medium;
+    }
+
+    & > svg {
+      @apply ml-auto;
+    }
+  }
+
+  [data-slot="avatar"] {
+    @apply relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten;
+  }
+
+  [data-slot="avatar-image"] {
+    @apply aspect-square size-full rounded-full object-cover;
+  }
+
+  [data-slot="avatar-fallback"] {
+    @apply flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground;
+  }
+
+  [data-slot="navigation-menu"][data-orientation="vertical"] {
+    @apply relative flex w-full min-w-0 flex-col p-2;
+  }
+
+  [data-slot="navigation-menu-list"][data-orientation="vertical"] {
+    @apply flex w-full min-w-0 flex-col gap-0;
+
+    & > [data-slot="navigation-menu-item"] {
+      @apply relative;
+    }
+
+    & [data-slot="navigation-menu-link"] {
+      @apply flex h-8 w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate;
+
+      &[data-current] {
+        @apply bg-sidebar-accent font-medium text-sidebar-accent-foreground;
+      }
+    }
+  }
+
+  /* NavSecondary: a group pinned to the bottom ("mt-auto") of size="sm" menu buttons. */
+  [data-slot="navigation-menu"][data-orientation="vertical"][data-size="sm"] {
+    @apply mt-auto;
+
+    & [data-slot="navigation-menu-link"] {
+      @apply h-7 text-xs;
+    }
+  }
+
+  [data-slot="navigation-menu"][data-orientation="horizontal"] {
+    @apply relative flex max-w-max flex-1 items-center justify-center;
+  }
+
+  [data-slot="navigation-menu-list"][data-orientation="horizontal"] {
+    @apply flex flex-1 list-none items-center justify-center gap-0;
+
+    & > [data-slot="navigation-menu-item"] {
+      @apply relative;
+    }
+
+    & [data-slot="navigation-menu-link"] {
+      @apply flex items-center gap-2 rounded-lg p-2 text-sm transition-all outline-none hover:bg-muted focus:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 in-data-[slot=navigation-menu-content]:rounded-md [&_svg:not([class*='size-'])]:size-4;
+
+      &[data-current] {
+        @apply bg-muted/50 hover:bg-muted focus:bg-muted;
+      }
+    }
+  }
+
+  /* SidebarInset; next to an inset sidebar it becomes the raised page panel
+     (peer-data-[variant=inset]:m-2 ml-0 rounded-xl shadow-sm). */
+  [data-slot="app-frame"] {
+    @apply relative flex w-full flex-1 flex-col bg-background;
+
+    [data-slot="side-nav"] + & {
+      @apply m-2 ml-0 rounded-xl shadow-sm;
+    }
+  }
+
+  [data-slot="top-bar"] {
+    @apply flex h-(--header-height) w-full shrink-0 items-center gap-1 px-4 transition-[width,height] ease-linear lg:gap-2 lg:px-6;
+  }
+
+  [data-slot="top-bar"] [data-slot="app-home"] {
+    @apply text-base font-semibold;
+  }
+
+  /* SidebarTrigger: a ghost icon-sm Button, placed with "-ml-1" in the page bar as in
+     shadcn's site headers. */
+  [data-slot="top-bar"] > [data-slot="sidebar-trigger"] {
+    @apply -ml-1;
+  }
+
+  [data-slot="sidebar-trigger"] {
+    @apply inline-flex size-7 shrink-0 items-center justify-center rounded-[min(var(--radius-md),12px)] border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-px aria-expanded:bg-transparent dark:hover:bg-muted/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4;
+  }
+
+  /* The compact bar's user menu: an Avatar inside a ghost icon Button with "rounded-full". */
+  [data-slot="top-bar"] [data-slot="menu-trigger"] {
+    @apply inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-transparent transition-all outline-none select-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-muted dark:hover:bg-muted/50;
+  }
+}
+
+@layer components {
+  /* Skip link: hidden until focused, then shadcn's outline Button in the top-left corner. */
+  [data-slot="skip-link"] {
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:inline-flex focus:h-8 focus:items-center focus:rounded-lg focus:border focus:border-border focus:bg-background focus:px-2.5 focus:text-sm focus:font-medium focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/50;
+  }
+
+  [data-slot="app-main"]:focus {
+    @apply outline-none;
+  }
+}
+
+@layer components {
+  /* List and settings pages are capped like shadcn's settings layouts, so values stay near
+     their names on wide screens; dashboards (Home, Portfolio) and the Transactions ledger
+     keep the wide column, as dashboard-01 and its data table do. */
+  [data-slot="page-container"] {
+    @apply max-w-4xl;
+
+    &:has(
+      [data-slot="dashboard"],
+      [data-slot="portfolio"],
+      [data-slot="asset"],
+      [data-slot="currency"],
+      [data-slot="account"],
+      [data-slot="explore"]
+    ) {
+      @apply max-w-7xl;
+    }
+
+    /* Settings carries its own section list beside the content, so it takes the step
+       between the two. */
+    &:has([data-slot="settings-screen"]) {
+      @apply max-w-6xl;
+    }
+  }
+
+  /* On a phone, header and top-bar buttons take shadcn Button's lg size (h-9). */
+  [data-slot="app-shell"][data-width="phone"]
+    :is([data-slot="page-header-actions"], [data-slot="top-bar"])
+    :is(
+      [data-slot="button"],
+      [data-slot="drawer-trigger"],
+      [data-slot="menu-trigger"],
+      [data-slot="dialog-trigger"]
+    ) {
+    @apply h-9;
+  }
+
+  [data-slot="app-shell"][data-width="phone"]
+    [data-slot="top-bar"]
+    [data-slot="menu-trigger"] {
+    @apply w-9;
+  }
+}

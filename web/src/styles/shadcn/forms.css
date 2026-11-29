@@ -1,0 +1,359 @@
+@reference "../base.css";
+
+@layer components {
+  /* button: base + size default */
+  :is(
+    [data-slot="button"],
+    [data-slot="toolbar-button"],
+    [data-slot="file-input-trigger"]
+  ) {
+    @apply inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-clip-padding px-2.5 text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* button variant outline (ui-sdk Button without data-variant) */
+  :is(
+    [data-slot="button"]:not([data-variant]),
+    [data-slot="toolbar-button"],
+    [data-slot="file-input-trigger"]
+  ) {
+    @apply border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50;
+  }
+
+  /* button variant default */
+  [data-slot="button"][data-variant="solid"] {
+    @apply bg-primary text-primary-foreground hover:bg-primary/80;
+  }
+
+  /* button variant destructive */
+  [data-slot="button"][data-variant="destructive"] {
+    @apply bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40;
+  }
+
+  /* button variant ghost */
+  [data-slot="button"][data-variant="ghost"] {
+    @apply hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50;
+  }
+
+  /* button sizes xs, sm, icon-sm and icon-xs */
+  [data-slot="button"][data-size="xs"] {
+    @apply h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs [&_svg:not([class*='size-'])]:size-3;
+  }
+
+  [data-slot="button"][data-size="sm"] {
+    @apply h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  [data-slot="button"][data-size="icon-sm"] {
+    @apply size-7 rounded-[min(var(--radius-md),12px)] px-0;
+  }
+
+  [data-slot="button"][data-size="icon-xs"] {
+    @apply size-6 rounded-[min(var(--radius-md),10px)] px-0 [&_svg:not([class*='size-'])]:size-3;
+  }
+
+  /* input */
+  :is([data-slot="input"], [data-slot="date-picker-input"]) {
+    @apply h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40;
+  }
+
+  /* textarea */
+  [data-slot="textarea"] {
+    @apply flex field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40;
+  }
+
+  /* input-group: InputGroup, with shadcn ComboboxInput's w-auto on the combobox's group */
+  :is(
+    [data-slot="input-group"],
+    [data-slot="password-input"],
+    [data-slot="number-input-group"],
+    :has(> [data-slot="combobox-input"])
+  ) {
+    @apply relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input transition-colors outline-none has-disabled:bg-input/50 has-disabled:opacity-50 has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/50 has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-3 has-[[data-slot][aria-invalid=true]]:ring-destructive/20 dark:bg-input/30 dark:has-disabled:bg-input/80 dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40;
+
+    &:has(> [data-slot="combobox-input"]) {
+      @apply w-auto;
+    }
+
+    &:has(> button) > input {
+      @apply pr-1.5;
+    }
+  }
+
+  /* input-group: InputGroupInput (Input + its overrides) */
+  :is(
+    [data-slot="input-group"] > [data-slot="input"],
+    [data-slot="password-input-control"],
+    [data-slot="number-input-control"],
+    [data-slot="combobox-input"]
+  ) {
+    @apply h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-base shadow-none ring-0 transition-colors outline-none placeholder:text-muted-foreground focus-visible:ring-0 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-transparent disabled:opacity-50 aria-invalid:ring-0 md:text-sm dark:bg-transparent dark:disabled:bg-transparent;
+  }
+
+  /* input-group: InputGroupAddon, align inline-start, and the input beside it */
+  [data-slot="input-group-addon"] {
+    @apply order-first flex h-auto cursor-text items-center justify-center gap-2 py-1.5 pl-2 text-sm font-medium text-muted-foreground select-none [&>svg:not([class*='size-'])]:size-4;
+
+    & ~ :is([data-slot="input"], [data-slot="combobox-input"]) {
+      @apply pl-1.5;
+    }
+  }
+
+  /* An InputGroupButton at the end of the group sits a little in from its edge. */
+  [data-slot="input-group"] > [data-slot="input-group-button"] {
+    @apply mr-1;
+  }
+
+  /* input-group: InputGroupButton variant ghost size icon-xs (+ ComboboxTrigger) */
+  :is(
+    [data-slot="password-input-toggle"],
+    [data-slot="combobox-trigger"],
+    [data-slot="input-group-button"]
+  ) {
+    @apply flex size-6 shrink-0 items-center justify-center gap-2 rounded-[calc(var(--radius)-3px)] border border-transparent bg-clip-padding p-0 text-sm font-medium whitespace-nowrap shadow-none transition-all outline-none select-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-expanded:bg-muted aria-expanded:text-foreground has-[>svg]:p-0 dark:hover:bg-muted/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* select: SelectTrigger size default */
+  [data-slot="select-trigger"] {
+    @apply flex h-8 w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  [data-slot="select-value"] {
+    @apply flex flex-1 text-left;
+  }
+
+  /* select: SelectContent (relative dropped: ui-sdk positions the popup) */
+  [data-slot="select-content"] {
+    @apply isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
+  }
+
+  /* select: SelectItem (focus: becomes data-highlighted) */
+  [data-slot="select-item"] {
+    @apply relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2;
+  }
+
+  /* select / combobox / listbox: ItemIndicator span */
+  :is(
+    [data-slot="select-item-indicator"],
+    [data-slot="combobox-item-indicator"],
+    [data-slot="listbox-item-indicator"]
+  ) {
+    @apply pointer-events-none absolute right-2 flex size-4 items-center justify-center;
+  }
+
+  /* select: SelectLabel */
+  [data-slot="select-group-label"] {
+    @apply px-1.5 py-1 text-xs text-muted-foreground;
+  }
+
+  /* combobox: ComboboxChips, the field of a multiple combobox, with ComboboxChip and
+     ComboboxChipsInput inside it. It grows with its chips, so it drops the fixed height the
+     single combobox's group takes. */
+  [data-slot="combobox-chips"] {
+    @apply flex h-auto min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent bg-clip-padding px-2.5 py-1 text-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-data-[slot=combobox-chip]:px-1 dark:bg-input/30;
+
+    & > [data-slot="combobox-input"] {
+      @apply h-auto w-auto min-w-16 flex-1 p-0 outline-none;
+    }
+  }
+
+  [data-slot="combobox-chip"] {
+    @apply flex h-[calc(--spacing(5.25))] w-fit items-center justify-center gap-1 rounded-sm bg-muted px-1.5 text-xs font-medium whitespace-nowrap text-foreground has-data-[slot=combobox-chip-remove]:pr-0;
+  }
+
+  /* combobox: ComboboxChip's remove button (Button variant ghost size icon-xs) */
+  [data-slot="combobox-chip-remove"] {
+    @apply -ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-[min(var(--radius-md),10px)] opacity-50 outline-none hover:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:pointer-events-none [&_svg]:size-3;
+  }
+
+  /* combobox: ComboboxLabel, as FieldLabel */
+  [data-slot="combobox-label"] {
+    @apply flex w-fit items-center gap-2 text-sm leading-snug font-medium select-none;
+  }
+
+  /* combobox: ComboboxContent; --list-height carries --available-height to the list (ui-sdk does not inherit it) */
+  [data-slot="combobox-content"] {
+    @apply max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 [--list-height:var(--available-height)] data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
+  }
+
+  /* combobox: ComboboxList */
+  [data-slot="combobox-list"] {
+    @apply no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--list-height)---spacing(9)))] scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:p-0;
+  }
+
+  /* combobox: ComboboxItem; listbox items take the same part */
+  :is([data-slot="combobox-item"], [data-slot="listbox-item"]) {
+    @apply relative flex w-full cursor-default items-center gap-2 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* combobox: ComboboxLabel */
+  :is([data-slot="combobox-group-label"], [data-slot="listbox-group-label"]) {
+    @apply px-2 py-1.5 text-xs text-muted-foreground;
+  }
+
+  /* combobox: ComboboxEmpty (shown while it has content instead of on the popup's data-empty) */
+  [data-slot="combobox-empty"] {
+    @apply flex w-full justify-center py-2 text-center text-sm text-muted-foreground empty:hidden;
+  }
+
+  /* tabs: TabsList variant default */
+  [data-slot="segmented-control"] {
+    @apply inline-flex w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground data-horizontal:h-8 data-vertical:h-fit data-vertical:flex-col;
+  }
+
+  /* tabs: TabsTrigger in a default list (data-active becomes data-checked) */
+  [data-slot="segmented-control-item"] {
+    @apply relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-checked:bg-background data-checked:text-foreground data-checked:shadow-sm dark:text-muted-foreground dark:hover:text-foreground dark:data-checked:border-input dark:data-checked:bg-input/30 dark:data-checked:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+
+    [data-slot="segmented-control"][data-orientation="vertical"] > & {
+      @apply w-full justify-start;
+    }
+  }
+
+  /* date picker: Button variant outline size icon */
+  [data-slot="date-picker-trigger"] {
+    @apply inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* date picker: PopoverContent with the date-picker className (w-auto overflow-hidden p-0) holding Calendar (p-2, cell vars, bg-transparent in a popover) */
+  [data-slot="date-picker-content"] {
+    @apply z-50 flex w-auto origin-(--transform-origin) flex-col gap-2.5 overflow-hidden rounded-lg bg-popover p-2 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)] data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
+  }
+
+  /* date picker: Toggle variant outline size default (presets carry aria-pressed) */
+  [data-slot="date-picker-preset"] {
+    @apply inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-lg border border-input bg-transparent px-2.5 text-sm font-medium whitespace-nowrap transition-all outline-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-pressed:bg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* calendar: button_previous / button_next (Button variant ghost) */
+  :is([data-slot="calendar-previous"], [data-slot="calendar-next"]) {
+    @apply inline-flex size-(--cell-size) shrink-0 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-clip-padding p-0 text-sm font-medium whitespace-nowrap transition-all outline-none select-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 data-disabled:opacity-50 dark:hover:bg-muted/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* calendar: caption_label */
+  [data-slot="calendar-heading"] {
+    @apply text-sm font-medium select-none;
+  }
+
+  /* calendar: month_grid */
+  [data-slot="calendar-grid"] {
+    @apply w-full border-collapse;
+  }
+
+  /* calendar: weekdays */
+  [data-slot="calendar-weekdays"] {
+    @apply flex;
+  }
+
+  /* calendar: weekday */
+  [data-slot="calendar-weekday"] {
+    @apply flex-1 rounded-(--cell-radius) text-[0.8rem] font-normal text-muted-foreground select-none;
+  }
+
+  /* calendar: week */
+  [data-slot="calendar-week"] {
+    @apply mt-2 flex w-full;
+  }
+
+  /* calendar: day cell + CalendarDayButton (Button variant ghost size icon); ui-sdk's day is one element */
+  [data-slot="calendar-day"] {
+    @apply relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col items-center justify-center gap-1 rounded-lg border-0 border-transparent bg-clip-padding p-0 text-center text-sm leading-none font-normal whitespace-nowrap transition-all outline-none select-none hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-muted/50 dark:hover:text-foreground [&>span]:text-xs [&>span]:opacity-70;
+
+    &[data-today] {
+      @apply bg-muted text-foreground;
+    }
+
+    &[data-today]:not([data-selected]) {
+      @apply rounded-(--cell-radius);
+    }
+
+    &[data-outside] {
+      @apply text-muted-foreground aria-selected:text-muted-foreground;
+    }
+
+    &:is([data-disabled], [data-unavailable]) {
+      @apply text-muted-foreground opacity-50;
+    }
+
+    &[data-selected]:not(
+        [data-range-start],
+        [data-range-middle],
+        [data-range-end]
+      ) {
+      @apply bg-primary text-primary-foreground;
+    }
+  }
+
+  /* label */
+  [data-slot="label"] {
+    @apply flex items-center gap-2 text-sm leading-none font-medium select-none;
+  }
+
+  /* field: FieldLabel (Label + FieldLabel) */
+  [data-slot="field-label"] {
+    @apply flex w-fit items-center gap-2 text-sm leading-snug font-medium select-none;
+
+    [data-slot="field"][data-disabled] & {
+      @apply opacity-50;
+    }
+  }
+
+  /* field: FieldDescription */
+  [data-slot="field-description"] {
+    @apply text-left text-sm leading-normal font-normal text-muted-foreground last:mt-0 nth-last-2:-mt-1 [[data-slot=field-legend]+&]:-mt-1.5 [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary;
+  }
+
+  /* field: FieldError */
+  [data-slot="field-error"] {
+    @apply text-sm font-normal text-destructive;
+  }
+
+  /* field: FieldLegend variant legend */
+  [data-slot="field-legend"] {
+    @apply mb-1.5 text-base font-medium;
+  }
+
+  /* field: FieldSet */
+  [data-slot="field-set"] {
+    @apply flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3;
+  }
+
+  /* field: FieldGroup */
+  [data-slot="field-group"] {
+    @apply flex w-full flex-col gap-5 *:data-[slot=field-group]:gap-4;
+  }
+
+  /* field: Field orientation vertical; after the controls above so *:w-full wins over their widths, as in shadcn.
+     ui-sdk popups stay in the field's DOM where shadcn portals them, so *:w-full skips [popover]. */
+  [data-slot="field"] {
+    @apply flex w-full flex-col gap-2 data-invalid:text-destructive [&>:not(:where([popover]))]:w-full [&>.sr-only]:w-auto;
+  }
+
+  /* checkbox */
+  [data-slot="checkbox"] {
+    @apply relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input transition-colors outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary;
+
+    [data-slot="field"]:has(:disabled) & {
+      @apply opacity-50;
+    }
+
+    /* A partly ticked set takes the ticked box's fill, with a dash in it. */
+    &[data-indeterminate] {
+      @apply border-primary bg-primary text-primary-foreground;
+    }
+  }
+
+  /* checkbox: CheckboxIndicator */
+  [data-slot="checkbox-indicator"] {
+    @apply grid place-content-center text-current transition-none [&>svg]:size-3.5;
+  }
+
+  /* switch: size default */
+  [data-slot="switch"] {
+    @apply relative inline-flex h-[18.4px] w-[32px] shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80 data-disabled:cursor-not-allowed data-disabled:opacity-50;
+  }
+
+  /* switch: SwitchThumb size default */
+  [data-slot="switch-thumb"] {
+    @apply pointer-events-none block size-4 rounded-full bg-background ring-0 transition-transform data-checked:translate-x-[calc(100%-2px)] data-unchecked:translate-x-0 dark:data-checked:bg-primary-foreground dark:data-unchecked:bg-foreground;
+  }
+}

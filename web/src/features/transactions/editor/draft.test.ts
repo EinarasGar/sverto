@@ -17,7 +17,7 @@ import {
 } from "./draft"
 import { editorTypeView } from "./layout"
 
-const SEED = { date: 1_753_920_000, dateText: "26 Jul 2026" }
+const SEED = { date: 1_753_920_000 }
 
 describe("the editor draft", () => {
   it("keeps what was typed when the type changes", () => {
@@ -50,7 +50,7 @@ describe("the editor draft", () => {
   })
 
   it("drops entry ids on a type change because they belong to the old shape", () => {
-    const draft = draftFromTransaction(regular(), "26 Jul 2026")
+    const draft = draftFromTransaction(regular())
     expect(draft.slots.primary.entryId).not.toBeNull()
     expect(
       withType(draft, "cash_transfer_out").slots.primary.entryId
@@ -77,7 +77,7 @@ describe("the editor draft", () => {
   })
 
   it("reads an existing transaction back as magnitudes plus a direction", () => {
-    const draft = draftFromTransaction(regular(), "26 Jul 2026")
+    const draft = draftFromTransaction(regular())
     expect(draft.type).toBe("regular")
     expect(draft.slots.primary.amountText).toBe("42.18")
     expect(draft.slots.primary.flow).toBe("out")
@@ -86,14 +86,14 @@ describe("the editor draft", () => {
   })
 
   it("maps a dual transaction onto its primary and counter slots", () => {
-    const draft = draftFromTransaction(assetPurchase(), "26 Jul 2026")
+    const draft = draftFromTransaction(assetPurchase())
     expect(draft.slots.primary.amountText).toBe("672.8")
     expect(draft.slots.counter.amountText).toBe("8")
     expect(draft.slots.primary.assetId).not.toBe(draft.slots.counter.assetId)
   })
 
   it("round-trips a balance transfer's two sides", () => {
-    const draft = draftFromTransaction(cashBalanceTransfer(), "26 Jul 2026")
+    const draft = draftFromTransaction(cashBalanceTransfer())
     expect(magnitudeOf(draft.slots.primary)).toBe(200)
     expect(magnitudeOf(draft.slots.counter)).toBe(200)
     expect(draft.slots.primary.accountId).not.toBe(
@@ -102,9 +102,7 @@ describe("the editor draft", () => {
   })
 
   it("carries the origin asset of a cash dividend", () => {
-    expect(
-      draftFromTransaction(cashDividend(), "26 Jul 2026").originAssetId
-    ).toBe(40)
+    expect(draftFromTransaction(cashDividend()).originAssetId).toBe(40)
   })
 
   it("treats a half-typed number as not yet a number", () => {

@@ -20,10 +20,6 @@ interface Write {
   readonly history: DrawerCursorHistory
 }
 
-/**
- * Stands in for the route: the selected id lives outside the hook exactly as it lives in
- * the URL, and every write records how it asked to be recorded in history.
- */
 function renderCursor(initial: Harness = { ids: IDS }) {
   const writes: Write[] = []
   let selected: string | null = null

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import { EM_DASH, MINUS, NBSP } from "./chars"
 import {
   MISSING_MONEY_CURRENCY,
-  figureDirection,
   formatCompact,
   formatFigure,
   formatMoney,
@@ -316,28 +315,5 @@ describe("formatFigure", () => {
       formatFigure(341_000, { kind: "money", currency: "GBP", compact: true })
     ).toBe("£341k")
     expect(formatFigure(341_000, { kind: "plain", compact: true })).toBe("341k")
-  })
-})
-
-describe("figureDirection", () => {
-  it("matches what the formatter prints", () => {
-    const money = { kind: "money", currency: "GBP" } as const
-    expect(figureDirection(1020, money)).toBe(1)
-    expect(figureDirection(-1020, money)).toBe(-1)
-    expect(figureDirection(0, money)).toBe(0)
-    expect(figureDirection(-0.001, money)).toBe(0)
-    expect(figureDirection("2.0000", { kind: "units" })).toBe(1)
-    expect(figureDirection(-0.004, { kind: "percent" })).toBe(0)
-    expect(figureDirection(-0.06, { kind: "percent" })).toBe(-1)
-    expect(figureDirection(-0.0004, { kind: "percent", scale: "ratio" })).toBe(
-      0
-    )
-    expect(figureDirection(null, money)).toBe(0)
-  })
-
-  it("uses the compact rounding when the figure is compacted", () => {
-    const compact = { kind: "money", currency: "GBP", compact: true } as const
-    expect(figureDirection(0.4, compact)).toBe(0)
-    expect(figureDirection(-341_000, compact)).toBe(-1)
   })
 })

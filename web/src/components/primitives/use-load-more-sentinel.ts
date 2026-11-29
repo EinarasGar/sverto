@@ -2,11 +2,8 @@ import { useEffect, useRef } from "react"
 
 const SENTINEL_ROOT_MARGIN = "600px"
 
-/**
- * `enabled` must go false while a page is in flight: an observer that stays connected reports
- * nothing new when the sentinel is already on screen, so re-arming it after each fetch is what
- * chains the next page when one page does not fill the viewport.
- */
+// `enabled` must go false while a page is in flight: a connected observer reports nothing new
+// when the sentinel is already on screen, so re-arming after each fetch chains the next page.
 export function useLoadMoreSentinel<T extends HTMLElement>({
   enabled,
   onLoadMore,

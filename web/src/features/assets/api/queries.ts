@@ -5,7 +5,6 @@ import type {
   AssetPairMetadata,
   AssetsPage,
   GetAssetPairRatesResponse,
-  SharedAssetPairMetadata,
 } from "@/api"
 import { AssetsApiFactory, UserAssetsApiFactory } from "@/api"
 import { api, apiClient } from "@/lib/api"
@@ -106,51 +105,6 @@ export interface AssetPairDetail {
   readonly exchange: string | null
 }
 
-export function assetPairQueryOptions(assetId: AssetId, referenceId: AssetId) {
-  return apiQueryOptions({
-    queryKey: queryKeys.reference.assets.pair(assetId, referenceId),
-    staleTime: STALE_TIMES.short,
-    fetch: async ({ signal }): Promise<AssetPairDetail> => {
-      const response = await api(AssetsApiFactory).getAssetPair(
-        assetId,
-        referenceId,
-        { signal }
-      )
-      const metadata = response.data.metadata as
-        Partial<SharedAssetPairMetadata> | undefined
-      return {
-        quote: toAssetQuote(metadata),
-        volume: metadata?.volume ?? null,
-        exchange: null,
-      }
-    },
-    meta: { errorContext: "The asset pair could not be loaded" },
-  })
-}
-
-export function assetPairRatesQueryOptions(
-  assetId: AssetId,
-  referenceId: AssetId,
-  range: PortfolioRange
-) {
-  return apiQueryOptions({
-    queryKey: queryKeys.reference.assets.pairRates(assetId, referenceId, {
-      range,
-    }),
-    staleTime: STALE_TIMES.standard,
-    fetch: async ({ signal }): Promise<RatePoint[]> => {
-      const response = await api(AssetsApiFactory).getAssetPairRates(
-        assetId,
-        referenceId,
-        range,
-        { signal }
-      )
-      return toRatePoints(response.data.rates)
-    },
-    meta: { errorContext: "Asset rates could not be loaded" },
-  })
-}
-
 export function assetQuoteQueryOptions(assetId: AssetId, referenceId: AssetId) {
   return apiQueryOptions({
     queryKey: queryKeys.reference.assets.converted(assetId, referenceId),
@@ -161,7 +115,7 @@ export function assetQuoteQueryOptions(assetId: AssetId, referenceId: AssetId) {
         referenceId,
         { signal }
       )
-      return toAssetQuote(response.data as Partial<AssetPairMetadata>)
+      return toAssetQuote(response.data)
     },
     meta: { errorContext: "The asset price could not be loaded" },
   })
@@ -204,11 +158,8 @@ export function userAssetsQueryOptions(userId: UserId) {
   })
 }
 
-/**
- * Custom assets are the only ones a user can price by hand, and the only signal that an
- * asset is one is its presence in this list — `GET /assets/{id}` looks identical for a
- * market-priced asset.
- */
+// Presence in this list is the only sign of a custom asset: `GET /assets/{id}` looks the
+// same for a market-priced one.
 export function useCustomAssetRef(
   userId: UserId,
   assetId: AssetId
@@ -292,13 +243,9 @@ function userAssetPath(
   return `/api/users/${encodeURIComponent(userId)}/assets/${assetId}/${referenceId}/${suffix}`
 }
 
-/**
- * FIXME: `getUserAssetPairConverted`/`getUserAssetPairConvertedRates` are unusable in
- * the generated client — `user_asset_handler.rs` declares no `params(...)` on those two
- * `#[utoipa::path]` blocks, so the generator emits the route with `{user_id}`,
- * `{asset_id}` and `{reference_id}` unsubstituted. Add the params upstream, re-run
- * `make generate-api`, and delete these two request helpers.
- */
+// FIXME: the generated `getUserAssetPairConverted(Rates)` leave `{user_id}`, `{asset_id}`
+// and `{reference_id}` unsubstituted (no `params(...)` on their utoipa paths). Add them
+// upstream, regenerate, and delete these two helpers.
 async function fetchUserConverted(
   userId: UserId,
   assetId: AssetId,
@@ -369,11 +316,8 @@ export interface CustomAssetValuation {
   readonly status: CustomAssetValuationStatus
 }
 
-/**
- * There is no bulk valuation route, so each custom asset needs its own converted-rate
- * call. Failures and missing rate paths degrade to `unpriced` for that row rather than
- * failing the list.
- */
+// No bulk valuation route exists, so each asset makes its own call; a failure marks that
+// row unpriced instead of failing the list.
 export function useCustomAssetValuations(
   userId: UserId,
   referenceAssetId: AssetId

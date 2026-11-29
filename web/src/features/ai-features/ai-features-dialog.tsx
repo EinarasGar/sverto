@@ -1,14 +1,13 @@
-import type { NormalizedError } from "@/lib/errors"
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
+  AlertDialogBackdrop,
+  AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+} from "@ui-sdk/react/alert-dialog"
+
+import type { NormalizedError } from "@/lib/errors"
 
 import {
   AI_FEATURES_FOOTER,
@@ -16,59 +15,50 @@ import {
   AI_FEATURES_PROMPT_TITLE,
   NOT_NOW,
   TURN_ON,
-  TURNING_ON,
 } from "./copy"
 import { AiFeaturesSharedData, PrivacyPolicyLink } from "./disclosure"
 
 export function AiFeaturesDialog({
   open,
-  isTurningOn,
   error,
   onTurnOn,
+  onTurnedOn,
   onDecline,
 }: {
   open: boolean
-  isTurningOn: boolean
   error: NormalizedError | null
-  onTurnOn: () => void
+  onTurnOn: () => Promise<unknown>
+  onTurnedOn: () => void
   onDecline: () => void
 }) {
   return (
     <AlertDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next && !isTurningOn) onDecline()
+      onOpenChange={(next, details) => {
+        if (next) return
+        if (details.reason === "action") onTurnedOn()
+        else onDecline()
       }}
     >
-      <AlertDialogContent className="rounded-sheet border border-border-strong bg-surface sm:max-w-md">
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-[14px] leading-[1.3] font-semibold">
-            {AI_FEATURES_PROMPT_TITLE}
-          </AlertDialogTitle>
-          <AlertDialogDescription className="text-[12px] leading-[1.6] text-pretty text-ink-2 sm:text-left">
-            {AI_FEATURES_INTRO}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
+      <AlertDialogBackdrop />
+      <AlertDialogContent>
+        <AlertDialogTitle>{AI_FEATURES_PROMPT_TITLE}</AlertDialogTitle>
+        <AlertDialogDescription>{AI_FEATURES_INTRO}</AlertDialogDescription>
         <AiFeaturesSharedData />
-        <p className="text-[11.5px] leading-[1.6] text-pretty text-ink-3">
+        <p>
           {AI_FEATURES_FOOTER} <PrivacyPolicyLink />
         </p>
-        {error === null ? null : (
-          <p
-            role="alert"
-            className="rounded-md border border-negative-dim bg-surface-2 px-[13px] py-[11px] text-[11.5px] leading-[1.5] text-pretty text-negative"
+        {error === null ? null : <p role="alert">{error.message}</p>}
+        <div data-slot="confirm-dialog-actions">
+          <AlertDialogClose>{NOT_NOW}</AlertDialogClose>
+          <AlertDialogClose
+            data-variant="solid"
+            value="confirm"
+            action={() => onTurnOn()}
           >
-            {error.message}
-          </p>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isTurningOn}>
-            {NOT_NOW}
-          </AlertDialogCancel>
-          <AlertDialogAction disabled={isTurningOn} onClick={onTurnOn}>
-            {isTurningOn ? TURNING_ON : TURN_ON}
-          </AlertDialogAction>
-        </AlertDialogFooter>
+            {TURN_ON}
+          </AlertDialogClose>
+        </div>
       </AlertDialogContent>
     </AlertDialog>
   )

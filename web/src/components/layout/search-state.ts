@@ -16,30 +16,17 @@ interface Sync {
   asked: { readonly url: string | undefined } | null
 }
 
-/** A hand-typed digit-only param parses as a number, and it still names the same row. */
+// A hand-typed digit-only param parses as a number and still names the same row.
 function searchText(raw: unknown): string | undefined {
   if (typeof raw === "string") return raw
   if (typeof raw === "number") return String(raw)
   return undefined
 }
 
-/**
- * A view control the URL owns, so reloading or sharing a link shows the same thing.
- *
- * Writes replace rather than push: these are adjustments to what is on screen, not places
- * to come back to, and Back should leave the page rather than walk every period a user
- * tried.
- *
- * What renders is the local copy, and the URL is written alongside it. The router commits
- * a navigation outside React's transition, so reading the URL back directly would drop any
- * suspending panel below this to its skeleton for the length of the round trip. Changes
- * that came from elsewhere — Back, Forward, a pasted link — are adopted from the URL, which
- * is why the write we asked for is remembered: without it the round trip looks like an
- * outside change and undoes itself before it lands.
- *
- * `read` and `write` must be module-level so the value keeps its identity across renders; a
- * `read` that rebuilds a Set on every call would defeat every memo below it.
- */
+// The router commits navigations outside React transitions, so rendering straight from the
+// URL would drop suspending panels below to their fallback on every write. The local copy
+// renders; the write we asked for is remembered so its round trip is not taken for an
+// outside change (Back, a pasted link) and undone. `read` and `write` must be module-level.
 export function useSearchState<T>(
   key: string,
   read: (raw: string | undefined) => T,

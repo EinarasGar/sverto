@@ -1,31 +1,31 @@
 import { useState } from "react"
+import { Button } from "@ui-sdk/react/button"
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 
 import type {
   AccountMappingAsk,
   AssetMappingAsk,
   IdentifiableImportAsk,
+  IdentifiableImportPendingTransaction,
   ImportAnswer,
 } from "@/api"
 import {
+  ConfirmDialog,
   EntityPicker,
-  Panel,
-  PanelHeader,
-  PanelTitle,
+  Row,
+  Section,
+  Stack,
   type PickerOption,
 } from "@/components/primitives"
-import { Button } from "@/components/ui/button"
 import { AccountEditor, useAccountEditor } from "@/features/accounts"
 import { useAccounts } from "@/features/accounts/api"
 import { useAssetSearch } from "@/features/assets/api"
-import { countOf } from "@/lib/format"
 
 import type { ImportSessionParams } from "./api"
 import { useAnswerAsks, useImportPending } from "./api"
-import {
-  accountPrefill,
-  leaveOutConsequence,
-  questionAnchor,
-} from "./link-copy"
+import { ImportPendingRows } from "./import-pending"
+import { accountPrefill, leaveOutConsequence } from "./link-copy"
 
 function accountAnswer(accountId: string | null): ImportAnswer {
   const answer =
@@ -43,16 +43,77 @@ function assetAnswer(assetId: number | null): ImportAnswer {
   return answer as ImportAnswer
 }
 
+function ignore(): void {}
+
+function AccountAnswerRow({
+  label,
+  description,
+  options,
+  value,
+  onValueChange,
+  answering,
+  onAnswer,
+  onCreate,
+}: {
+  label: string
+  description?: string
+  options: readonly PickerOption[]
+  value: string | null
+  onValueChange: (value: string | null) => void
+  answering: boolean
+  onAnswer: (accountId: string | null) => Promise<void>
+  onCreate: () => void
+}) {
+  return (
+    <Stack gap={2}>
+      <Field>
+        <FieldLabel>{label}</FieldLabel>
+        <EntityPicker
+          value={value}
+          onValueChange={onValueChange}
+          options={options}
+          placeholder="Choose an account"
+        />
+        {description === undefined ? null : (
+          <FieldDescription>{description}</FieldDescription>
+        )}
+      </Field>
+      <Row wrap>
+        <Button
+          data-variant="solid"
+          disabled={value === null || answering}
+          focusableWhenDisabled
+          onClick={() => onAnswer(value)}
+        >
+          Link account
+        </Button>
+        <Button disabled={answering} focusableWhenDisabled onClick={onCreate}>
+          Create account
+        </Button>
+        <Button
+          disabled={answering}
+          focusableWhenDisabled
+          onClick={() => onAnswer(null)}
+        >
+          Leave account out
+        </Button>
+      </Row>
+    </Stack>
+  )
+}
+
 function AccountQuestion({
   params,
   name,
   asks,
   sourceNames,
+  waiting,
 }: {
   params: ImportSessionParams
   name: string
   asks: readonly AccountMappingAsk[]
   sourceNames: Readonly<Record<string, string>>
+  waiting: readonly IdentifiableImportPendingTransaction[]
 }) {
   const accounts = useAccounts(params.userId)
   const answer = useAnswerAsks(params)
@@ -78,112 +139,125 @@ function AccountQuestion({
 
   function answerAll(
     targets: readonly AccountMappingAsk[],
-    accountId: string | null
+    accountId: string | null,
+    mayBeSettled = false
   ) {
-    answer.mutate({
-      answers: targets.map((ask) => ({
-        askKey: ask.ask_key,
-        answer: accountAnswer(accountId),
-      })),
-    })
+    return answer
+      .mutateAsync({
+        answers: targets.map((ask) => ({
+          askKey: ask.ask_key,
+          answer: accountAnswer(accountId),
+        })),
+        mayBeSettled,
+      })
+      .catch(ignore)
   }
 
   const splittable =
     asks.length > 1 && !asks.some((ask) => ask.answer_covers_all_sources)
-  const groups = split && splittable ? asks.map((ask) => [ask]) : [asks]
+  const separate = split && splittable
+  const groups = separate ? asks.map((ask) => [ask]) : [asks]
+  const question = `Which account is “${name}”?`
+  const sources = `In ${asks.map((ask) => sourceNames[ask.source_id] ?? "a file").join(", ")}`
 
   return (
-    <li
-      id={questionAnchor("account", name)}
-      className="flex flex-col gap-3 px-[18px] py-4"
-    >
-      <div>
-        <p className="text-[12.5px] font-medium text-ink">
-          Which account is “{name}”?
-        </p>
-        <p className="mt-1 text-[11px] text-ink-3">
-          In{" "}
-          {asks.map((ask) => sourceNames[ask.source_id] ?? "a file").join(", ")}
-        </p>
-      </div>
-      {groups.map((group) => {
-        const key = group.map((ask) => ask.ask_key).join("|")
-        const value = Object.hasOwn(chosen, key)
-          ? (chosen[key] ?? null)
-          : (group[0]?.candidates[0]?.id ?? null)
-        return (
-          <div key={key} className="flex flex-wrap items-center gap-2">
-            {split ? (
-              <span className="w-full text-[11px] text-ink-2">
-                {sourceNames[group[0]?.source_id ?? ""] ?? "File"}
-              </span>
-            ) : null}
-            <EntityPicker
-              size="sm"
-              className="sm:w-[280px]"
+    <li data-slot="import-question">
+      <Stack gap={3}>
+        {separate ? (
+          <Stack gap={1}>
+            <p>{question}</p>
+            <p>{sources}</p>
+          </Stack>
+        ) : null}
+        {groups.map((group) => {
+          const key = group.map((ask) => ask.ask_key).join("|")
+          const value = Object.hasOwn(chosen, key)
+            ? (chosen[key] ?? null)
+            : (group[0]?.candidates[0]?.id ?? null)
+          return (
+            <AccountAnswerRow
+              key={key}
+              label={
+                separate
+                  ? (sourceNames[group[0]?.source_id ?? ""] ?? "File")
+                  : question
+              }
+              {...(separate ? {} : { description: sources })}
+              options={options}
               value={value}
               onValueChange={(next) => {
                 setChosen((previous) => ({ ...previous, [key]: next }))
               }}
-              options={options}
-              placeholder="Pick an account"
-            />
-            <Button
-              size="sm"
-              disabled={value === null || answer.isPending}
-              onClick={() => {
-                answerAll(group, value)
-              }}
-            >
-              Link
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={answer.isPending}
-              onClick={() => {
+              answering={answer.isPending}
+              onAnswer={(accountId) => answerAll(group, accountId)}
+              onCreate={() => {
                 setCreatingFor(group)
                 editor.openCreate(accountPrefill(name))
               }}
-            >
-              Create account
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={answer.isPending}
-              onClick={() => {
-                answerAll(group, null)
-              }}
-            >
-              Don’t import
-            </Button>
-          </div>
-        )
-      })}
-      {splittable ? (
-        <button
-          type="button"
-          className="self-start text-[11px] text-ink-3 underline-offset-2 hover:text-ink-2 hover:underline"
-          onClick={() => {
-            setSplit((previous) => !previous)
-          }}
-        >
-          {split
-            ? "These are the same account"
-            : "These are different accounts"}
-        </button>
-      ) : null}
+            />
+          )
+        })}
+        {splittable ? (
+          <Field>
+            <Switch checked={split} onCheckedChange={setSplit}>
+              <SwitchThumb />
+            </Switch>
+            <FieldLabel>Link each file separately</FieldLabel>
+          </Field>
+        ) : null}
+        <ImportPendingRows rows={waiting} subject={name} />
+      </Stack>
       <AccountEditor
         userId={params.userId}
         mode={editor.mode}
         open={editor.open}
         onOpenChange={editor.setOpen}
         onCreated={(account) => {
-          answerAll(creatingFor, account.accountId)
+          void answerAll(creatingFor, account.accountId, true)
         }}
       />
     </li>
+  )
+}
+
+function LeaveAssetOutDialog({
+  params,
+  ask,
+  pending,
+  open,
+  onOpenChange,
+}: {
+  params: ImportSessionParams
+  ask: AssetMappingAsk
+  pending: number
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const answerAsync = useAnswerAsks(params).mutateAsync
+  const waiting = useImportPending(params, pending > 0)
+  const counting = pending > 0 && waiting.data === undefined && !waiting.isError
+
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Leave “${ask.raw}” out?`}
+      description={
+        counting
+          ? "Counting the rows this affects…"
+          : leaveOutConsequence(
+              ask.raw,
+              pending > 0 ? (waiting.data ?? null) : []
+            )
+      }
+      confirmLabel="Leave asset out"
+      confirmDisabled={counting}
+      onConfirm={() =>
+        answerAsync({
+          answers: [{ askKey: ask.ask_key, answer: assetAnswer(null) }],
+        }).catch(ignore)
+      }
+    />
   )
 }
 
@@ -191,14 +265,15 @@ function AssetQuestion({
   params,
   ask,
   pending,
+  waiting,
 }: {
   params: ImportSessionParams
   ask: AssetMappingAsk
   pending: number
+  waiting: readonly IdentifiableImportPendingTransaction[]
 }) {
   const answer = useAnswerAsks(params)
   const search = useAssetSearch()
-  const waiting = useImportPending(params, pending > 0)
   const [leavingOut, setLeavingOut] = useState(false)
   const [value, setValue] = useState<string | null>(
     ask.candidates[0] === undefined ? null : String(ask.candidates[0].id)
@@ -223,95 +298,66 @@ function AssetQuestion({
   ]
 
   return (
-    <li
-      id={questionAnchor("asset", ask.raw)}
-      className="flex flex-col gap-3 px-[18px] py-4"
-    >
-      <p className="text-[12.5px] font-medium text-ink">
-        Which asset is “{ask.raw}”?
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <EntityPicker
-          size="sm"
-          className="sm:w-[280px]"
-          value={value}
-          onValueChange={setValue}
-          options={options}
-          placeholder="Search assets"
-          search={{
-            query: search.query,
-            onQueryChange: search.setQuery,
-            pending: search.pending,
-            hasMore: search.hasMore,
-            onLoadMore: search.loadMore,
-            total: search.total,
-          }}
-        />
-        <Button
-          size="sm"
-          disabled={value === null || answer.isPending}
-          onClick={() => {
-            if (value === null) return
-            answer.mutate({
-              answers: [
-                { askKey: ask.ask_key, answer: assetAnswer(Number(value)) },
-              ],
-            })
-          }}
-        >
-          Link
-        </Button>
-        {ask.choices.includes("exclude") && !leavingOut ? (
+    <li data-slot="import-question">
+      <Stack gap={2}>
+        <Field>
+          <FieldLabel>Which asset is “{ask.raw}”?</FieldLabel>
+          <EntityPicker
+            value={value}
+            onValueChange={setValue}
+            options={options}
+            placeholder="Search assets"
+            emptyLabel={search.query === "" ? "" : "No assets match."}
+            search={{
+              query: search.query,
+              onQueryChange: search.setQuery,
+              pending: search.pending,
+              hasMore: search.hasMore,
+              onLoadMore: search.loadMore,
+              total: search.total,
+            }}
+          />
+        </Field>
+        <Row wrap>
           <Button
-            size="sm"
-            variant="ghost"
-            disabled={answer.isPending}
+            data-variant="solid"
+            disabled={value === null || answer.isPending}
+            focusableWhenDisabled
             onClick={() => {
-              setLeavingOut(true)
+              if (value === null) return
+              return answer
+                .mutateAsync({
+                  answers: [
+                    { askKey: ask.ask_key, answer: assetAnswer(Number(value)) },
+                  ],
+                })
+                .catch(ignore)
             }}
           >
-            Leave this asset out
+            Link asset
           </Button>
-        ) : null}
-      </div>
-      {leavingOut ? (
-        <div
-          role="group"
-          aria-label={`Leave “${ask.raw}” out`}
-          className="flex flex-col gap-2"
-        >
-          <p className="text-[11px] leading-[1.5] text-pretty text-ink-2">
-            {pending > 0 && waiting.data === undefined
-              ? "Counting the rows this affects…"
-              : leaveOutConsequence(ask.raw, waiting.data ?? [])}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
+          {ask.choices.includes("exclude") ? (
             <Button
-              size="sm"
-              variant="destructive"
-              disabled={
-                answer.isPending || (pending > 0 && waiting.data === undefined)
-              }
-              onClick={() => {
-                answer.mutate({
-                  answers: [{ askKey: ask.ask_key, answer: assetAnswer(null) }],
-                })
-              }}
-            >
-              Leave it out
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
               disabled={answer.isPending}
+              focusableWhenDisabled
               onClick={() => {
-                setLeavingOut(false)
+                setLeavingOut(true)
               }}
             >
-              Cancel
+              Leave asset out
             </Button>
-          </div>
-        </div>
+          ) : null}
+        </Row>
+        <ImportPendingRows rows={waiting} subject={ask.raw} />
+      </Stack>
+      {ask.choices.includes("exclude") ? (
+        <LeaveAssetOutDialog
+          params={params}
+          ask={ask}
+          pending={pending}
+          open={leavingOut}
+          onOpenChange={setLeavingOut}
+        />
       ) : null}
     </li>
   )
@@ -340,21 +386,19 @@ export function ImportQuestions({
       assets.push(ask)
     }
   }
-  const count = accountsByName.size + assets.length
-  if (count === 0) return null
+  const questions = accountsByName.size + assets.length
+  const waiting = useImportPending(params, pending > 0 && questions > 0)
+  if (questions === 0) return null
+  const waitingOn = (askKeys: readonly string[]) =>
+    (waiting.data ?? []).filter((row) =>
+      row.blocked_by.some((key) => askKeys.includes(key))
+    )
 
   return (
-    <Panel data-slot="import-questions">
-      <PanelHeader>
-        <PanelTitle>Questions</PanelTitle>
-        <span className="text-[11px] leading-none font-medium text-ink-3">
-          {countOf(count, "question")}
-        </span>
-      </PanelHeader>
-      <ul
-        aria-label="Questions about this import"
-        className="divide-y divide-border"
-      >
+    <Section
+      title={questions === 1 ? "1 question" : `${String(questions)} questions`}
+    >
+      <ul aria-label="Questions" data-slot="import-questions">
         {[...accountsByName.entries()].map(([name, group]) => (
           <AccountQuestion
             key={name}
@@ -362,6 +406,7 @@ export function ImportQuestions({
             name={name}
             asks={group}
             sourceNames={sourceNames}
+            waiting={waitingOn(group.map((ask) => ask.ask_key))}
           />
         ))}
         {assets.map((ask) => (
@@ -370,9 +415,10 @@ export function ImportQuestions({
             params={params}
             ask={ask}
             pending={pending}
+            waiting={waitingOn([ask.ask_key])}
           />
         ))}
       </ul>
-    </Panel>
+    </Section>
   )
 }
