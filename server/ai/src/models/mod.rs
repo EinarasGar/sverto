@@ -13,5 +13,6 @@ pub mod reference;
 pub mod sandbox;
 pub mod search;
 pub mod tool_output;
+pub mod toolbox;
 pub mod transactions;
 pub mod wealth;

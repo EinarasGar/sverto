@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for RecordCashTransferTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Record cash crossing the boundary of the user's tracked accounts: money arriving into an account from outside (direction 'in' — e.g. a salary or other income deposit, a gift received, a transfer from an account the user does NOT track in the app, or seeding an account's starting cash balance), or cash leaving an account to the outside world (direction 'out' — e.g. moving cash to an untracked account). This is NOT a move between two of the user's own accounts (use record_transfer for that) and NOT ordinary categorized spending (use create_transaction). Resolve account_id via list_accounts and the currency asset_id via search_assets. Call directly — the UI shows an Accept/Reject card; do not ask for confirmation in chat.".to_string()
+        "Record cash crossing the boundary of the user's tracked accounts: money arriving into an account from outside (direction 'in' — e.g. a salary or other income deposit, a gift received, a transfer from an account the user does NOT track in the app, or seeding an account's starting cash balance), or cash leaving an account to the outside world (direction 'out' — e.g. moving cash to an untracked account). This is NOT a move between two of the user's own accounts (use record_transfer for that) and NOT ordinary categorized spending (use create_transaction). Resolve account_id via list_accounts and the currency asset_id via search_assets.".to_string()
     }
 
     fn parameters(&self) -> Value {

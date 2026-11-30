@@ -10,6 +10,7 @@ pub mod categories;
 pub mod connector_local;
 pub mod connectors;
 pub mod currency_detail;
+pub mod api_tokens;
 pub mod exports;
 pub mod files;
 pub mod imports;
@@ -1346,6 +1347,38 @@ impl AppStore {
     ) -> Result<String, crate::error::ApiError> {
         let token = self.get_auth_token().await;
         exports::export_download_url(&self.infra, &file_id, token.as_deref()).await
+    }
+
+    // ── API Tokens ────────────────────────────────────────────────────────
+
+    pub async fn create_api_token(
+        &self,
+        name: String,
+    ) -> Result<crate::models::CreatedApiToken, crate::error::ApiError> {
+        let token = self.get_auth_token().await;
+        let result = api_tokens::create_api_token(&self.infra, &name, token.as_deref()).await;
+        if result.is_ok() {
+            self.infra
+                .evict_memory_cache_prefix(&api_tokens::api_tokens_path(&self.infra)?);
+        }
+        result
+    }
+
+    pub async fn list_api_tokens(
+        &self,
+    ) -> Result<Vec<crate::models::ApiToken>, crate::error::ApiError> {
+        let token = self.get_auth_token().await;
+        api_tokens::list_api_tokens(&self.infra, token.as_deref()).await
+    }
+
+    pub async fn delete_api_token(&self, token_id: String) -> Result<(), crate::error::ApiError> {
+        let token = self.get_auth_token().await;
+        let result = api_tokens::delete_api_token(&self.infra, &token_id, token.as_deref()).await;
+        if result.is_ok() {
+            self.infra
+                .evict_memory_cache_prefix(&api_tokens::api_tokens_path(&self.infra)?);
+        }
+        result
     }
 
     // ── AI Chat ───────────────────────────────────────────────────────────

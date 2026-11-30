@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::{ToolError, ToolMode};
 use crate::data_provider::AiDataProvider;
-use crate::embedding::{embed_query, EmbeddingModel};
+use crate::embedding::{embed_search_query, EmbeddingModel};
 use crate::models::reference::AssetSearchParams;
 use crate::models::tool_output::SearchAssetsArgs;
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
@@ -14,16 +14,20 @@ const CODE_MODE_MAX_MATCHES: u64 = 100;
 
 pub struct SearchAssetsTool<D: AiDataProvider> {
     data: Arc<D>,
-    embedding_model: EmbeddingModel,
+    embedding_model: Option<EmbeddingModel>,
     mode: ToolMode,
 }
 
 impl<D: AiDataProvider> SearchAssetsTool<D> {
     pub fn new(data: Arc<D>, embedding_model: EmbeddingModel) -> Self {
-        Self::with_mode(data, embedding_model, ToolMode::Normal)
+        Self::with_mode(data, Some(embedding_model), ToolMode::Normal)
     }
 
-    pub fn with_mode(data: Arc<D>, embedding_model: EmbeddingModel, mode: ToolMode) -> Self {
+    pub fn with_mode(
+        data: Arc<D>,
+        embedding_model: Option<EmbeddingModel>,
+        mode: ToolMode,
+    ) -> Self {
         Self {
             data,
             embedding_model,
@@ -78,11 +82,7 @@ impl<D: AiDataProvider> Tool for SearchAssetsTool<D> {
         let (query_vector, max_matches) = match self.mode {
             ToolMode::CodeMode => (None, CODE_MODE_MAX_MATCHES),
             ToolMode::Normal => (
-                Some(
-                    embed_query(&self.embedding_model, &args.query)
-                        .await
-                        .map_err(|e| ToolError(e.to_string()))?,
-                ),
+                embed_search_query(self.embedding_model.as_ref(), &args.query).await,
                 MAX_MATCHES,
             ),
         };

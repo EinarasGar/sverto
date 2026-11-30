@@ -1,14 +1,17 @@
-use crate::auth::AuthenticatedUser;
+use crate::auth::{AuthenticatedUser, AuthenticatedUserId};
 use crate::errors::ApiError;
-use crate::states::UsersServiceState;
-use axum::Json;
+use crate::extractors::ValidatedJson;
+use crate::states::{AuthServiceState, UsersServiceState};
+use crate::view_models::api_tokens::{
+    create_api_token::{CreateApiTokenRequestViewModel, CreateApiTokenResponseViewModel},
+    get_api_tokens::GetApiTokensResponseViewModel,
+};
+use axum::{extract::Path, http::StatusCode, Json};
+use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
-#[cfg(feature = "database")]
-use crate::extractors::ValidatedJson;
-#[cfg(feature = "database")]
-use crate::states::AuthServiceState;
 #[cfg(feature = "database")]
 use crate::view_models::authentication::auth::AuthViewModel;
 #[cfg(feature = "database")]
@@ -18,7 +21,12 @@ use crate::view_models::authentication::refresh_token_request::RefreshTokenReque
 #[cfg(feature = "database")]
 use axum::http::{header, HeaderMap};
 
-use crate::view_models::errors::AuthResponses;
+#[cfg(feature = "clerk")]
+use crate::view_models::authentication::oauth_protected_resource::OAuthProtectedResourceViewModel;
+#[cfg(feature = "clerk")]
+use business::service_collection::auth_service::AuthService;
+
+use crate::view_models::errors::{AuthResponses, CreateResponses, DeleteResponses, GetResponses};
 
 #[derive(Clone, Debug, Serialize, Deserialize, ToSchema)]
 pub struct AuthMeViewModel {
@@ -418,4 +426,111 @@ pub async fn post_login_details() -> Result<Json<serde_json::Value>, ApiError> {
     Err(ApiError::NotFound(
         "Login endpoint is not available when authentication is disabled".to_string(),
     ))
+}
+
+#[cfg(feature = "clerk")]
+#[tracing::instrument(level = "info", skip_all)]
+pub async fn get_oauth_protected_resource(
+) -> Result<Json<OAuthProtectedResourceViewModel>, ApiError> {
+    let resource = AuthService::oauth_protected_resource()?;
+    Ok(Json(resource.into()))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ApiTokenIdPath {
+    token_id: Uuid,
+}
+
+/// Create API Token
+///
+/// Creates a token for calling the API and the MCP endpoint without a login session. The token
+/// itself is returned only in this response.
+#[utoipa::path(
+    post,
+    path = "/api/users/{user_id}/api-tokens",
+    tag = "API Tokens",
+    responses(
+        (status = 201, description = "API token created.", body = CreateApiTokenResponseViewModel),
+        CreateResponses
+    ),
+    params(
+        ("user_id" = Uuid, Path, description = "Unique identifier of the user."),
+    ),
+    request_body(content = CreateApiTokenRequestViewModel),
+    security(("auth_token" = []))
+)]
+#[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id))]
+pub async fn create_api_token(
+    AuthenticatedUserId(user_id): AuthenticatedUserId,
+    auth: AuthenticatedUser,
+    AuthServiceState(service): AuthServiceState,
+    ValidatedJson(request): ValidatedJson<CreateApiTokenRequestViewModel>,
+) -> Result<(StatusCode, Json<CreateApiTokenResponseViewModel>), ApiError> {
+    // An admin may act on another user's routes, but a token minted that way
+    // would keep working after the admin role is gone.
+    if auth.user_id != user_id {
+        return Err(ApiError::Forbidden);
+    }
+
+    let created = service
+        .create_api_token(user_id, request.name.into_inner())
+        .await?;
+    Ok((StatusCode::CREATED, Json(created.into())))
+}
+
+/// Get API Tokens
+///
+/// Lists the user's API tokens, newest first. The tokens themselves are never returned.
+#[utoipa::path(
+    get,
+    path = "/api/users/{user_id}/api-tokens",
+    tag = "API Tokens",
+    responses(
+        (status = 200, description = "API tokens retrieved successfully.", body = GetApiTokensResponseViewModel),
+        GetResponses
+    ),
+    params(
+        ("user_id" = Uuid, Path, description = "Unique identifier of the user."),
+    ),
+    security(("auth_token" = []))
+)]
+#[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id))]
+pub async fn list_api_tokens(
+    AuthenticatedUserId(user_id): AuthenticatedUserId,
+    AuthServiceState(service): AuthServiceState,
+) -> Result<Json<GetApiTokensResponseViewModel>, ApiError> {
+    let tokens = service.list_api_tokens(user_id).await?;
+    Ok(Json(GetApiTokensResponseViewModel {
+        api_tokens: tokens.into_iter().map_into().collect(),
+    }))
+}
+
+/// Delete API Token
+///
+/// Revokes an API token. Requests using it are rejected from then on.
+#[utoipa::path(
+    delete,
+    path = "/api/users/{user_id}/api-tokens/{token_id}",
+    tag = "API Tokens",
+    responses(
+        (status = 204, description = "API token deleted successfully."),
+        DeleteResponses
+    ),
+    params(
+        ("user_id" = Uuid, Path, description = "Unique identifier of the user."),
+        ("token_id" = Uuid, Path, description = "Unique identifier of the API token."),
+    ),
+    security(("auth_token" = []))
+)]
+#[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id, token_id = %token_id))]
+pub async fn delete_api_token(
+    AuthenticatedUserId(user_id): AuthenticatedUserId,
+    Path(ApiTokenIdPath { token_id }): Path<ApiTokenIdPath>,
+    AuthServiceState(service): AuthServiceState,
+) -> Result<StatusCode, ApiError> {
+    service
+        .delete_api_token(user_id, token_id)
+        .await
+        .map_err(ApiError::from_anyhow)?;
+    Ok(StatusCode::NO_CONTENT)
 }

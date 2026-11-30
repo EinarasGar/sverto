@@ -584,7 +584,7 @@ a.button[data-tone="outline"]:hover {
 }
 
 /* Where the entries come from: sources around the mark, with dots running in along each line.
-   The dots run for as long as the drawing is on the page, and not at all under reduced motion. */
+   The dots run for as long as the drawing is on screen, and not at all under reduced motion. */
 
 .flow {
   width: 100%;
@@ -662,15 +662,17 @@ a.button[data-tone="outline"]:hover {
   }
 }
 
-/* The page script sets `data-run` the first time the diagram is on screen and takes it away
-   when `flow-pass` ends, so the dots run for one pass and nothing is left moving. */
+/* The page script sets `data-run` while the diagram is on screen. */
 
 @media (prefers-reduced-motion: no-preference) {
+  .flow__dots {
+    transition: opacity 500ms ease-out;
+  }
+
   .flow[data-run] .flow__dots {
-    animation:
-      flow-run 1.5s linear infinite,
-      flow-pass 4.5s linear;
-    animation-delay: calc(var(--row) * -0.41s), 0s;
+    opacity: 1;
+    animation: flow-run 1.5s linear infinite;
+    animation-delay: calc(var(--row) * -0.41s);
   }
 }
 
@@ -681,13 +683,6 @@ a.button[data-tone="outline"]:hover {
 
   to {
     stroke-dashoffset: 0;
-  }
-}
-
-@keyframes flow-pass {
-  12%,
-  82% {
-    opacity: 1;
   }
 }
 

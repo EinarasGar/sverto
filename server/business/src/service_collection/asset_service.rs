@@ -377,6 +377,8 @@ impl AssetsService {
         if !is_owned {
             return Err(anyhow::anyhow!("Asset not owned by user"));
         }
+        self.check_assets_access(user_id, vec![reference_id])
+            .await?;
         let pair = AssetPairInsertDto {
             pair1: asset_id,
             pair2: reference_id,
@@ -400,6 +402,8 @@ impl AssetsService {
 
     #[tracing::instrument(level = "debug", skip_all, fields(asset_id = %dto.asset_id))]
     pub async fn update_asset(&self, dto: UpdateAssetDto) -> anyhow::Result<()> {
+        self.check_assets_access(dto.user_id, vec![dto.base_pair_id])
+            .await?;
         let existing = self.get_asset(dto.asset_id).await?;
         let name_or_ticker_changed = existing.name != dto.name || existing.ticker != dto.ticker;
 
@@ -537,6 +541,8 @@ impl AssetsService {
         &self,
         asset_dto: AddCustomAssetDto,
     ) -> anyhow::Result<InsertAssetResultDto> {
+        self.check_assets_access(asset_dto.user_id, vec![asset_dto.base_pair_id])
+            .await?;
         let asset_id = self
             .insert_asset(AssetInsertDto {
                 name: asset_dto.name.clone(),

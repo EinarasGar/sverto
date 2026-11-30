@@ -228,23 +228,13 @@ pub fn insert_refresh_token(
 }
 
 #[macros::named_query]
-pub fn get_refresh_token_by_hash(token_hash: String) -> DbQueryWithValues {
-    Query::select()
-        .column(RefreshTokensIden::Id)
-        .column(RefreshTokensIden::UserId)
-        .column(RefreshTokensIden::TokenHash)
-        .column(RefreshTokensIden::ExpiresAt)
-        .from(RefreshTokensIden::Table)
-        .and_where(Expr::col(RefreshTokensIden::TokenHash).eq(token_hash))
-        .build_sqlx(PostgresQueryBuilder)
-        .into()
-}
-
-#[macros::named_query]
-pub fn delete_refresh_token_by_id(id: i32) -> DbQueryWithValues {
+pub fn delete_refresh_token(token_hash: String) -> DbQueryWithValues {
     Query::delete()
         .from_table(RefreshTokensIden::Table)
-        .and_where(Expr::col(RefreshTokensIden::Id).eq(id))
+        .and_where(Expr::col(RefreshTokensIden::TokenHash).eq(token_hash))
+        .returning(
+            Query::returning().columns([RefreshTokensIden::UserId, RefreshTokensIden::ExpiresAt]),
+        )
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -314,6 +304,18 @@ pub fn update_user_default_asset(user_id: Uuid, asset_id: i32) -> DbQueryWithVal
         .table(UsersIden::Table)
         .value(UsersIden::DefaultAsset, asset_id)
         .and_where(Expr::col(UsersIden::Id).eq(user_id))
+        .and_where(Expr::exists(
+            Query::select()
+                .expr(Expr::val(1))
+                .from(AssetsIden::Table)
+                .and_where(Expr::col((AssetsIden::Table, AssetsIden::Id)).eq(asset_id))
+                .and_where(
+                    Expr::col((AssetsIden::Table, AssetsIden::UserId))
+                        .eq(user_id)
+                        .or(Expr::col((AssetsIden::Table, AssetsIden::UserId)).is_null()),
+                )
+                .to_owned(),
+        ))
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }

@@ -51,9 +51,7 @@ pub struct UserRoleModel {
 
 #[derive(Debug, sqlx::FromRow)]
 pub struct RefreshTokenModel {
-    pub id: i32,
     pub user_id: Uuid,
-    pub token_hash: String,
     pub expires_at: sqlx::types::time::OffsetDateTime,
 }
 

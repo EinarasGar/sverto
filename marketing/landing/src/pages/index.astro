@@ -176,25 +176,18 @@ const structuredData = {
 
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
 
-  // The dots run along the diagram's lines for one pass, the first time it is on screen.
+  // The dots run along the diagram's lines while it is on screen.
   const flow = document.querySelector<HTMLElement>(".flow")
   if (flow && !calm) {
-    const watcher = new IntersectionObserver(
+    new IntersectionObserver(
       ([entry]) => {
-        if (!entry?.isIntersecting) return
-        watcher.disconnect()
-        flow.dataset.run = ""
+        flow.toggleAttribute("data-run", Boolean(entry?.isIntersecting))
       },
-      { threshold: 0.6 }
-    )
-    watcher.observe(flow)
-    flow.addEventListener("animationend", (event) => {
-      if (event.animationName === "flow-pass") delete flow.dataset.run
-    })
+      { threshold: 0.2 }
+    ).observe(flow)
   }
 
-  // The salary chart steps through its currencies once and rests on the last. The whole pass
-  // takes under five seconds, so it needs no pause control.
+  // The salary chart steps round its currencies while it is on screen, until the visitor picks one.
   const chart = document.querySelector<HTMLElement>(".fx")
   if (chart && !calm) {
     const choices = [...chart.querySelectorAll<HTMLInputElement>("input")]
@@ -204,20 +197,18 @@ const structuredData = {
         clearInterval(timer)
         if (!entry?.isIntersecting) return
         timer = window.setInterval(() => {
-          const next =
-            choices[choices.findIndex((choice) => choice.checked) + 1]
+          const current = choices.findIndex((choice) => choice.checked)
+          const next = choices[(current + 1) % choices.length]
           if (next) next.checked = true
-          if (next === choices.at(-1)) stop()
         }, 2000)
       },
       { threshold: 0.35 }
     )
-    const stop = () => {
-      watcher.disconnect()
-      clearInterval(timer)
-    }
     watcher.observe(chart)
     // Setting `checked` from the script raises no change event, so this only hears the visitor.
-    chart.addEventListener("change", stop)
+    chart.addEventListener("change", () => {
+      watcher.disconnect()
+      clearInterval(timer)
+    })
   }
 </script>

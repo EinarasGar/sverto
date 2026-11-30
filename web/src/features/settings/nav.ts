@@ -4,6 +4,7 @@ export const SETTINGS_SECTIONS = [
   "connections",
   "myra",
   "data",
+  "api-tokens",
 ] as const
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
@@ -28,6 +29,7 @@ const SETTINGS_SECTION_META: Record<SettingsSection, SettingsSectionMeta> = {
   },
   myra: { id: "myra", label: "Myra", title: "Myra" },
   data: { id: "data", label: "Data", title: "Data" },
+  "api-tokens": { id: "api-tokens", label: "API tokens", title: "API tokens" },
 }
 
 export const SETTINGS_SECTION_LIST: readonly SettingsSectionMeta[] =

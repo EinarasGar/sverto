@@ -37,8 +37,9 @@ use crate::{
         transaction_group_dto::TransactionGroupDto,
     },
     dynamic_enums::account_types::AccountTypes,
+    entities::entries::entry::Entry,
     entities::transactions::{
-        metadata::MetadataKinds,
+        metadata::{MetadataField, MetadataKinds},
         transaction::Transaction,
         transaction_types::{
             create_transaction_from_dto, create_transaction_from_transaction_with_entries_model,
@@ -48,7 +49,8 @@ use crate::{
 };
 
 use super::{
-    asset_service::AssetsService, entries_service::EntriesService,
+    accounts_service::AccountsService, asset_service::AssetsService,
+    category_service::CategoryService, entries_service::EntriesService,
     transaction_metadata_service::TransactionMetadataService,
     transaction_service::TransactionService,
 };
@@ -56,6 +58,8 @@ use super::{
 pub struct TransactionManagementService {
     db: MyraDb,
     assets_service: AssetsService,
+    accounts_service: AccountsService,
+    category_service: CategoryService,
     transaction_service: TransactionService,
     transaction_metadata_service: TransactionMetadataService,
     entries_service: EntriesService,
@@ -67,6 +71,8 @@ impl TransactionManagementService {
         Self {
             entries_service: EntriesService::new(providers),
             assets_service: AssetsService::new(providers),
+            accounts_service: AccountsService::new(providers),
+            category_service: CategoryService::new(providers),
             transaction_metadata_service: TransactionMetadataService::new(providers),
             transaction_service: TransactionService::new(providers),
             db: providers.db.clone(),
@@ -223,17 +229,15 @@ impl TransactionManagementService {
         &self,
         transaction_refs: &mut [Transaction],
     ) -> anyhow::Result<()> {
-        let mut assets_by_user: HashMap<Uuid, Vec<i32>> = HashMap::new();
+        let mut transactions_by_user: HashMap<Uuid, Vec<&Transaction>> = HashMap::new();
         for transaction in transaction_refs.iter() {
-            assets_by_user
+            transactions_by_user
                 .entry(transaction.get_user_id())
                 .or_default()
-                .extend(transaction.get_entries().iter().map(|entry| entry.asset_id));
+                .push(transaction);
         }
-        for (user_id, asset_ids) in assets_by_user {
-            self.assets_service
-                .check_assets_access(user_id, asset_ids)
-                .await?;
+        for (user_id, transactions) in transactions_by_user {
+            self.check_references(user_id, &transactions).await?;
         }
 
         self.transaction_service
@@ -574,6 +578,47 @@ impl TransactionManagementService {
 // Inner methods used by both this service and TransactionGroupService.
 // Kept outside #[automock] to avoid generating mock variants.
 impl TransactionManagementService {
+    async fn check_references(
+        &self,
+        user_id: Uuid,
+        transactions: &[&Transaction],
+    ) -> anyhow::Result<()> {
+        let entries: Vec<&Entry> = transactions
+            .iter()
+            .flat_map(|transaction| transaction.get_entries())
+            .collect();
+        let dividend_assets = transactions
+            .iter()
+            .flat_map(|transaction| transaction.get_metadata_fields())
+            .filter_map(|field| match field {
+                MetadataField::Dividends(paying_asset_id) => paying_asset_id,
+                MetadataField::Description(_) => None,
+            });
+
+        self.assets_service
+            .check_assets_access(
+                user_id,
+                entries
+                    .iter()
+                    .map(|entry| entry.asset_id)
+                    .chain(dividend_assets)
+                    .collect(),
+            )
+            .await?;
+        self.accounts_service
+            .check_accounts_access(
+                user_id,
+                entries.iter().map(|entry| entry.account_id).collect(),
+            )
+            .await?;
+        self.category_service
+            .check_categories_access(
+                user_id,
+                entries.iter().map(|entry| entry.category).collect(),
+            )
+            .await
+    }
+
     async fn read_transactions(
         &self,
         user_id: Uuid,
@@ -660,16 +705,7 @@ impl TransactionManagementService {
         // Step 3: Build NEW transaction entity from DTO
         let mut new_transaction = create_transaction_from_dto(transaction_dto, user_id)?;
         new_transaction.set_transaction_id(transaction_id);
-        self.assets_service
-            .check_assets_access(
-                user_id,
-                new_transaction
-                    .get_entries()
-                    .iter()
-                    .map(|entry| entry.asset_id)
-                    .collect(),
-            )
-            .await?;
+        self.check_references(user_id, &[&new_transaction]).await?;
 
         // Step 4: Diff and apply
         self.transaction_service

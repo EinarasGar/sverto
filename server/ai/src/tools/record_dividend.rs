@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for RecordDividendTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Record a dividend paid out by a holding. With dividend_kind 'cash', a holding pays cash: set paying_asset_id to the stock/ETF that paid, amount to the cash received, currency_asset_id to the cash currency (defaults to the user's currency), and optionally withholding_amount for tax withheld. With dividend_kind 'asset', the dividend is paid as extra units of an asset: set paying_asset_id to the asset received and amount to the number of units. Resolve asset_ids via search_assets and account_id via list_accounts before calling. Call this tool directly when the user describes a dividend — the UI shows an Accept/Reject card for the user to confirm, so do NOT ask for confirmation in chat.".to_string()
+        "Record a dividend paid out by a holding. With dividend_kind 'cash', a holding pays cash: set paying_asset_id to the stock/ETF that paid, amount to the cash received, currency_asset_id to the cash currency (defaults to the user's currency), and optionally withholding_amount for tax withheld. With dividend_kind 'asset', the dividend is paid as extra units of an asset: set paying_asset_id to the asset received and amount to the number of units. Resolve asset_ids via search_assets and account_id via list_accounts before calling.".to_string()
     }
 
     fn parameters(&self) -> Value {

@@ -138,6 +138,10 @@ pub async fn get_user_asset_pair(
     if !is_owned {
         return Err(AuthError::Unauthorized.into());
     }
+    assets_service
+        .check_assets_access(user_id, vec![pair2])
+        .await
+        .map_err(ApiError::from_anyhow)?;
 
     let pair_id = assets_service.get_asset_pair_id(pair1, pair2).await?;
 

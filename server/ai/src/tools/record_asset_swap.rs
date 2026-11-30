@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for RecordAssetSwapTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Record a direct exchange of one asset for another within a single account, with no cash leg (e.g. swapping BTC for ETH on an exchange, or converting one token to another). The user gives up from_quantity of from_asset and receives to_quantity of to_asset. For buying or selling an asset against cash use record_asset_trade instead. Resolve account_id via list_accounts and both asset_ids via search_assets. Call directly — the UI shows an Accept/Reject card; do not ask for confirmation in chat.".to_string()
+        "Record a direct exchange of one asset for another within a single account, with no cash leg (e.g. swapping BTC for ETH on an exchange, or converting one token to another). The user gives up from_quantity of from_asset and receives to_quantity of to_asset. For buying or selling an asset against cash use record_asset_trade instead. Resolve account_id via list_accounts and both asset_ids via search_assets.".to_string()
     }
 
     fn parameters(&self) -> Value {

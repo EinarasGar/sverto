@@ -36,13 +36,14 @@ use crate::entities::transactions::transaction_types::{
 };
 
 use super::{
-    ai_embedding_service::AiEmbeddingService,
+    ai_embedding_service::AiEmbeddingService, category_service::CategoryService,
     transaction_management_service::TransactionManagementService,
     transaction_metadata_service::TransactionMetadataService,
 };
 
 pub struct TransactionGroupService {
     db: MyraDb,
+    category_service: CategoryService,
     management_service: TransactionManagementService,
     transaction_metadata_service: TransactionMetadataService,
     embedding_service: AiEmbeddingService,
@@ -51,6 +52,7 @@ pub struct TransactionGroupService {
 impl TransactionGroupService {
     pub fn new(providers: &super::ServiceProviders) -> Self {
         Self {
+            category_service: CategoryService::new(providers),
             management_service: TransactionManagementService::new(providers),
             transaction_metadata_service: TransactionMetadataService::new(providers),
             embedding_service: AiEmbeddingService::new(providers),
@@ -66,6 +68,9 @@ impl TransactionGroupService {
         date: OffsetDateTime,
         transaction_dtos: Vec<TransactionDto>,
     ) -> anyhow::Result<TransactionGroupDto> {
+        self.category_service
+            .check_categories_access(user_id, HashSet::from([category_id]))
+            .await?;
         if transaction_dtos.is_empty() {
             return Err(BusinessValidationErrorDto {
                 errors: vec![BusinessFieldErrorDto {
@@ -169,6 +174,9 @@ impl TransactionGroupService {
         category_id: i32,
         date: Option<OffsetDateTime>,
     ) -> anyhow::Result<(Uuid, usize)> {
+        self.category_service
+            .check_categories_access(user_id, HashSet::from([category_id]))
+            .await?;
         let mut seen = HashSet::new();
         let unique_ids: Vec<Uuid> = transaction_ids
             .into_iter()
@@ -262,6 +270,9 @@ impl TransactionGroupService {
         date: OffsetDateTime,
         transaction_dtos: Vec<TransactionDto>,
     ) -> anyhow::Result<TransactionGroupDto> {
+        self.category_service
+            .check_categories_access(user_id, HashSet::from([category_id]))
+            .await?;
         // Create the group record
         let insert_group_query =
             transaction_group_queries::insert_transaction_group(AddTransactionGroupModel {
@@ -319,6 +330,9 @@ impl TransactionGroupService {
         date: OffsetDateTime,
         transaction_dtos: Vec<TransactionDto>,
     ) -> anyhow::Result<TransactionGroupDto> {
+        self.category_service
+            .check_categories_access(user_id, HashSet::from([category_id]))
+            .await?;
         if transaction_dtos.is_empty() {
             return Err(BusinessValidationErrorDto {
                 errors: vec![BusinessFieldErrorDto {

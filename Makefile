@@ -212,11 +212,12 @@ setup-env: ## Create .env file (worktree-aware). Use auth=noauth|database|clerk 
 				echo "$(RED)Error: CLERK_PUBLISHABLE_KEY not found in $$SECRETS_FILE$(NC)"; \
 				exit 1; \
 			fi; \
-			printf '\n%s\n\n%s\n%s\n%s\n' \
+			printf '\n%s\n\n%s\n%s\n%s\n%s\n' \
 				"AUTH_PROVIDER=clerk" \
 				"# Required when AUTH_PROVIDER=clerk" \
 				"CLERK_PUBLISHABLE_KEY=$$CLERK_PUBLISHABLE_KEY" \
 				"CLERK_SECRET_KEY=$$CLERK_SECRET_KEY" \
+				"MCP_RESOURCE_URL=http://localhost:2$${PREFIX}02/mcp" \
 				>> .env; \
 			;; \
 		*) \

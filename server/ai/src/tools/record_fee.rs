@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for RecordFeeTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Record an account-level fee or charge (e.g. custody fee, platform fee, account maintenance charge) that is deducted from the account's cash. Provide the amount as a positive number; it is recorded as a deduction from cash. Resolve account_id via list_accounts and the currency asset_id via search_assets before calling. Call this tool directly when the user describes a fee — the UI shows an Accept/Reject card for the user to confirm, so do NOT ask for confirmation in chat.".to_string()
+        "Record an account-level fee or charge (e.g. custody fee, platform fee, account maintenance charge) that is deducted from the account's cash. Provide the amount as a positive number; it is recorded as a deduction from cash. Resolve account_id via list_accounts and the currency asset_id via search_assets before calling.".to_string()
     }
 
     fn parameters(&self) -> Value {

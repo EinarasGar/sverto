@@ -104,6 +104,9 @@ service_state!(AiQuickUploadService);
 use business::service_collection::ai_usage_service::AiUsageService;
 service_state!(AiUsageService);
 
+use business::service_collection::ai_tool_service::AiToolService;
+service_state!(AiToolService);
+
 use business::service_collection::connector_import_service::ConnectorImportService;
 service_state!(ConnectorImportService);
 use business::service_collection::connector_service::ConnectorService;

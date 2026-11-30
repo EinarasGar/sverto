@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for DeleteTransactionTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Permanently delete a transaction and all of its entries. Obtain the transaction_id from a prior query_transactions result. This is destructive and cannot be undone — the approval card lets the user confirm. Call this tool directly when the user asks to delete a transaction — the UI shows an Accept/Reject card for the user to confirm, so do NOT ask for confirmation in chat.".to_string()
+        "Permanently delete a transaction and all of its entries. Obtain the transaction_id from a prior query_transactions result. This is destructive and cannot be undone.".to_string()
     }
 
     fn parameters(&self) -> Value {

@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for RecordAssetTransferTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Record units of an asset crossing the boundary of the user's tracked accounts: an asset received from outside (direction 'in' — e.g. crypto a friend sends as a gift, or seeding existing holdings the user already owned), or an asset sent out of an account to the outside world (direction 'out' — e.g. gifting shares away). An 'in' transfer sets the position's cost basis at the asset's market value on the transfer date. This is NOT a buy/sell against cash (use record_asset_trade), NOT a swap of one asset for another (use record_asset_swap), and NOT a move between the user's own accounts (use record_transfer). Resolve account_id via list_accounts and asset_id via search_assets. Call directly — the UI shows an Accept/Reject card; do not ask for confirmation in chat.".to_string()
+        "Record units of an asset crossing the boundary of the user's tracked accounts: an asset received from outside (direction 'in' — e.g. crypto a friend sends as a gift, or seeding existing holdings the user already owned), or an asset sent out of an account to the outside world (direction 'out' — e.g. gifting shares away). An 'in' transfer sets the position's cost basis at the asset's market value on the transfer date. This is NOT a buy/sell against cash (use record_asset_trade), NOT a swap of one asset for another (use record_asset_swap), and NOT a move between the user's own accounts (use record_transfer). Resolve account_id via list_accounts and asset_id via search_assets.".to_string()
     }
 
     fn parameters(&self) -> Value {

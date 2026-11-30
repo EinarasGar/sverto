@@ -116,6 +116,7 @@ import com.sverto.app.feature.properties.AddPropertyScreen
 import com.sverto.app.feature.properties.PropertyDetailScreen
 import com.sverto.app.feature.properties.PropertyValuationsScreen
 import com.sverto.app.feature.server.AppSessionViewModel
+import com.sverto.app.feature.settings.ApiTokensScreen
 import com.sverto.app.feature.settings.SettingsScreen
 import com.sverto.app.feature.transactions.ScopedTransactionsScreen
 import com.sverto.app.feature.transactions.TransactionDetailScreen
@@ -170,6 +171,7 @@ private const val CONNECT_ENABLEBANKING_ROUTE =
     "connectEnableBanking?code={code}&state={state}&error={error}"
 private const val BINDING_SETUP_ROUTE = "bindingSetup/{connectionId}"
 private const val IMPORTS_ROUTE = "imports"
+private const val API_TOKENS_ROUTE = "apiTokens"
 private const val IMPORT_SESSION_ROUTE = "importSession/{sessionId}?pickFiles={pickFiles}"
 private const val IMPORT_ITEMS_ROUTE = "importItems/{sessionId}?filter={filter}"
 private const val PROVIDER_ACCOUNT_DETAIL_ROUTE =
@@ -1327,6 +1329,7 @@ private fun MainNavGraph(
                 onCustomAssets = { navController.navigate("customAssets") },
                 onConnectors = { navController.navigate(CONNECTORS_ROUTE) },
                 onImports = { navController.navigate(IMPORTS_ROUTE) },
+                onApiTokens = { navController.navigate(API_TOKENS_ROUTE) },
                 aiFeaturesGate = aiFeaturesGate,
                 sessionViewModel = sessionViewModel,
             )
@@ -1415,6 +1418,13 @@ private fun MainNavGraph(
             ImportItemsScreen(
                 sessionId = sessionId,
                 initialFilter = entry.arguments?.getString("filter"),
+                onBack = { navController.popBackStack() },
+            )
+        }
+        slideComposable(API_TOKENS_ROUTE, slideSpec) {
+            val activeServerUrl = sessionViewModel?.activeServerUrl?.collectAsStateWithLifecycle()?.value
+            ApiTokensScreen(
+                serverUrl = activeServerUrl ?: BuildConfig.API_BASE_URL,
                 onBack = { navController.popBackStack() },
             )
         }

@@ -4628,6 +4628,50 @@ export interface ConversationResponse {
 /**
  * 
  * @export
+ * @interface CreateApiTokenRequest
+ */
+export interface CreateApiTokenRequest {
+    /**
+     * API token name
+     * @type {string}
+     * @memberof CreateApiTokenRequest
+     */
+    'name': string;
+}
+/**
+ * 
+ * @export
+ * @interface CreateApiTokenResponse
+ */
+export interface CreateApiTokenResponse {
+    /**
+     * 
+     * @type {string}
+     * @memberof CreateApiTokenResponse
+     */
+    'created_at': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CreateApiTokenResponse
+     */
+    'id': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof CreateApiTokenResponse
+     */
+    'name': string;
+    /**
+     * The token itself. Returned only here; the server keeps a hash.
+     * @type {string}
+     * @memberof CreateApiTokenResponse
+     */
+    'secret': string;
+}
+/**
+ * 
+ * @export
  * @interface CreateBindingRequest
  */
 export interface CreateBindingRequest {
@@ -5307,6 +5351,19 @@ export interface GetAccountsResponseViewModelRow {
 /**
  * 
  * @export
+ * @interface GetApiTokensResponse
+ */
+export interface GetApiTokensResponse {
+    /**
+     * 
+     * @type {Array<IdentifiableApiToken>}
+     * @memberof GetApiTokensResponse
+     */
+    'api_tokens': Array<IdentifiableApiToken>;
+}
+/**
+ * 
+ * @export
  * @interface GetAssetPairRatesResponse
  */
 export interface GetAssetPairRatesResponse {
@@ -5793,6 +5850,31 @@ export interface HoldingsMetadataLookupTables {
      * @memberof HoldingsMetadataLookupTables
      */
     'assets': Array<AssetAssetRequiredAssetTypeIdWithId>;
+}
+/**
+ * 
+ * @export
+ * @interface IdentifiableApiToken
+ */
+export interface IdentifiableApiToken {
+    /**
+     * 
+     * @type {string}
+     * @memberof IdentifiableApiToken
+     */
+    'created_at': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof IdentifiableApiToken
+     */
+    'id': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof IdentifiableApiToken
+     */
+    'name': string;
 }
 /**
  * 
@@ -10600,6 +10682,320 @@ export class AIQuickUploadApi extends BaseAPI implements AIQuickUploadApiInterfa
      */
     public sendCorrection(userId: string, quickUploadId: string, quickUploadMessageRequest: QuickUploadMessageRequest, options?: RawAxiosRequestConfig) {
         return AIQuickUploadApiFp(this.configuration).sendCorrection(userId, quickUploadId, quickUploadMessageRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+}
+
+
+
+/**
+ * APITokensApi - axios parameter creator
+ * @export
+ */
+export const APITokensApiAxiosParamCreator = function (configuration?: Configuration) {
+    return {
+        /**
+         * Creates a token for calling the API and the MCP endpoint without a login session. The token itself is returned only in this response.
+         * @summary Create API Token
+         * @param {string} userId 
+         * @param {CreateApiTokenRequest} createApiTokenRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createApiToken: async (userId: string, createApiTokenRequest: CreateApiTokenRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'userId' is not null or undefined
+            assertParamExists('createApiToken', 'userId', userId)
+            // verify required parameter 'createApiTokenRequest' is not null or undefined
+            assertParamExists('createApiToken', 'createApiTokenRequest', createApiTokenRequest)
+            const localVarPath = `/api/users/{user_id}/api-tokens`
+                .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication auth_token required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(createApiTokenRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Revokes an API token. Requests using it are rejected from then on.
+         * @summary Delete API Token
+         * @param {string} userId 
+         * @param {string} tokenId Unique identifier of the API token.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteApiToken: async (userId: string, tokenId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'userId' is not null or undefined
+            assertParamExists('deleteApiToken', 'userId', userId)
+            // verify required parameter 'tokenId' is not null or undefined
+            assertParamExists('deleteApiToken', 'tokenId', tokenId)
+            const localVarPath = `/api/users/{user_id}/api-tokens/{token_id}`
+                .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)))
+                .replace(`{${"token_id"}}`, encodeURIComponent(String(tokenId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication auth_token required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Lists the user\'s API tokens, newest first. The tokens themselves are never returned.
+         * @summary Get API Tokens
+         * @param {string} userId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listApiTokens: async (userId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'userId' is not null or undefined
+            assertParamExists('listApiTokens', 'userId', userId)
+            const localVarPath = `/api/users/{user_id}/api-tokens`
+                .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication auth_token required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+    }
+};
+
+/**
+ * APITokensApi - functional programming interface
+ * @export
+ */
+export const APITokensApiFp = function(configuration?: Configuration) {
+    const localVarAxiosParamCreator = APITokensApiAxiosParamCreator(configuration)
+    return {
+        /**
+         * Creates a token for calling the API and the MCP endpoint without a login session. The token itself is returned only in this response.
+         * @summary Create API Token
+         * @param {string} userId 
+         * @param {CreateApiTokenRequest} createApiTokenRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async createApiToken(userId: string, createApiTokenRequest: CreateApiTokenRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CreateApiTokenResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.createApiToken(userId, createApiTokenRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['APITokensApi.createApiToken']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * Revokes an API token. Requests using it are rejected from then on.
+         * @summary Delete API Token
+         * @param {string} userId 
+         * @param {string} tokenId Unique identifier of the API token.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deleteApiToken(userId: string, tokenId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteApiToken(userId, tokenId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['APITokensApi.deleteApiToken']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * Lists the user\'s API tokens, newest first. The tokens themselves are never returned.
+         * @summary Get API Tokens
+         * @param {string} userId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async listApiTokens(userId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<GetApiTokensResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.listApiTokens(userId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['APITokensApi.listApiTokens']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+    }
+};
+
+/**
+ * APITokensApi - factory interface
+ * @export
+ */
+export const APITokensApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
+    const localVarFp = APITokensApiFp(configuration)
+    return {
+        /**
+         * Creates a token for calling the API and the MCP endpoint without a login session. The token itself is returned only in this response.
+         * @summary Create API Token
+         * @param {string} userId 
+         * @param {CreateApiTokenRequest} createApiTokenRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        createApiToken(userId: string, createApiTokenRequest: CreateApiTokenRequest, options?: RawAxiosRequestConfig): AxiosPromise<CreateApiTokenResponse> {
+            return localVarFp.createApiToken(userId, createApiTokenRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Revokes an API token. Requests using it are rejected from then on.
+         * @summary Delete API Token
+         * @param {string} userId 
+         * @param {string} tokenId Unique identifier of the API token.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteApiToken(userId: string, tokenId: string, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.deleteApiToken(userId, tokenId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Lists the user\'s API tokens, newest first. The tokens themselves are never returned.
+         * @summary Get API Tokens
+         * @param {string} userId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        listApiTokens(userId: string, options?: RawAxiosRequestConfig): AxiosPromise<GetApiTokensResponse> {
+            return localVarFp.listApiTokens(userId, options).then((request) => request(axios, basePath));
+        },
+    };
+};
+
+/**
+ * APITokensApi - interface
+ * @export
+ * @interface APITokensApi
+ */
+export interface APITokensApiInterface {
+    /**
+     * Creates a token for calling the API and the MCP endpoint without a login session. The token itself is returned only in this response.
+     * @summary Create API Token
+     * @param {string} userId 
+     * @param {CreateApiTokenRequest} createApiTokenRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof APITokensApiInterface
+     */
+    createApiToken(userId: string, createApiTokenRequest: CreateApiTokenRequest, options?: RawAxiosRequestConfig): AxiosPromise<CreateApiTokenResponse>;
+
+    /**
+     * Revokes an API token. Requests using it are rejected from then on.
+     * @summary Delete API Token
+     * @param {string} userId 
+     * @param {string} tokenId Unique identifier of the API token.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof APITokensApiInterface
+     */
+    deleteApiToken(userId: string, tokenId: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+
+    /**
+     * Lists the user\'s API tokens, newest first. The tokens themselves are never returned.
+     * @summary Get API Tokens
+     * @param {string} userId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof APITokensApiInterface
+     */
+    listApiTokens(userId: string, options?: RawAxiosRequestConfig): AxiosPromise<GetApiTokensResponse>;
+
+}
+
+/**
+ * APITokensApi - object-oriented interface
+ * @export
+ * @class APITokensApi
+ * @extends {BaseAPI}
+ */
+export class APITokensApi extends BaseAPI implements APITokensApiInterface {
+    /**
+     * Creates a token for calling the API and the MCP endpoint without a login session. The token itself is returned only in this response.
+     * @summary Create API Token
+     * @param {string} userId 
+     * @param {CreateApiTokenRequest} createApiTokenRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof APITokensApi
+     */
+    public createApiToken(userId: string, createApiTokenRequest: CreateApiTokenRequest, options?: RawAxiosRequestConfig) {
+        return APITokensApiFp(this.configuration).createApiToken(userId, createApiTokenRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Revokes an API token. Requests using it are rejected from then on.
+     * @summary Delete API Token
+     * @param {string} userId 
+     * @param {string} tokenId Unique identifier of the API token.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof APITokensApi
+     */
+    public deleteApiToken(userId: string, tokenId: string, options?: RawAxiosRequestConfig) {
+        return APITokensApiFp(this.configuration).deleteApiToken(userId, tokenId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Lists the user\'s API tokens, newest first. The tokens themselves are never returned.
+     * @summary Get API Tokens
+     * @param {string} userId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof APITokensApi
+     */
+    public listApiTokens(userId: string, options?: RawAxiosRequestConfig) {
+        return APITokensApiFp(this.configuration).listApiTokens(userId, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

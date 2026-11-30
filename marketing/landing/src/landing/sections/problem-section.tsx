@@ -28,8 +28,8 @@ interface Source {
 const SOURCES: readonly Source[] = [
   {
     label: "Banks",
-    angle: 4,
-    reach: 120,
+    angle: 3,
+    reach: 122,
     tilt: -6,
     icon: (
       <>
@@ -41,7 +41,7 @@ const SOURCES: readonly Source[] = [
   {
     label: "Brokers",
     angle: 42,
-    reach: 112,
+    reach: 116,
     tilt: 5,
     icon: (
       <>
@@ -52,22 +52,22 @@ const SOURCES: readonly Source[] = [
   },
   {
     label: "PDF statement",
-    angle: 95,
-    reach: 120,
+    angle: 80,
+    reach: 124,
     tilt: 6,
     icon: <FileIcon kind="PDF" />,
   },
   {
     label: "CSV statement",
-    angle: 138,
-    reach: 118,
+    angle: 117,
+    reach: 126,
     tilt: -5,
     icon: <FileIcon kind="CSV" />,
   },
   {
     label: "Receipt photo",
-    angle: 185,
-    reach: 118,
+    angle: 167,
+    reach: 124,
     tilt: 5,
     icon: (
       <>
@@ -78,7 +78,7 @@ const SOURCES: readonly Source[] = [
   },
   {
     label: "Manual input",
-    angle: 224,
+    angle: 211,
     reach: 118,
     tilt: -6,
     icon: (
@@ -89,10 +89,17 @@ const SOURCES: readonly Source[] = [
     ),
   },
   {
+    label: "API",
+    angle: 250,
+    reach: 122,
+    tilt: 5,
+    icon: <path d="M-4-7l-7 7 7 7M4-7l7 7-7 7" />,
+  },
+  {
     label: "MCP",
-    angle: 266,
+    angle: 289,
     reach: 120,
-    tilt: 6,
+    tilt: -5,
     icon: (
       <>
         <path d="M-4-11v5M4-11v5M0 6v5" />
@@ -102,8 +109,8 @@ const SOURCES: readonly Source[] = [
   },
   {
     label: "AI chat",
-    angle: 317,
-    reach: 116,
+    angle: 328,
+    reach: 118,
     tilt: -4,
     icon: (
       <>

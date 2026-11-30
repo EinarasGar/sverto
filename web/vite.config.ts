@@ -65,6 +65,7 @@ export default defineConfig(({ command, mode }) => {
             strictPort: true,
             proxy: {
               "/api": `http://127.0.0.1:${required(env, "SERVER_PORT")}`,
+              "/mcp": `http://127.0.0.1:${required(env, "SERVER_PORT")}`,
             },
           }
         : undefined,

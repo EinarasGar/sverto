@@ -918,6 +918,19 @@ pub struct LedgerExport {
     pub size_bytes: i64,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ApiToken {
+    pub id: String,
+    pub name: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CreatedApiToken {
+    pub token: ApiToken,
+    pub secret: String,
+}
+
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum AuthMode {
     Clerk,

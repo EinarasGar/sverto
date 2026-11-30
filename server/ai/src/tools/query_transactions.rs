@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::{ToolError, ToolMode};
 use crate::data_provider::AiDataProvider;
-use crate::embedding::{embed_query, EmbeddingModel};
+use crate::embedding::{embed_search_query, EmbeddingModel};
 use crate::models::tool_output::QueryTransactionsArgs;
 use crate::models::transactions::QueryTransactionsParams;
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
@@ -17,16 +17,20 @@ const CODE_MODE_MAX: i64 = 50_000;
 
 pub struct QueryTransactionsTool<D: AiDataProvider> {
     data: Arc<D>,
-    embedding_model: EmbeddingModel,
+    embedding_model: Option<EmbeddingModel>,
     mode: ToolMode,
 }
 
 impl<D: AiDataProvider> QueryTransactionsTool<D> {
     pub fn new(data: Arc<D>, embedding_model: EmbeddingModel) -> Self {
-        Self::with_mode(data, embedding_model, ToolMode::Normal)
+        Self::with_mode(data, Some(embedding_model), ToolMode::Normal)
     }
 
-    pub fn with_mode(data: Arc<D>, embedding_model: EmbeddingModel, mode: ToolMode) -> Self {
+    pub fn with_mode(
+        data: Arc<D>,
+        embedding_model: Option<EmbeddingModel>,
+        mode: ToolMode,
+    ) -> Self {
         Self {
             data,
             embedding_model,
@@ -105,11 +109,7 @@ impl<D: AiDataProvider> Tool for QueryTransactionsTool<D> {
 
         let query = args.query.filter(|q| !q.trim().is_empty());
         let query_vector = match &query {
-            Some(q) => Some(
-                embed_query(&self.embedding_model, q)
-                    .await
-                    .map_err(|e| ToolError(e.to_string()))?,
-            ),
+            Some(q) => embed_search_query(self.embedding_model.as_ref(), q).await,
             None => None,
         };
 

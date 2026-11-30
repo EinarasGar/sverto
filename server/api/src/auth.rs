@@ -110,30 +110,53 @@ where
     AuthService: FromRef<S>,
     S: Send + Sync,
 {
+    let token = extract_bearer_token(parts).await?;
+    AuthService::from_ref(state)
+        .verify_clerk_token(token)
+        .await
+        .map_err(clerk_token_error)
+}
+
+#[cfg(feature = "clerk")]
+pub(crate) async fn extract_clerk_oauth_claims<S>(
+    parts: &mut Parts,
+    state: &S,
+) -> Result<ClaimsDto, ApiError>
+where
+    AuthService: FromRef<S>,
+    S: Send + Sync,
+{
+    let token = extract_bearer_token(parts).await?;
+    AuthService::from_ref(state)
+        .verify_clerk_oauth_token(token)
+        .await
+        .map_err(clerk_token_error)
+}
+
+#[cfg(feature = "clerk")]
+async fn extract_bearer_token(parts: &mut Parts) -> Result<String, ApiError> {
     let TypedHeader(Authorization(bearer)) = parts
         .extract::<TypedHeader<Authorization<Bearer>>>()
         .await
         .map_err(|_| -> ApiError { AuthError::InvalidToken.into() })?;
+    Ok(bearer.token().to_string())
+}
 
-    let auth_service = AuthService::from_ref(state);
-    auth_service
-        .verify_clerk_token(bearer.token().to_string())
-        .await
-        .map_err(|e| -> ApiError {
-            if e.to_string().contains("Failed to fetch Clerk JWKS") {
-                tracing::warn!(
-                    error = ?e,
-                    error.type = "clerk_jwks_unavailable",
-                    "clerk token verification failed"
-                );
-                AuthError::ServiceUnavailable.into()
-            } else {
-                tracing::warn!(
-                    error = ?e,
-                    error.type = "clerk_invalid_token",
-                    "clerk token verification failed"
-                );
-                AuthError::InvalidToken.into()
-            }
-        })
+#[cfg(feature = "clerk")]
+fn clerk_token_error(e: anyhow::Error) -> ApiError {
+    if e.to_string().contains("Failed to fetch Clerk JWKS") {
+        tracing::warn!(
+            error = ?e,
+            error.type = "clerk_jwks_unavailable",
+            "clerk token verification failed"
+        );
+        AuthError::ServiceUnavailable.into()
+    } else {
+        tracing::warn!(
+            error = ?e,
+            error.type = "clerk_invalid_token",
+            "clerk token verification failed"
+        );
+        AuthError::InvalidToken.into()
+    }
 }

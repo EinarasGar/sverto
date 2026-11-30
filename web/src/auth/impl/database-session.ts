@@ -10,6 +10,7 @@ import { isNormalizedError } from "@/lib/errors"
 
 const ACCESS_TOKEN_STORAGE_KEY = "sverto.auth.access-token"
 const REFRESH_PATH = "/api/auth/refresh"
+const REFRESH_LOCK = "sverto.auth.refresh"
 
 type RetriableConfig = InternalAxiosRequestConfig & { authRetried?: boolean }
 
@@ -59,13 +60,32 @@ export async function signOutFromDatabase(): Promise<void> {
   setAccessToken(null)
 }
 
+// The server accepts a refresh token once. Tabs share the cookie, so they take
+// turns: a tab that waited adopts the access token the other tab just stored
+// instead of spending the already-used cookie and being signed out.
+async function refreshOrAdopt(): Promise<string> {
+  const stored = localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
+  if (stored && stored !== accessToken) {
+    setAccessToken(stored)
+    return stored
+  }
+  const response = await authApi().postRefreshToken(undefined, undefined, {
+    withCredentials: true,
+  })
+  setAccessToken(response.data.token)
+  return response.data.token
+}
+
+// Web Locks exist only in secure contexts; a plain-http self-hosted install
+// refreshes without cross-tab coordination.
+function refreshAcrossTabs(): Promise<string> {
+  return "locks" in navigator
+    ? navigator.locks.request(REFRESH_LOCK, refreshOrAdopt)
+    : refreshOrAdopt()
+}
+
 function refreshAccessToken(): Promise<string | null> {
-  refreshInFlight ??= authApi()
-    .postRefreshToken(undefined, undefined, { withCredentials: true })
-    .then((response) => {
-      setAccessToken(response.data.token)
-      return response.data.token
-    })
+  refreshInFlight ??= refreshAcrossTabs()
     .catch(() => {
       setAccessToken(null)
       return null

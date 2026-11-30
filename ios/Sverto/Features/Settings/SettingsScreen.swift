@@ -59,6 +59,9 @@ private struct SettingsList: View {
                 SettingsRow(title: "Import Statements", systemImage: "arrow.up.doc", showsChevron: true) {
                     shell.push(.imports)
                 }
+                SettingsRow(title: "API tokens", systemImage: "key", showsChevron: true) {
+                    shell.push(.apiTokens)
+                }
             }
             Section {
                 if session.isSelfHosted {

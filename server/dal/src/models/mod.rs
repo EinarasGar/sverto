@@ -1,6 +1,7 @@
 pub mod account_models;
 pub mod ai_conversation_models;
 pub mod ai_models;
+pub mod api_token_models;
 pub mod asset_models;
 pub mod base;
 pub mod category_models;

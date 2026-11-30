@@ -67,6 +67,14 @@ impl GetCategoriesParams {
         }
     }
 
+    pub fn visible_by_ids(user_id: Uuid, ids: HashSet<i32>) -> Self {
+        Self {
+            user_id: Some(user_id),
+            search_type: GetCategoriesParamsSearchType::ByIds(ids),
+            paging: None,
+        }
+    }
+
     pub fn by_ids(ids: HashSet<i32>) -> Self {
         Self {
             user_id: None,

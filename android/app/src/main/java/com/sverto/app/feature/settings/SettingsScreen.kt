@@ -104,6 +104,7 @@ fun SettingsScreen(
     onCustomCategories: () -> Unit,
     onConnectors: () -> Unit,
     onImports: () -> Unit,
+    onApiTokens: () -> Unit,
     aiFeaturesGate: AiFeaturesGate,
     modifier: Modifier = Modifier,
     aiUsageViewModel: AiUsageViewModel = viewModel(factory = SvertoViewModelFactory),
@@ -241,6 +242,11 @@ fun SettingsScreen(
                     icon = "download",
                     label = "Export ledger",
                     onClick = { showExportsSheet = true },
+                )
+                SettingsRow(
+                    icon = "key-round",
+                    label = "API tokens",
+                    onClick = onApiTokens,
                 )
                 if (isClerk) {
                     ProfileSettingsRow()

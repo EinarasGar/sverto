@@ -1,6 +1,8 @@
+#[cfg(any(feature = "database", feature = "clerk"))]
+use crate::auth_middleware::authenticate_or_api_token;
 use crate::{
     auth_middleware::{authenticate, enforce_user_ownership},
-    handlers,
+    handlers, mcp,
     openapi::build_openapi_json,
     AppState,
 };
@@ -22,7 +24,7 @@ use utoipa_redoc::Redoc;
 
 #[rustfmt::skip]
 pub(crate) fn create_router(state: AppState) -> Router {
-    let user_routes = Router::new()
+    let token_user_routes = Router::new()
         .route("/transactions/groups",                          post(handlers::transaction_groups::add_transaction_group)
                                                                     .put(handlers::transaction_groups::group_individual_transactions)
                                                                     .get(handlers::transaction_groups::get_transaction_groups))
@@ -62,10 +64,6 @@ pub(crate) fn create_router(state: AppState) -> Router {
         .route("/assets/{asset_id}/{reference_id}/converted",       get(handlers::user_asset_handler::get_user_asset_pair_converted))
         .route("/assets/{asset_id}/{reference_id}/converted/rates", get(handlers::user_asset_handler::get_user_asset_pair_converted_rates))
         .route("/assets/{asset_id}/{reference_id}/usermetadata", put(handlers::user_asset_handler::put_custom_asset_pair))
-        .route("/base-asset",                                    post(handlers::user_handler::post_base_asset))
-        .route("/onboarding",                                    post(handlers::user_handler::post_onboarding))
-        .route("/ai-features",                                   post(handlers::user_handler::post_ai_features))
-        .route("/",                                              delete(handlers::user_handler::delete_user))
         .route("/accounts",                                     get(handlers::accounts_handler::get_accounts)
                                                                     .post(handlers::accounts_handler::add_account))
         .route("/accounts/{account_id}",                        get(handlers::accounts_handler::get_account)
@@ -86,6 +84,15 @@ pub(crate) fn create_router(state: AppState) -> Router {
         .route("/portfolio/assets/{asset_id}/history",        get(handlers::portfolio_handler::get_portfolio_asset_history))
         .route("/portfolio/holdings",                           get(handlers::portfolio_handler::get_holdings))
         .route("/portfolio/history",                            get(handlers::portfolio_handler::get_networth_history))
+        .route("/held-transactions",                             get(handlers::held_transactions_handler::list_held_transactions))
+        .route("/held-transactions/{held_transaction_id}/decision", post(handlers::held_transactions_handler::decide_held_transaction))
+        .layer(axum::middleware::from_fn(enforce_user_ownership));
+
+    let session_user_routes = Router::new()
+        .route("/base-asset",                                    post(handlers::user_handler::post_base_asset))
+        .route("/onboarding",                                    post(handlers::user_handler::post_onboarding))
+        .route("/ai-features",                                   post(handlers::user_handler::post_ai_features))
+        .route("/",                                              delete(handlers::user_handler::delete_user))
         .route("/ai/conversations",                             post(handlers::ai_conversation_handler::create_conversation)
                                                                     .get(handlers::ai_conversation_handler::list_conversations))
         .route("/ai/conversations/{conversation_id}",          get(handlers::ai_conversation_handler::get_conversation)
@@ -143,13 +150,13 @@ pub(crate) fn create_router(state: AppState) -> Router {
         .route("/connectors/bindings/{binding_id}/sync",         post(handlers::connectors_handler::sync_binding))
         .route("/connectors/bindings/{binding_id}/sync-checkpoint", get(handlers::connectors_handler::get_sync_checkpoint))
         .route("/connectors/bindings/{binding_id}/ingest",       post(handlers::connectors_handler::ingest_transactions))
-        .route("/held-transactions",                             get(handlers::held_transactions_handler::list_held_transactions))
-        .route("/held-transactions/{held_transaction_id}/decision", post(handlers::held_transactions_handler::decide_held_transaction))
-
+        .route("/api-tokens",                                   post(handlers::auth_handler::create_api_token)
+                                                                    .get(handlers::auth_handler::list_api_tokens))
+        .route("/api-tokens/{token_id}",                        delete(handlers::auth_handler::delete_api_token))
         .layer(axum::middleware::from_fn(enforce_user_ownership));
 
-    let authenticated_routes = Router::new()
-        .nest("/api/users/{user_id}", user_routes)
+    let token_routes = Router::new()
+        .nest("/api/users/{user_id}", token_user_routes)
         .route("/api/categories",               get(handlers::category_handler::search_categories))
         .route("/api/categories/types",         get(handlers::category_handler::get_category_types))
         .route("/api/accounts/types",           get(handlers::accounts_handler::get_account_types))
@@ -161,15 +168,20 @@ pub(crate) fn create_router(state: AppState) -> Router {
         .route("/api/assets/{asset_id}/{reference_id}/converted",       get(handlers::asset_handler::get_asset_pair_converted))
         .route("/api/assets/{asset_id}/{reference_id}/converted/rates", get(handlers::asset_handler::get_asset_pair_converted_rates))
         .route("/api/assets",                   get(handlers::asset_handler::search_assets))
-        .route("/api/auth/me",                  get(handlers::auth_handler::get_me))
+        .route("/api/auth/me",                  get(handlers::auth_handler::get_me));
+
+    let session_routes = Router::new()
+        .nest("/api/users/{user_id}", session_user_routes)
         .route("/api/auth/logout",              post(handlers::auth_handler::post_logout));
 
     #[cfg(feature = "noauth")]
-    let authenticated_routes = authenticated_routes
+    let authenticated_routes = token_routes
+        .merge(session_routes)
         .layer(axum::middleware::from_fn(authenticate));
     #[cfg(any(feature = "database", feature = "clerk"))]
-    let authenticated_routes = authenticated_routes
-        .layer(axum::middleware::from_fn_with_state(state.clone(), authenticate));
+    let authenticated_routes = token_routes
+        .layer(axum::middleware::from_fn_with_state(state.clone(), authenticate_or_api_token))
+        .merge(session_routes.layer(axum::middleware::from_fn_with_state(state.clone(), authenticate)));
 
     Router::new()
         .route("/api-docs/openapi.json",        get(serve_openapi_json))
@@ -179,6 +191,7 @@ pub(crate) fn create_router(state: AppState) -> Router {
         .route("/connectors/{provider_kind}/callback", get(handlers::connectors_handler::oauth_callback))
         .merge(build_public_auth_routes())
         .merge(authenticated_routes)
+        .merge(mcp::router(state.clone()))
         .layer(CatchPanicLayer::custom(crate::errors::handle_panic))
         .layer(build_cors_layer())
         .layer(

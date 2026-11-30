@@ -83,7 +83,7 @@
       "layout": "hero",
       "frame": "iphone",
       "captures": ["ios-iphone", "android-phone"],
-      "web": "marketing/landing/public/shots/ledger-dark.png"
+      "web": "marketing/landing/src/assets/shots/web-dark-1920.webp"
     }
   },
   "shots": [

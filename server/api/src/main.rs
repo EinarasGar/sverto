@@ -13,6 +13,7 @@ pub mod errors;
 pub mod extractors;
 mod fallback;
 pub(crate) mod handlers;
+pub(crate) mod mcp;
 pub mod openapi;
 pub mod parsers;
 pub(crate) mod routes;

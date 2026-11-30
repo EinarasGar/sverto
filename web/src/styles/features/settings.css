@@ -146,6 +146,12 @@
 }
 
 @layer components {
+  [data-slot="input"][data-kind="token-secret"] {
+    @apply font-mono;
+  }
+}
+
+@layer components {
   /* Myra's usage: one block per limit window, its two meters side by side from "sm". */
   [data-slot="usage-windows"] {
     @apply grid gap-5;

@@ -30,6 +30,7 @@ import com.sverto.app.feature.properties.AddPropertyViewModel
 import com.sverto.app.feature.properties.PropertyDetailViewModel
 import com.sverto.app.feature.properties.PropertyValuationsViewModel
 import com.sverto.app.feature.settings.AiUsageViewModel
+import com.sverto.app.feature.settings.ApiTokensViewModel
 import com.sverto.app.feature.settings.ExportsViewModel
 import com.sverto.app.feature.transactions.ScopedTransactionsViewModel
 import com.sverto.app.feature.transactions.TransactionSearchViewModel
@@ -97,6 +98,8 @@ object SvertoViewModelFactory : ViewModelProvider.Factory {
                 AiUsageViewModel(appStore) as T
             modelClass.isAssignableFrom(ExportsViewModel::class.java) ->
                 ExportsViewModel(appStore) as T
+            modelClass.isAssignableFrom(ApiTokensViewModel::class.java) ->
+                ApiTokensViewModel(appStore) as T
             modelClass.isAssignableFrom(AssetOverviewViewModel::class.java) ->
                 AssetOverviewViewModel(appStore) as T
             modelClass.isAssignableFrom(ConnectorsViewModel::class.java) ->

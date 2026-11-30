@@ -114,7 +114,12 @@ impl UsersService {
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id, asset_id = %asset_id))]
     pub async fn set_default_asset(&self, user_id: Uuid, asset_id: i32) -> anyhow::Result<()> {
         let query = user_queries::update_user_default_asset(user_id, asset_id);
-        self.db.execute(query).await?;
+        if self.db.execute_with_rows_affected(query).await? == 0 {
+            return Err(crate::dtos::not_found_error_dto::BusinessNotFoundError {
+                message: "Asset not found.".to_string(),
+            }
+            .into());
+        }
         Ok(())
     }
 

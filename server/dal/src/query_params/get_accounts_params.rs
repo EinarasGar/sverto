@@ -31,6 +31,16 @@ impl GetAccountsParams {
         }
     }
 
+    pub fn owned_by_ids(user_id: Uuid, ids: HashSet<Uuid>) -> Self {
+        Self {
+            search_type: GetAccountsParamsSeachType::ByIds(ids),
+            include_metadata: false,
+            include_inactive: true,
+            suggested_currency_type: None,
+            user_id: Some(user_id),
+        }
+    }
+
     pub fn by_ids(ids: HashSet<Uuid>) -> Self {
         Self {
             search_type: GetAccountsParamsSeachType::ByIds(ids),

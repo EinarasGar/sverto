@@ -23,6 +23,7 @@ enum AppRoute: Hashable {
     case customAssets
     case customCategories
     case connectors
+    case apiTokens
     case connectorDetail(providerKind: String)
     case connectionDetail(connectionId: String)
     case bindingSetup(connectionId: String)

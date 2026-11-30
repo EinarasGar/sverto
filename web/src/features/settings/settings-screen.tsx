@@ -1,3 +1,4 @@
+import { ApiTokensSection } from "./api-tokens-section"
 import { CategoriesSection } from "./categories-section"
 import { ConnectionDetail } from "./connection-detail"
 import { ConnectionsSection } from "./connections-section"
@@ -19,6 +20,8 @@ function SectionBody({ section }: { section: SettingsSection }) {
       return <MyraSection />
     case "data":
       return <DataSection />
+    case "api-tokens":
+      return <ApiTokensSection />
   }
 }
 

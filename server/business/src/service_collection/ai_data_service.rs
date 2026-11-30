@@ -92,7 +92,12 @@ impl AiDataService {
         reference_asset_id: Option<i32>,
     ) -> Result<i32> {
         match reference_asset_id {
-            Some(id) => Ok(id),
+            Some(id) => {
+                self.assets_service
+                    .check_assets_access(user_id, vec![id])
+                    .await?;
+                Ok(id)
+            }
             None => self
                 .users_service
                 .get_default_asset(user_id)
@@ -660,12 +665,8 @@ impl AiDataService {
             .resolve_reference_asset(user_id, quote_asset_id)
             .await?;
 
-        let mut access_ids = vec![asset_id];
-        if quote_asset_id.is_some() {
-            access_ids.push(quote_id);
-        }
         self.assets_service
-            .check_assets_access(user_id, access_ids)
+            .check_assets_access(user_id, vec![asset_id])
             .await?;
 
         let asset = self.assets_service.get_asset(asset_id).await?;

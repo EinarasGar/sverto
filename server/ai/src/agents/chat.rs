@@ -132,7 +132,7 @@ pub fn build_chat_agent_for_user<D: AiDataProvider, A: AiActionProvider>(
     let preamble = SYSTEM_PROMPT.replace("{current_date}", &current_date);
 
     let normal_read_tools = ToolServer::new().run();
-    normal_read_tools.add_tools(read_tools(&data, &embedding_model, ToolMode::Normal));
+    normal_read_tools.add_tools(read_tools(&data, Some(&embedding_model), ToolMode::Normal));
 
     let builder = AgentBuilder::new(completion_model(&config))
         .preamble(preamble)
@@ -156,7 +156,7 @@ pub fn build_chat_agent_for_user<D: AiDataProvider, A: AiActionProvider>(
         .tool(DeleteTransactionTool::new(actions.clone()))
         .tool(RunScriptTool::new(read_tools(
             &data,
-            &embedding_model,
+            Some(&embedding_model),
             ToolMode::CodeMode,
         )))
         .build();
@@ -168,27 +168,27 @@ pub fn build_chat_agent_for_user<D: AiDataProvider, A: AiActionProvider>(
 
 /// The read-only tools, built once for a given mode. `Normal` instances are
 /// registered on the agent; `CodeMode` instances back `run_script`'s datasets.
-fn read_tools<D: AiDataProvider>(
+pub(crate) fn read_tools<D: AiDataProvider>(
     data: &Arc<D>,
-    embedding_model: &EmbeddingModel,
+    embedding_model: Option<&EmbeddingModel>,
     mode: ToolMode,
 ) -> ToolSet {
     let mut tools = ToolSet::default();
     tools.add_tool(QueryTransactionsTool::with_mode(
         data.clone(),
-        embedding_model.clone(),
+        embedding_model.cloned(),
         mode,
     ));
     tools.add_tool(AggregateTransactionsTool::with_mode(data.clone(), mode));
     tools.add_tool(ListAccountsTool::with_mode(data.clone(), mode));
     tools.add_tool(SearchCategoriesTool::with_mode(
         data.clone(),
-        embedding_model.clone(),
+        embedding_model.cloned(),
         mode,
     ));
     tools.add_tool(SearchAssetsTool::with_mode(
         data.clone(),
-        embedding_model.clone(),
+        embedding_model.cloned(),
         mode,
     ));
     tools.add_tool(GetHoldingsTool::with_mode(data.clone(), mode));

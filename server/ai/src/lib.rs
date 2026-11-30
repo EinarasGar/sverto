@@ -11,6 +11,7 @@ pub mod models;
 pub mod provider;
 pub mod rate_limit_provider;
 pub mod sandbox;
+pub mod toolbox;
 pub mod tools;
 pub mod workflows;
 

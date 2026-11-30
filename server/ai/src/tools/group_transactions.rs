@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for GroupTransactionsTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Bundle two or more EXISTING transactions into a single group under a shared description and category. Grouping is organizational only — it moves no money and changes no balances, so it does NOT require approval and runs immediately. Use it after creating several related transactions (pass their transaction_ids from the create results), or to group transactions the user points to (find their ids with query_transactions first).".to_string()
+        "Bundle two or more EXISTING transactions into a single group under a shared description and category. Grouping is organizational only — it moves no money and changes no balances. Use it after creating several related transactions (pass their transaction_ids from the create results), or to group transactions the user points to (find their ids with query_transactions first).".to_string()
     }
 
     fn parameters(&self) -> Value {

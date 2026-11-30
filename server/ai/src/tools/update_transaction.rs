@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for UpdateTransactionTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Edit an existing transaction. The date can be changed for ANY transaction type. Description, amount, and category can ONLY be changed on ordinary income/expense (regular) transactions; for other types (trades, transfers, dividends, fees, etc.) those fields are fixed — to change them, delete the transaction and re-record it with the matching tool. Resolve the transaction_id from a prior query_transactions call, and category_id via search_categories. Call this tool directly when the user asks to edit a transaction — the UI shows an Accept/Reject card for the user to confirm, so do NOT ask for confirmation in chat.".to_string()
+        "Edit an existing transaction. The date can be changed for ANY transaction type. Description, amount, and category can ONLY be changed on ordinary income/expense (regular) transactions; for other types (trades, transfers, dividends, fees, etc.) those fields are fixed — to change them, delete the transaction and re-record it with the matching tool. Resolve the transaction_id from a prior query_transactions call, and category_id via search_categories.".to_string()
     }
 
     fn parameters(&self) -> Value {

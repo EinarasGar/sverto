@@ -171,6 +171,27 @@ impl AccountsService {
         Ok(dto)
     }
 
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn check_accounts_access(
+        &self,
+        user_id: Uuid,
+        account_ids: HashSet<Uuid>,
+    ) -> anyhow::Result<()> {
+        if account_ids.is_empty() {
+            return Ok(());
+        }
+        let expected = account_ids.len();
+        let query =
+            account_queries::get_accounts(GetAccountsParams::owned_by_ids(user_id, account_ids));
+        if self.db.fetch_all::<Account>(query).await?.len() != expected {
+            return Err(crate::dtos::not_found_error_dto::BusinessNotFoundError {
+                message: "Account not found.".to_string(),
+            }
+            .into());
+        }
+        Ok(())
+    }
+
     #[tracing::instrument(level = "debug", skip_all)]
     pub async fn get_accounts(&self, id: HashSet<Uuid>) -> anyhow::Result<Vec<AccountDto>> {
         let query = account_queries::get_accounts(GetAccountsParams::by_ids(id));

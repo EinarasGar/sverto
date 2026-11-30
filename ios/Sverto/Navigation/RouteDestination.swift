@@ -73,6 +73,8 @@ struct RouteDestination: View {
             CustomCategoriesScreen()
         case .connectors:
             ConnectorsScreen()
+        case .apiTokens:
+            ApiTokensScreen()
         case let .connectorDetail(providerKind):
             ConnectorDetailScreen(providerKind: providerKind)
         case let .connectionDetail(connectionId):

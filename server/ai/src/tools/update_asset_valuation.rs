@@ -25,7 +25,7 @@ impl<A: AiActionProvider> Tool for UpdateAssetValuationTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Record a new value for a user-OWNED custom asset (e.g. revalue a house, a car, or a private holding). This is NOT a trade and does not move any cash. Only works for user-owned assets; market-listed assets (stocks, ETFs, crypto) update their prices automatically and cannot be revalued this way. Resolve asset_id via search_assets before calling. Call this tool directly when the user gives a new value — the UI shows an Accept/Reject card for the user to confirm, so do NOT ask for confirmation in chat.".to_string()
+        "Record a new value for a user-OWNED custom asset (e.g. revalue a house, a car, or a private holding). This is NOT a trade and does not move any cash. Only works for user-owned assets; market-listed assets (stocks, ETFs, crypto) update their prices automatically and cannot be revalued this way. Resolve asset_id via search_assets before calling.".to_string()
     }
 
     fn parameters(&self) -> Value {

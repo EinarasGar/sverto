@@ -158,6 +158,7 @@ export const queryKeys = {
     const filesRoot = [...root, "files"] as const
     const connectorsRoot = [...root, "connectors"] as const
     const exportsRoot = [...root, "exports"] as const
+    const apiTokensRoot = [...root, "api-tokens"] as const
     const importsRoot = [...root, "imports"] as const
     const propertiesRoot = [...root, "properties"] as const
 
@@ -349,6 +350,11 @@ export const queryKeys = {
         list: () => [...exportsRoot, "list"] as const,
       },
 
+      apiTokens: {
+        all: () => apiTokensRoot,
+        list: () => [...apiTokensRoot, "list"] as const,
+      },
+
       imports: {
         all: () => importsRoot,
         list: () => [...importsRoot, "list"] as const,
@@ -430,6 +436,7 @@ export const mutationKeys = {
     ai: () => ["mutate", "user", userId, "ai"] as const,
     files: () => ["mutate", "user", userId, "files"] as const,
     exports: () => ["mutate", "user", userId, "exports"] as const,
+    apiTokens: () => ["mutate", "user", userId, "api-tokens"] as const,
     imports: () => ["mutate", "user", userId, "imports"] as const,
     properties: () => ["mutate", "user", userId, "properties"] as const,
     account: () => ["mutate", "user", userId, "account"] as const,

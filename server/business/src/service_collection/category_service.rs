@@ -85,6 +85,30 @@ impl CategoryService {
         Ok(models.into_iter().map_into().collect())
     }
 
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn check_categories_access(
+        &self,
+        user_id: Uuid,
+        category_ids: HashSet<i32>,
+    ) -> anyhow::Result<()> {
+        if category_ids.is_empty() {
+            return Ok(());
+        }
+        let expected = category_ids.len();
+        let query = category_queries::get_categories(GetCategoriesParams::visible_by_ids(
+            user_id,
+            category_ids,
+        ));
+        let visible = self.db.fetch_all::<CategoryWithTypeModel>(query).await?;
+        if visible.len() != expected {
+            return Err(crate::dtos::not_found_error_dto::BusinessNotFoundError {
+                message: "Category not found.".to_string(),
+            }
+            .into());
+        }
+        Ok(())
+    }
+
     pub async fn get_categories(&self, ids: HashSet<i32>) -> anyhow::Result<Vec<CategoryDto>> {
         if ids.is_empty() {
             return Ok(Vec::new());
@@ -138,9 +162,13 @@ impl CategoryService {
         let insert_query = category_queries::insert_category(user_id, request.into());
         let created_id: i32 = self
             .db
-            .fetch_one_scalar(insert_query)
+            .fetch_all_scalar(insert_query)
             .await
-            .context("Failed to create category")?;
+            .context("Failed to create category")?
+            .pop()
+            .ok_or_else(|| crate::dtos::not_found_error_dto::BusinessNotFoundError {
+                message: "Category type not found.".to_string(),
+            })?;
 
         let category = self.get_category(created_id, user_id).await?;
         let embed_text = format!(
@@ -181,10 +209,17 @@ impl CategoryService {
             || request.category_type != existing.category_type;
 
         let update_query = category_queries::update_category(category_id, user_id, request.into());
-        self.db
-            .execute(update_query)
+        let updated = self
+            .db
+            .execute_with_rows_affected(update_query)
             .await
             .context("Failed to update category")?;
+        if updated == 0 {
+            return Err(crate::dtos::not_found_error_dto::BusinessNotFoundError {
+                message: "Category type not found.".to_string(),
+            }
+            .into());
+        }
 
         let category = self.get_category(category_id, user_id).await?;
 

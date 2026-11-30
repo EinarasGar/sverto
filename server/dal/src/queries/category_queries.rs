@@ -103,7 +103,20 @@ pub fn get_categories(params: GetCategoriesParams) -> DbQueryWithValues {
 
     match &params.search_type {
         GetCategoriesParamsSearchType::ByIds(_) => {
-            // No user_id filter for ID lookups
+            if let Some(user_id) = params.user_id {
+                query.and_where(
+                    Expr::col((
+                        TransactionCategoriesIden::Table,
+                        TransactionCategoriesIden::UserId,
+                    ))
+                    .eq(user_id)
+                    .or(Expr::col((
+                        TransactionCategoriesIden::Table,
+                        TransactionCategoriesIden::UserId,
+                    ))
+                    .is_null()),
+                );
+            }
         }
         _ => {
             if let Some(user_id) = params.user_id {
@@ -209,6 +222,15 @@ pub fn get_categories(params: GetCategoriesParams) -> DbQueryWithValues {
 
 #[macros::named_query]
 pub fn insert_category(user_id: Uuid, category: InsertCategoryModel) -> DbQueryWithValues {
+    let row = Query::select()
+        .expr(Expr::val(category.category))
+        .expr(Expr::val(category.icon))
+        .column(TransactionCategoryTypeIden::Id)
+        .expr(Expr::val(user_id))
+        .from(TransactionCategoryTypeIden::Table)
+        .cond_where(visible_category_type(category.category_type, user_id))
+        .to_owned();
+
     Query::insert()
         .into_table(TransactionCategoriesIden::Table)
         .columns([
@@ -217,15 +239,34 @@ pub fn insert_category(user_id: Uuid, category: InsertCategoryModel) -> DbQueryW
             TransactionCategoriesIden::CategoryType,
             TransactionCategoriesIden::UserId,
         ])
-        .values_panic([
-            category.category.into(),
-            category.icon.into(),
-            category.category_type.into(),
-            user_id.into(),
-        ])
+        .select_from(row)
+        .expect("category insert columns match the select")
         .returning_col(TransactionCategoriesIden::Id)
         .build_sqlx(PostgresQueryBuilder)
         .into()
+}
+
+fn visible_category_type(type_id: i32, user_id: Uuid) -> sea_query::Condition {
+    sea_query::Condition::all()
+        .add(
+            Expr::col((
+                TransactionCategoryTypeIden::Table,
+                TransactionCategoryTypeIden::Id,
+            ))
+            .eq(type_id),
+        )
+        .add(
+            Expr::col((
+                TransactionCategoryTypeIden::Table,
+                TransactionCategoryTypeIden::UserId,
+            ))
+            .eq(user_id)
+            .or(Expr::col((
+                TransactionCategoryTypeIden::Table,
+                TransactionCategoryTypeIden::UserId,
+            ))
+            .is_null()),
+        )
 }
 
 #[macros::named_query]
@@ -244,6 +285,13 @@ pub fn update_category(
         )
         .and_where(Expr::col(TransactionCategoriesIden::Id).eq(category_id))
         .and_where(Expr::col(TransactionCategoriesIden::UserId).eq(user_id))
+        .and_where(Expr::exists(
+            Query::select()
+                .expr(Expr::val(1))
+                .from(TransactionCategoryTypeIden::Table)
+                .cond_where(visible_category_type(updates.category_type, user_id))
+                .to_owned(),
+        ))
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }

@@ -162,6 +162,14 @@ impl AiActionService {
 
         let datetime = parse_datetime_or_now(params.date.as_deref())?;
 
+        self.asset_service
+            .check_assets_access(
+                user_id,
+                std::iter::once(params.asset_id)
+                    .chain(params.currency_asset_id)
+                    .collect(),
+            )
+            .await?;
         let asset = self.asset_service.get_asset(params.asset_id).await?;
 
         let currency = match params.currency_asset_id {

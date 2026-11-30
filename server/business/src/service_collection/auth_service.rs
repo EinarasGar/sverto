@@ -9,9 +9,18 @@ use dal::{
 
 #[mockall_double::double]
 use dal::database_context::MyraDb;
+use dal::models::api_token_models::ApiTokenModel;
+use dal::queries::api_token_queries;
+use dal::query_params::get_api_tokens_params::GetApiTokensParams;
+
+use crate::dtos::api_token_dto::{ApiTokenDto, CreatedApiTokenDto};
+use crate::dtos::not_found_error_dto::BusinessNotFoundError;
 
 #[cfg(any(feature = "database", feature = "clerk"))]
 use crate::dtos::{auth_dto::ClaimsDto, user_role_dto::UserRoleEnumDto};
+
+#[cfg(feature = "clerk")]
+use crate::dtos::oauth_protected_resource_dto::OAuthProtectedResourceDto;
 
 #[cfg(feature = "database")]
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
@@ -94,12 +103,6 @@ impl AuthService {
         URL_SAFE_NO_PAD.encode(bytes)
     }
 
-    pub fn hash_token(token: &str) -> String {
-        use sha2::{Digest, Sha256};
-        let hash = Sha256::digest(token.as_bytes());
-        hash.iter().map(|b| format!("{:02x}", b)).collect()
-    }
-
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
     pub async fn create_refresh_token(
         &self,
@@ -123,9 +126,10 @@ impl AuthService {
         &self,
         raw_token: &str,
     ) -> anyhow::Result<(String, String, time::OffsetDateTime)> {
-        let token_hash = Self::hash_token(raw_token);
-
-        let query = user_queries::get_refresh_token_by_hash(token_hash);
+        // Deleting the row is what consumes the token: of two overlapping
+        // refreshes only one gets it back, so only one replacement is issued.
+        self.db_context.start_transaction().await?;
+        let query = user_queries::delete_refresh_token(Self::hash_token(raw_token));
         let stored = self
             .db_context
             .fetch_optional::<RefreshTokenModel>(query)
@@ -133,17 +137,11 @@ impl AuthService {
             .ok_or(RefreshTokenError::Invalid)?;
 
         if stored.expires_at < time::OffsetDateTime::now_utc() {
-            let del_query = user_queries::delete_refresh_token_by_id(stored.id);
-            self.db_context.execute(del_query).await?;
+            self.db_context.commit_transaction().await?;
             return Err(RefreshTokenError::Expired.into());
         }
 
         let access_token = self.issue_access_token(stored.user_id).await?;
-
-        self.db_context.start_transaction().await?;
-        let del_query = user_queries::delete_refresh_token_by_id(stored.id);
-        self.db_context.execute(del_query).await?;
-
         let (new_raw_token, new_expires_at) = self.create_refresh_token(stored.user_id).await?;
         self.db_context.commit_transaction().await?;
 
@@ -316,18 +314,94 @@ impl AuthService {
 
     #[tracing::instrument(level = "debug", skip_all)]
     pub async fn verify_clerk_token(&self, token: String) -> anyhow::Result<ClaimsDto> {
+        let (header, claims) = self.verified_clerk_jwt(&token).await?;
+        // Clerk signs OAuth access tokens, OIDC ID tokens and JWT-template
+        // tokens with the same instance key. Only this header category marks a
+        // session token; anything else must not be accepted as a user session.
+        anyhow::ensure!(
+            header["cat"].as_str() == Some(CLERK_SESSION_TOKEN_CATEGORY),
+            "Token is not a Clerk session token"
+        );
+        anyhow::ensure!(
+            claims["sts"].as_str() != Some("pending"),
+            "Clerk session has pending tasks"
+        );
+        self.claims_for(&claims).await
+    }
+
+    #[tracing::instrument(level = "debug", skip_all)]
+    pub async fn verify_clerk_oauth_token(&self, token: String) -> anyhow::Result<ClaimsDto> {
+        let (header, claims) = self.verified_clerk_jwt(&token).await?;
+        anyhow::ensure!(
+            is_oauth_access_token(&header),
+            "Token is not an OAuth access token"
+        );
+
+        let resource = mcp_resource_url()?;
+        let issued_for_resource = match &claims["aud"] {
+            serde_json::Value::String(audience) => *audience == resource,
+            serde_json::Value::Array(audiences) => audiences
+                .iter()
+                .any(|audience| audience.as_str() == Some(resource.as_str())),
+            _ => false,
+        };
+        anyhow::ensure!(
+            issued_for_resource,
+            "OAuth access token audience {} does not include {resource}",
+            claims["aud"]
+        );
+
+        self.claims_for(&claims).await
+    }
+
+    pub fn oauth_protected_resource() -> anyhow::Result<OAuthProtectedResourceDto> {
+        let publishable_key = std::env::var("CLERK_PUBLISHABLE_KEY")
+            .map_err(|_| anyhow::anyhow!("CLERK_PUBLISHABLE_KEY not set"))?;
+        let resource = mcp_resource_url()?;
+
+        use base64::Engine;
+        let encoded_host = publishable_key
+            .strip_prefix("pk_test_")
+            .or_else(|| publishable_key.strip_prefix("pk_live_"))
+            .ok_or_else(|| anyhow::anyhow!("CLERK_PUBLISHABLE_KEY is not a publishable key"))?
+            .trim_end_matches('=')
+            .replace('-', "+")
+            .replace('_', "/");
+        let decoded = base64::engine::general_purpose::STANDARD_NO_PAD
+            .decode(encoded_host)
+            .map_err(|e| anyhow::anyhow!("Failed to decode CLERK_PUBLISHABLE_KEY: {}", e))?;
+        let frontend_api_host = String::from_utf8(decoded)?;
+        let frontend_api_host = frontend_api_host
+            .strip_suffix('$')
+            .ok_or_else(|| anyhow::anyhow!("CLERK_PUBLISHABLE_KEY has no Frontend API host"))?;
+
+        let path_start = resource
+            .find("://")
+            .and_then(|scheme_end| {
+                resource[scheme_end + 3..]
+                    .find('/')
+                    .map(|path| scheme_end + 3 + path)
+            })
+            .unwrap_or(resource.len());
+        let (origin, path) = resource.split_at(path_start);
+
+        Ok(OAuthProtectedResourceDto {
+            metadata_url: format!("{origin}/.well-known/oauth-protected-resource{path}"),
+            authorization_server: format!("https://{frontend_api_host}"),
+            resource,
+        })
+    }
+
+    async fn verified_clerk_jwt(
+        &self,
+        token: &str,
+    ) -> anyhow::Result<(serde_json::Value, serde_json::Value)> {
         use jsonwebtoken::{Algorithm, DecodingKey};
-
-        let jwks = self.get_jwks().await?;
-
-        let keys = jwks["keys"]
-            .as_array()
-            .ok_or_else(|| anyhow::anyhow!("Invalid JWKS format"))?;
 
         // Clerk added non-string fields (oiat) to JWT headers, which breaks
         // jsonwebtoken::decode_header()'s HashMap<String, String> extras.
         use base64::Engine;
-        let header_json: serde_json::Value = {
+        let header: serde_json::Value = {
             let segment = token
                 .split('.')
                 .next()
@@ -338,12 +412,17 @@ impl AuthService {
             serde_json::from_slice(&bytes)
                 .map_err(|e| anyhow::anyhow!("Failed to parse JWT header: {}", e))?
         };
-        let kid = header_json.get("kid").and_then(|v| v.as_str());
+        let kid = header.get("kid").and_then(|v| v.as_str());
+
+        let jwks = self.get_jwks().await?;
+        let keys = jwks["keys"]
+            .as_array()
+            .ok_or_else(|| anyhow::anyhow!("Invalid JWKS format"))?;
 
         let key = if let Some(kid) = kid {
             keys.iter()
                 .find(|k| k["kid"].as_str() == Some(kid))
-                .ok_or_else(|| anyhow::anyhow!("No matching key found for kid: {}", kid))?
+                .ok_or_else(|| anyhow::anyhow!("No matching key found for the token's kid"))?
         } else {
             keys.first()
                 .ok_or_else(|| anyhow::anyhow!("No keys in JWKS"))?
@@ -387,7 +466,17 @@ impl AuthService {
         if exp < now {
             return Err(anyhow::anyhow!("Clerk token expired"));
         }
+        if let Some(not_before) = claims["nbf"].as_f64() {
+            anyhow::ensure!(
+                not_before <= (now + CLERK_CLOCK_SKEW_SECS) as f64,
+                "Clerk token is not valid yet"
+            );
+        }
 
+        Ok((header, claims))
+    }
+
+    async fn claims_for(&self, claims: &serde_json::Value) -> anyhow::Result<ClaimsDto> {
         let clerk_user_id = claims["sub"]
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("Missing 'sub' claim in Clerk token"))?
@@ -411,9 +500,30 @@ impl AuthService {
     }
 }
 
+#[cfg(feature = "clerk")]
+const CLERK_SESSION_TOKEN_CATEGORY: &str = "cl_B7d4PD111AAA";
+
+#[cfg(feature = "clerk")]
+const CLERK_CLOCK_SKEW_SECS: u64 = 5;
+
+#[cfg(feature = "clerk")]
+fn is_oauth_access_token(header: &serde_json::Value) -> bool {
+    header["typ"].as_str().is_some_and(|typ| {
+        typ.eq_ignore_ascii_case("at+jwt") || typ.eq_ignore_ascii_case("application/at+jwt")
+    })
+}
+
+#[cfg(feature = "clerk")]
+fn mcp_resource_url() -> anyhow::Result<String> {
+    match std::env::var("MCP_RESOURCE_URL") {
+        Ok(url) if !url.is_empty() => Ok(url),
+        _ => Err(anyhow::anyhow!("MCP_RESOURCE_URL not set")),
+    }
+}
+
 #[cfg(feature = "noauth")]
 pub struct AuthService {
-    _db_context: MyraDb,
+    db_context: MyraDb,
 }
 
 #[cfg(feature = "noauth")]
@@ -424,7 +534,79 @@ impl AuthService {
             "authentication disabled, all requests accepted without verification"
         );
         Self {
-            _db_context: providers.db.clone(),
+            db_context: providers.db.clone(),
         }
+    }
+}
+
+const API_TOKEN_PREFIX: &str = "svt_";
+
+impl AuthService {
+    pub fn hash_token(token: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let hash = Sha256::digest(token.as_bytes());
+        hash.iter().map(|b| format!("{:02x}", b)).collect()
+    }
+
+    pub fn is_api_token(bearer: &str) -> bool {
+        bearer.starts_with(API_TOKEN_PREFIX)
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn create_api_token(
+        &self,
+        user_id: uuid::Uuid,
+        name: String,
+    ) -> anyhow::Result<CreatedApiTokenDto> {
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use base64::Engine;
+        use rand::RngExt;
+
+        let mut bytes = [0u8; 32];
+        rand::rng().fill(&mut bytes);
+        let secret = format!("{API_TOKEN_PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes));
+
+        let query = api_token_queries::insert_api_token(user_id, name, Self::hash_token(&secret));
+        let model = self.db_context.fetch_one::<ApiTokenModel>(query).await?;
+
+        Ok(CreatedApiTokenDto {
+            token: model.into(),
+            secret,
+        })
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn list_api_tokens(&self, user_id: uuid::Uuid) -> anyhow::Result<Vec<ApiTokenDto>> {
+        let query = api_token_queries::get_api_tokens(GetApiTokensParams::all(user_id));
+        let models = self.db_context.fetch_all::<ApiTokenModel>(query).await?;
+        Ok(models.into_iter().map(ApiTokenDto::from).collect())
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id, token_id = %token_id))]
+    pub async fn delete_api_token(
+        &self,
+        user_id: uuid::Uuid,
+        token_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        let query = api_token_queries::delete_api_token(user_id, token_id);
+        if self.db_context.execute_with_rows_affected(query).await? == 0 {
+            return Err(BusinessNotFoundError {
+                message: "API token not found".to_string(),
+            }
+            .into());
+        }
+        Ok(())
+    }
+
+    #[tracing::instrument(level = "debug", skip_all)]
+    pub async fn resolve_api_token_user(&self, secret: &str) -> anyhow::Result<Option<uuid::Uuid>> {
+        let query = api_token_queries::get_api_tokens(GetApiTokensParams::by_hash(
+            Self::hash_token(secret),
+        ));
+        let model = self
+            .db_context
+            .fetch_optional::<ApiTokenModel>(query)
+            .await?;
+        Ok(model.map(|token| token.user_id))
     }
 }

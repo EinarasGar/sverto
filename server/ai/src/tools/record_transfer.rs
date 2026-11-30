@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for RecordTransferTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Move money (cash) or an asset between TWO of the user's OWN accounts (e.g. a pension contribution, a mortgage payment from a current account, or moving savings between accounts). Use transfer_kind 'cash' to move a currency amount, or 'asset' to move units of a held asset. This is NOT a buy or sell: to buy or sell an asset use record_asset_trade; to record spending or income use create_transaction. Resolve account_ids via list_accounts and asset_id via search_assets before calling. Call this tool directly when the user describes a transfer — the UI shows an Accept/Reject card for the user to confirm, so do NOT ask for confirmation in chat.".to_string()
+        "Move money (cash) or an asset between TWO of the user's OWN accounts (e.g. a pension contribution, a mortgage payment from a current account, or moving savings between accounts). Use transfer_kind 'cash' to move a currency amount, or 'asset' to move units of a held asset. This is NOT a buy or sell: to buy or sell an asset use record_asset_trade; to record spending or income use create_transaction. Resolve account_ids via list_accounts and asset_id via search_assets before calling.".to_string()
     }
 
     fn parameters(&self) -> Value {

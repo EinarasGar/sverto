@@ -3,6 +3,7 @@ mod value_types;
 
 pub mod accounts;
 pub mod ai;
+pub mod api_tokens;
 pub mod assets;
 pub mod base_models;
 pub mod categories;
