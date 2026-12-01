@@ -1,7 +1,7 @@
-// Plays the Myra chat through its scenes once, the first time it is on screen. The stylesheet
-// plays a scene from the moment it is shown; this gives each scene its time, then shows the next,
-// fills the stepper's line, and stops on the last scene. Without this script the chat shows a
-// finished scene and the stepper still switches between them.
+// Plays the Myra chat through its scenes while it is on screen, over and over until the visitor
+// pauses it or picks a scene. The stylesheet plays a scene from the moment it is shown; this gives
+// each scene its time, then shows the next and fills the stepper's line. Without this script the
+// chat shows a finished scene and the stepper still switches between them.
 
 export function playChat(figure: HTMLElement) {
   const stepper = figure.querySelector<HTMLElement>(".steps")
@@ -15,7 +15,6 @@ export function playChat(figure: HTMLElement) {
   let visible = false
   let started = 0
   let frame = 0
-  let ended = false
 
   // The stylesheet's animations start when `data-live` arrives, so taking it away and
   // putting it back plays the scene from its first moment.
@@ -34,13 +33,8 @@ export function playChat(figure: HTMLElement) {
     const done = Math.min((now - started) / (lengths[index] ?? 1), 1)
     figure.style.setProperty("--progress", done.toFixed(4))
     if (done === 1) {
-      const next = radios[index + 1]
-      if (!next) {
-        ended = true
-        setWanted(false)
-        return
-      }
-      next.checked = true
+      const next = radios[(index + 1) % radios.length]
+      if (next) next.checked = true
       started = now
     }
     schedule()
@@ -61,17 +55,12 @@ export function playChat(figure: HTMLElement) {
   // a change, because picking the scene already on screen should hold it there too.
   stepper.addEventListener("click", (event) => {
     if (!(event.target instanceof HTMLInputElement)) return
-    ended = false
     setWanted(false)
   })
 
   toggle.addEventListener("click", () => {
     setWanted(!wanted)
-    if (wanted) {
-      if (ended && radios[0]) radios[0].checked = true
-      ended = false
-      replay(performance.now())
-    }
+    if (wanted) replay(performance.now())
     schedule()
   })
 

@@ -1,6 +1,7 @@
 import { $ } from "bun"
 import { existsSync, mkdirSync, rmSync } from "node:fs"
 import { homedir } from "node:os"
+import { chromium, type Page } from "playwright"
 
 const SHOTS = import.meta.dir
 const ROOT = `${SHOTS}/../../..`
@@ -37,6 +38,7 @@ interface Driver {
   hideKeyboard(): Promise<void>
   fresh(): Promise<void>
   png(): Promise<Buffer>
+  appearance(dark: boolean): Promise<void>
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -98,6 +100,10 @@ function android(serial: string, display: () => string | undefined): Driver {
       const d = display()
       return pngFrom((await adb("exec-out", "screencap", "-p", ...(d ? ["-d", d] : []))).stdout)
     },
+    async appearance(dark) {
+      await adb("shell", "cmd", "uimode", "night", dark ? "yes" : "no")
+      await sleep(3000)
+    },
   }
 }
 
@@ -152,6 +158,10 @@ function ios(udid: string, developerDir: string, display: () => string | undefin
       const d = display()
       await $`xcrun simctl io ${udid} screenshot ${d ? [`--display=${d}`] : []} ${file}`.env(env(developerDir)).quiet()
       return Buffer.from(await Bun.file(file).arrayBuffer())
+    },
+    async appearance(dark) {
+      await $`xcrun simctl ui ${udid} appearance ${dark ? "dark" : "light"}`.env(env(developerDir)).quiet()
+      await sleep(3000)
     },
   }
   return driver
@@ -346,6 +356,16 @@ async function walk(c: Config, d: Driver) {
       await fresh()
       await tap(d, "ALL", { exact: true })
     })
+    if (c.device === "phone")
+      try {
+        await shot("portfolio-top-light", async () => {
+          await d.appearance(false)
+          await fresh()
+          await tap(d, "1Y", { exact: true })
+        })
+      } finally {
+        await d.appearance(true)
+      }
   } else {
     await shot("two-pane-portfolio", async () => {
       await fresh()
@@ -536,9 +556,104 @@ async function duo(udid: string, developerDir: string, ...args: string[]) {
   await sleep(4000)
 }
 
+type WebShot = { name: string; path: string; dark: boolean; width: number; height: number; steps: (page: Page) => Promise<void> }
+
+const pickYear = async (page: Page) => {
+  await page.getByText("1Y", { exact: true }).first().click()
+  await page.getByText(/over 365 days/).first().waitFor()
+}
+
+const WEB_SHOTS: WebShot[] = [
+  ...[true, false].map((dark) => ({
+    name: `portfolio-${dark ? "dark" : "light"}`,
+    path: "/portfolio",
+    dark,
+    width: 1280,
+    height: 660,
+    steps: pickYear,
+  })),
+  {
+    name: "transactions",
+    path: "/transactions",
+    dark: true,
+    width: 1440,
+    height: 1000,
+    steps: (page) => page.getByText("Today", { exact: true }).first().waitFor(),
+  },
+  {
+    name: "holding",
+    path: "/portfolio",
+    dark: true,
+    width: 1440,
+    height: 1000,
+    steps: async (page) => {
+      await page.getByText("VWRP.LSE", { exact: true }).first().click()
+      await page.getByRole("heading", { name: "Positions" }).waitFor()
+      await pickYear(page)
+    },
+  },
+]
+
+async function captureWeb() {
+  const dir = `${RAW}/web`
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } })
+  const port = probe.port
+  probe.stop(true)
+  const url = `http://localhost:${port}`
+  // Its own Vite on a free port, so a running `make web-run` is left alone; /api goes to SERVER_PORT, the shots backend.
+  const vite = Bun.spawn([`${ROOT}/web/node_modules/.bin/vite`, "--port", `${port}`], { cwd: `${ROOT}/web`, stdout: "ignore", stderr: "ignore" })
+  const browser = await chromium.launch()
+  try {
+    for (let i = 0; !(await fetch(url).then((r) => r.ok, () => false)); i++) {
+      if (i === 60) throw new Error("the web dev server did not start")
+      await sleep(1000)
+    }
+    for (const s of WEB_SHOTS) {
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const context = await browser.newContext({
+          viewport: { width: s.width, height: s.height },
+          deviceScaleFactor: 1.5,
+          colorScheme: s.dark ? "dark" : "light",
+        })
+        try {
+          const page = await context.newPage()
+          await page.goto(`${url}${s.path}`)
+          await page.waitForLoadState("networkidle")
+          await s.steps(page)
+          await page.mouse.move(1, 1)
+          let last = await page.screenshot()
+          for (let i = 0; i < 15; i++) {
+            await sleep(700)
+            const next = await page.screenshot()
+            if (next.equals(last)) break
+            last = next
+          }
+          await Bun.write(`${dir}/${s.name}.png`, last)
+          console.log(`  web/${s.name}`)
+          break
+        } catch (e) {
+          console.log(`  ${attempt === 1 ? "retrying" : "MISSED"} web/${s.name}: ${(e as Error).message}`)
+          if (attempt === 2) missed.push(`web/${s.name}: ${(e as Error).message}`)
+        } finally {
+          await context.close()
+        }
+      }
+    }
+  } finally {
+    await browser.close()
+    vite.kill()
+  }
+}
+
 const only = process.argv.slice(2)
 const selected = CONFIGS.filter((c) => only.length === 0 || only.includes(c.id))
 mkdirSync(RAW, { recursive: true })
+if (only.length === 0 || only.includes("web")) {
+  console.log("Capturing web")
+  await captureWeb()
+}
 for (const platform of ["android", "ios"] as Platform[]) {
   // The iPad's UI-testing agent fails to start right after the iPhone's session on the same iOS runtime, so it goes first.
   for (const device of (platform === "ios" ? ["tablet", "phone", "fold"] : ["phone", "tablet", "fold"]) as Device[]) {

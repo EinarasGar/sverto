@@ -1,0 +1,5 @@
+Connect your own scripts and AI assistants to Sverto.
+
+• New in Settings: API tokens. Create one for a script or an AI assistant, copy it once and revoke it any time
+• The same screen shows Sverto's MCP server URL, so an assistant that supports MCP, such as Claude, can read and update your ledger
+• Recently added: tablet and foldable layouts, quick upload for photos, PDFs and receipts, and properties with linked loans

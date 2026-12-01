@@ -1,6 +1,6 @@
-// Plays the lots table through its dates once, the first time it is on screen: prices and values
-// move between the steps, and a lot is added or closed as each step is reached. Before and after,
-// and without this script, the table shows its last day.
+// Plays the lots table through its dates while it is on screen, over and over until the visitor
+// pauses it or picks a step: prices and values move between the steps, and a lot is added or
+// closed as each step is reached. Without this script the table shows its last day.
 
 import { formatDay } from "./day"
 import { formatFigure, type FigureKind } from "./money"
@@ -9,6 +9,7 @@ const SEGMENT = 3600
 const SEEK = 700
 const REWIND = 900
 const START_HOLD = 900
+const END_HOLD = 2400
 
 function numbers(list: string | undefined): number[] {
   return list ? list.split(" ").map(Number) : []
@@ -113,7 +114,7 @@ export function playLots(figure: HTMLElement) {
       } else {
         playing = true
         time = Math.min(time + elapsed / SEGMENT, last)
-        if (time >= last) setWanted(false)
+        if (time >= last) holdUntil = now + END_HOLD
       }
     }
 

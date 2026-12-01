@@ -67,7 +67,7 @@ const PHONES: (Capture & { name: string })[] = [
   },
   {
     name: "Android",
-    alt: "The Sverto Android app: net worth, a one-month chart and a list of holdings.",
+    alt: "The Sverto Android app: net worth, a one-year chart and a list of holdings.",
     width: 640,
     height: 1436,
     sizes: PHONE_SIZES,

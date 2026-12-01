@@ -1,6 +1,6 @@
-// Plays the ledger beside its net worth line once, the first time it is on screen: days pass, an
-// entry lands in the list and the line takes that day's value. Before and after, and without this
-// script, the figure shows the whole ledger and the whole line.
+// Plays the ledger beside its net worth line while it is on screen, over and over until the
+// visitor pauses it: days pass, an entry lands in the list and the line takes that day's value.
+// Without this script the figure shows the whole ledger and the whole line.
 
 import { addDays, formatDay } from "./day"
 import { formatMoney, money } from "./money"
@@ -9,6 +9,7 @@ const DAY = 85
 const LANDING = 750
 const REWIND = 900
 const START_HOLD = 900
+const END_HOLD = 2400
 
 export function playWorth(figure: HTMLElement) {
   const toggle = figure.querySelector<HTMLButtonElement>(".steps__play")
@@ -104,7 +105,7 @@ export function playWorth(figure: HTMLElement) {
           holdUntil = now + REWIND + START_HOLD
         } else {
           clock = Math.min(clock + elapsed, total)
-          if (clock >= total) setWanted(false)
+          if (clock >= total) holdUntil = now + END_HOLD
         }
       }
       at = reached()

@@ -640,7 +640,7 @@ import-db: ## Import database data from db_dump.sql (truncates existing data fir
 
 # Store screenshots
 .PHONY: store-shots
-store-shots: ## Capture every device from a fresh demo database (myra_shots; the backend is pointed back at the dev database afterwards) and render the store screenshots into marketing/app-stores/. only="android-phone ios-duo-open ..." captures just those configurations
+store-shots: ## Capture the web app and every device from a fresh demo database (myra_shots; the backend is pointed back at the dev database afterwards) and render the store, readme and landing screenshots. only="web android-phone ios-duo-open ..." captures just those configurations
 	@SERVER_PORT=$(SERVER_PORT) POSTGRES_PORT=$(POSTGRES_PORT) POSTGRES_USER=$(POSTGRES_USER) POSTGRES_PASSWORD=$(POSTGRES_PASSWORD) POSTGRES_DB=$(POSTGRES_DB) \
 		marketing/app-stores/shots/run.sh $(only)
 

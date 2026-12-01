@@ -83,7 +83,7 @@
       "layout": "hero",
       "frame": "iphone",
       "captures": ["ios-iphone", "android-phone"],
-      "web": "marketing/landing/src/assets/shots/web-dark-1920.webp"
+      "web": "web/portfolio-dark"
     }
   },
   "shots": [
@@ -690,5 +690,29 @@
       "subhead": "",
       "placement": "upright"
     }
+  ],
+  "resized": [
+    { "from": "web/portfolio-light", "to": "marketing/landing/public/shots/web-light.png", "width": 1280 },
+    { "from": "web/portfolio-light", "to": "marketing/landing/src/assets/shots/web-light-800.webp", "width": 800 },
+    { "from": "web/portfolio-light", "to": "marketing/landing/src/assets/shots/web-light-1280.webp", "width": 1280 },
+    { "from": "web/portfolio-light", "to": "marketing/landing/src/assets/shots/web-light-1920.webp", "width": 1920 },
+    { "from": "web/portfolio-dark", "to": "marketing/landing/public/shots/web-dark.png", "width": 1280 },
+    { "from": "web/portfolio-dark", "to": "marketing/landing/src/assets/shots/web-dark-800.webp", "width": 800 },
+    { "from": "web/portfolio-dark", "to": "marketing/landing/src/assets/shots/web-dark-1280.webp", "width": 1280 },
+    { "from": "web/portfolio-dark", "to": "marketing/landing/src/assets/shots/web-dark-1920.webp", "width": 1920 },
+    { "from": "ios-iphone/portfolio-top-light", "to": "marketing/landing/public/shots/ios-light.png", "width": 640 },
+    { "from": "ios-iphone/portfolio-top-light", "to": "marketing/landing/src/assets/shots/ios-light-320.webp", "width": 320 },
+    { "from": "ios-iphone/portfolio-top-light", "to": "marketing/landing/src/assets/shots/ios-light-640.webp", "width": 640 },
+    { "from": "ios-iphone/portfolio-top", "to": "marketing/landing/public/shots/ios-dark.png", "width": 640 },
+    { "from": "ios-iphone/portfolio-top", "to": "marketing/landing/src/assets/shots/ios-dark-320.webp", "width": 320 },
+    { "from": "ios-iphone/portfolio-top", "to": "marketing/landing/src/assets/shots/ios-dark-640.webp", "width": 640 },
+    { "from": "android-phone/portfolio-top-light", "to": "marketing/landing/public/shots/phone-light.png", "width": 640 },
+    { "from": "android-phone/portfolio-top-light", "to": "marketing/landing/src/assets/shots/phone-light-320.webp", "width": 320 },
+    { "from": "android-phone/portfolio-top-light", "to": "marketing/landing/src/assets/shots/phone-light-640.webp", "width": 640 },
+    { "from": "android-phone/portfolio-top", "to": "marketing/landing/public/shots/phone-dark.png", "width": 640 },
+    { "from": "android-phone/portfolio-top", "to": "marketing/landing/src/assets/shots/phone-dark-320.webp", "width": 320 },
+    { "from": "android-phone/portfolio-top", "to": "marketing/landing/src/assets/shots/phone-dark-640.webp", "width": 640 },
+    { "from": "web/transactions", "to": ".github/assets/web-transactions.png", "width": 1920 },
+    { "from": "web/holding", "to": ".github/assets/web-holding.png", "width": 1920 }
   ]
 }
