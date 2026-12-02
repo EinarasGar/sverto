@@ -1,5 +1,7 @@
 use dal::enums::transaction_types::DatabaseTransactionTypes;
-use dal::models::import_models::{ImportFeeType, ImportParsedLegModel, ImportSessionSummaryModel};
+use dal::models::import_models::{
+    ImportFeeType, ImportLineClassificationModel, ImportParsedLegModel, ImportSessionSummaryModel,
+};
 use rust_decimal::Decimal;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -62,6 +64,7 @@ pub struct ImportParsedLineDto {
     pub description: Option<String>,
     pub related_asset_ref: Option<String>,
     pub external_id: Option<String>,
+    pub counterparty: Option<String>,
     pub legs: Vec<ImportParsedLegDto>,
 }
 
@@ -142,7 +145,19 @@ impl TryFrom<DatabaseTransactionTypes> for ImportLineTypeDto {
 
 #[derive(Debug, PartialEq)]
 pub struct ImportLineTypingDto {
+    pub line_id: Uuid,
     pub line_type: ImportLineTypeDto,
     pub category_id: Option<i32>,
-    pub line_ids: Vec<Uuid>,
+    pub counterparty: Option<String>,
+}
+
+impl From<ImportLineTypingDto> for ImportLineClassificationModel {
+    fn from(value: ImportLineTypingDto) -> Self {
+        Self {
+            parsed_line_id: value.line_id,
+            type_id: value.line_type.into(),
+            category_id: value.category_id,
+            counterparty: value.counterparty,
+        }
+    }
 }

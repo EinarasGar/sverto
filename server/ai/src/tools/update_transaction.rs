@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::ToolError;
 use crate::action_provider::AiActionProvider;
-use crate::models::action::UpdateTransactionParams;
+use crate::models::action::{CounterpartyEdit, UpdateTransactionParams};
 use crate::models::tool_output::UpdateTransactionArgs;
 use rig::tool::{Tool, ToolContext, ToolExecutionError};
 use serde_json::{json, Value};
@@ -26,7 +26,7 @@ impl<A: AiActionProvider> Tool for UpdateTransactionTool<A> {
     type Output = Value;
 
     fn description(&self) -> String {
-        "Edit an existing transaction. The date can be changed for ANY transaction type. Description, amount, and category can ONLY be changed on ordinary income/expense (regular) transactions; for other types (trades, transfers, dividends, fees, etc.) those fields are fixed — to change them, delete the transaction and re-record it with the matching tool. Resolve the transaction_id from a prior query_transactions call, and category_id via search_categories.".to_string()
+        "Edit an existing transaction. The date can be changed for ANY transaction type. Description, amount, and category can ONLY be changed on ordinary income/expense (regular) transactions. The counterparty (who the money or asset came from or went to) can ONLY be set or removed on cash or asset transfers in or out. Anything else on other types (trades, transfers, dividends, fees, etc.) is fixed — to change it, delete the transaction and re-record it with the matching tool. Resolve the transaction_id from a prior query_transactions call, and category_id via search_categories.".to_string()
     }
 
     fn parameters(&self) -> Value {
@@ -52,6 +52,10 @@ impl<A: AiActionProvider> Tool for UpdateTransactionTool<A> {
                 "category_id": {
                     "type": "integer",
                     "description": "Optional. New category ID. Only applies to ordinary income/expense (regular) transactions. Use search_categories to resolve."
+                },
+                "counterparty": {
+                    "type": "string",
+                    "description": "Optional. The person or organisation the money or asset came from or went to. Only applies to cash_transfer_in, cash_transfer_out, asset_transfer_in and asset_transfer_out. Omit it to leave the counterparty as it is, pass a name to set it, or pass an empty string \"\" to remove it."
                 }
             },
             "required": ["transaction_id"]
@@ -79,6 +83,11 @@ impl<A: AiActionProvider> Tool for UpdateTransactionTool<A> {
             description: args.description.filter(|s| !s.is_empty()),
             amount: args.amount,
             category_id: args.category_id,
+            counterparty: match args.counterparty.as_deref().map(str::trim) {
+                None => CounterpartyEdit::Keep,
+                Some("") => CounterpartyEdit::Clear,
+                Some(name) => CounterpartyEdit::Set(name.to_string()),
+            },
         };
 
         let result = self

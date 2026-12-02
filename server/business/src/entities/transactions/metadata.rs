@@ -6,6 +6,7 @@ use uuid::Uuid;
 pub enum MetadataField {
     Description(Option<String>),
     Dividends(Option<i32>),
+    Counterparty(Option<String>),
 }
 
 #[derive(Debug, Clone)]
@@ -20,5 +21,6 @@ bitflags! {
     pub struct MetadataKinds: u8 {
         const DESCRIPTIONS = 1 << 0;
         const DIVIDENDS = 1 << 1;
+        const COUNTERPARTIES = 1 << 2;
     }
 }

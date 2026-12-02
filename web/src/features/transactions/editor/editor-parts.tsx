@@ -100,6 +100,7 @@ export function EditorFormWithReferences({
 
   return (
     <EditorForm
+      userId={userId}
       isNew={isNew}
       view={view}
       draft={draft}

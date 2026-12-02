@@ -1,3 +1,5 @@
+import { COUNTERPARTY_LABELS } from "@/lib/domain/transaction-types"
+
 import type { ProposalPart } from "./types"
 import { asRecord, humanise, toNumber } from "./values"
 
@@ -138,7 +140,7 @@ export function toProposalView(proposal: ProposalPart): ProposalView {
     .filter(([, value]) => value !== null && value !== undefined)
     .map(([key, value]) => ({
       key,
-      label: FIELD_LABELS[key] ?? humanise(key),
+      label: labelOf(key, args),
       value: toFieldValue(key, value, assetId),
     }))
 
@@ -154,6 +156,17 @@ export function toProposalView(proposal: ProposalPart): ProposalView {
     extras: ranked.filter((field) => rankOf(field.key) >= HEADLINE_KEYS.length),
     destructive: DESTRUCTIVE_TOOLS.has(proposal.name),
   }
+}
+
+function labelOf(key: string, args: Record<string, unknown>): string {
+  if (key === "counterparty") {
+    const direction =
+      typeof args.direction === "string" ? args.direction.toLowerCase() : null
+    if (direction === "in") return COUNTERPARTY_LABELS.from
+    if (direction === "out") return COUNTERPARTY_LABELS.to
+    return "Other party"
+  }
+  return FIELD_LABELS[key] ?? humanise(key)
 }
 
 function toFieldValue(

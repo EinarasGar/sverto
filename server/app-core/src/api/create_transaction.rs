@@ -4,6 +4,7 @@ use shared::view_models::assets::base_models::asset_id::RequiredAssetId;
 use shared::view_models::transactions::add_individual_transaction::AddIndividualTransactionRequestViewModel;
 use shared::view_models::transactions::base_models::account_asset_entry::AccountAssetEntryViewModel;
 use shared::view_models::transactions::base_models::category_id::RequiredCategoryId;
+use shared::view_models::transactions::base_models::counterparty::Counterparty;
 use shared::view_models::transactions::base_models::description::Description;
 use shared::view_models::transactions::base_models::transaction_base::TransactionBaseWithEntries;
 use shared::view_models::transactions::transaction_types::{
@@ -74,6 +75,7 @@ pub fn build_transaction(
                 r#type: Default::default(),
                 base,
                 entry: primary_entry,
+                counterparty: counterparty(input.counterparty),
             })
         }
         "cash_transfer_out" => {
@@ -81,6 +83,7 @@ pub fn build_transaction(
                 r#type: Default::default(),
                 base,
                 entry: primary_entry,
+                counterparty: counterparty(input.counterparty),
             })
         }
         "asset_transfer_in" => {
@@ -88,6 +91,7 @@ pub fn build_transaction(
                 r#type: Default::default(),
                 base,
                 entry: primary_entry,
+                counterparty: counterparty(input.counterparty),
             })
         }
         "asset_transfer_out" => {
@@ -95,6 +99,7 @@ pub fn build_transaction(
                 r#type: Default::default(),
                 base,
                 entry: primary_entry,
+                counterparty: counterparty(input.counterparty),
             })
         }
         "cash_dividend" => {
@@ -166,6 +171,11 @@ pub fn build_transaction(
     };
 
     Ok(transaction)
+}
+
+pub(crate) fn counterparty(name: Option<String>) -> Option<Counterparty> {
+    name.filter(|name| !name.trim().is_empty())
+        .map(Counterparty::from_trusted)
 }
 
 fn secondary_entry(input: &CreateTransactionInput) -> Result<AccountAssetEntryViewModel, ApiError> {

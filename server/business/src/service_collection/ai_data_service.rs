@@ -124,7 +124,7 @@ impl AiDataService {
             account_ids,
             limit,
         };
-        let q = ai_queries::search_transactions_by_description(&dal_params);
+        let q = ai_queries::search_transactions_by_text(&dal_params);
         let rows = self.db.fetch_all::<AiTransactionSearchModel>(q).await?;
         Ok(rows.into_iter().map(to_search_result).collect())
     }
@@ -914,6 +914,7 @@ impl AiDataService {
                     date: format_rfc3339(t.date),
                     transaction_type: type_name(&t.transaction_type).to_string(),
                     description,
+                    counterparty: t.transaction_type.counterparty().cloned(),
                     amount,
                     unit: asset_tickers.get(&asset_id).cloned().unwrap_or_default(),
                     account: account_names.get(&account_id).cloned().unwrap_or_default(),
@@ -1009,6 +1010,7 @@ impl AiDataService {
             transaction_type: type_name(&dto.transaction_type).to_string(),
             date: format_rfc3339(dto.date),
             description,
+            counterparty: dto.transaction_type.counterparty().cloned(),
             entries,
         })
     }

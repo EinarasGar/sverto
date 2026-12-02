@@ -21,6 +21,7 @@ use crate::dtos::transaction_dto::{
 };
 use crate::dtos::validation_error_dto::BusinessValidationErrorDto;
 use crate::entities::connectors::provider_transaction_import::IMPORT_CATEGORY_ID;
+use crate::entities::transactions::entry_rules;
 use crate::entities::transactions::transaction_types::create_transaction_from_dto;
 
 pub struct SessionStaging {
@@ -540,6 +541,18 @@ impl SessionStaging {
             .collect()
     }
 
+    fn counterparty(&self, line: &ImportParsedLineDto) -> Option<String> {
+        let classified = self
+            .classifications
+            .get(&line.id)
+            .and_then(|classification| classification.counterparty.as_ref());
+        line.counterparty
+            .iter()
+            .chain(classified)
+            .find(|name| entry_rules::is_counterparty_name(name))
+            .cloned()
+    }
+
     fn paying_asset(&self, line: &ImportParsedLineDto, legs: &[Leg]) -> Option<i32> {
         match legs {
             [leg] if leg.kind == AssetKind::Currency && leg.quantity > Decimal::ZERO => line
@@ -658,11 +671,13 @@ impl SessionStaging {
             DatabaseTransactionTypes::CashTransferIn => {
                 TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
                     entry: single_leg(&legs, AssetKind::Currency)?.entry(),
+                    counterparty: self.counterparty(line),
                 })
             }
             DatabaseTransactionTypes::CashTransferOut => {
                 TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
                     entry: single_leg(&legs, AssetKind::Currency)?.entry(),
+                    counterparty: self.counterparty(line),
                 })
             }
             DatabaseTransactionTypes::AccountFees => {
@@ -681,11 +696,13 @@ impl SessionStaging {
             DatabaseTransactionTypes::AssetTransferIn => {
                 TransactionTypeDto::AssetTransferIn(AssetTransferInMetadataDto {
                     entry: single_leg(&legs, AssetKind::Security)?.entry(),
+                    counterparty: self.counterparty(line),
                 })
             }
             DatabaseTransactionTypes::AssetTransferOut => {
                 TransactionTypeDto::AssetTransferOut(AssetTransferOutMetadataDto {
                     entry: single_leg(&legs, AssetKind::Security)?.entry(),
+                    counterparty: self.counterparty(line),
                 })
             }
             DatabaseTransactionTypes::AssetPurchase => {
@@ -943,6 +960,7 @@ mod tests {
             description: Some(description.to_string()),
             related_asset_ref: None,
             external_id: None,
+            counterparty: None,
             legs,
         }
     }
@@ -955,6 +973,7 @@ mod tests {
             parsed_line_id: line.id,
             line_type,
             category_id: None,
+            counterparty: None,
         }
     }
 
@@ -2427,6 +2446,7 @@ mod tests {
             parsed_line_id: payment.id,
             line_type: ImportLineTypeDto::Regular,
             category_id: Some(GROCERIES),
+            counterparty: None,
         }]);
 
         let staged = first_staged(staging);
@@ -2442,5 +2462,41 @@ mod tests {
             ),
             other => panic!("expected regular, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn the_banks_counterparty_wins_over_the_classifiers() {
+        let source = Uuid::now_v7();
+        let mut sent = line(source, "Current", None, "Rent", vec![leg("GBP", "-500")]);
+        sent.counterparty = Some("Jane Doe".to_string());
+        let received = line(source, "Current", None, "From J", vec![leg("GBP", "20")]);
+        let mut staging = staging(source, vec![sent.clone(), received.clone()]);
+        staging.add_classifications(
+            [
+                (&sent, ImportLineTypeDto::CashTransferOut, "J. Doe"),
+                (&received, ImportLineTypeDto::CashTransferIn, "Jonas"),
+            ]
+            .map(|(line, line_type, name)| ImportLineClassificationDto {
+                counterparty: Some(name.to_string()),
+                ..typed(line, line_type)
+            })
+            .to_vec(),
+        );
+
+        let counterparties: Vec<Option<String>> = staging
+            .stage()
+            .unwrap()
+            .staged
+            .into_iter()
+            .map(|staged| match staged.transaction.transaction_type {
+                TransactionTypeDto::CashTransferOut(out) => out.counterparty,
+                TransactionTypeDto::CashTransferIn(r#in) => r#in.counterparty,
+                other => panic!("expected a transfer, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            counterparties,
+            vec![Some("Jane Doe".to_string()), Some("Jonas".to_string())]
+        );
     }
 }

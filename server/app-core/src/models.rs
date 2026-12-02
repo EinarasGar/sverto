@@ -52,6 +52,7 @@ pub struct TransactionListItem {
     /// balance transfer); `None` when both legs share one account or there is
     /// only one entry.
     pub secondary_account_name: Option<String>,
+    pub counterparty: Option<String>,
     pub asset_display: String,
     pub category_name: String,
     pub category_id: Option<i32>,
@@ -350,6 +351,7 @@ pub struct EditableTransaction {
     pub type_key: String,
     pub date: i64,
     pub description: String,
+    pub counterparty: String,
     pub category_id: Option<i32>,
     pub category_name: String,
     pub origin_asset_id: Option<i32>,
@@ -388,6 +390,7 @@ pub struct CreateTransactionInput {
     pub origin_asset_id: Option<i32>,
     pub category_id: Option<i32>,
     pub description: Option<String>,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -1168,6 +1171,7 @@ pub struct ImportStagedRow {
     pub type_label: String,
     pub date: i64,
     pub description: String,
+    pub counterparty: Option<String>,
     pub account_id: String,
     pub asset_id: i32,
     pub account_name: String,

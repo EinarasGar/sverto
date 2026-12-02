@@ -96,6 +96,11 @@ private struct TransactionDetailContent: View {
                         TransactionDetailRow(label: "Account", value: transaction.accountName)
                     }
                 }
+                if let counterparty = transaction.counterparty,
+                   let label = TransactionTypeConfig.forKey(apiTypeToConfigKey(transaction.transactionType)).counterpartyLabel {
+                    RowDivider()
+                    TransactionDetailRow(label: label, value: counterparty)
+                }
                 if !transaction.assetDisplay.isEmpty {
                     RowDivider()
                     TransactionDetailRow(label: "Asset", value: transaction.assetDisplay)

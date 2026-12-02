@@ -5,6 +5,7 @@ import type {
 } from "@/api"
 import { accountLabel, readableAssetLabel } from "@/lib/domain/refs"
 import {
+  counterpartySide,
   impliedUnitPrice,
   transactionTypeName,
 } from "@/lib/domain/transaction-types"
@@ -45,6 +46,31 @@ function quantityAt(
   const price = impliedUnitPrice(units, consideration)
   if (price === null) return quantity
   return `${quantity} @ ${formatMoney(price, { currency: currencyLabel })}`
+}
+
+export function counterpartyOf(
+  transaction: RequiredIdentifiableTransaction
+): string | null {
+  switch (transaction.type) {
+    case "cash_transfer_in":
+    case "cash_transfer_out":
+    case "asset_transfer_in":
+    case "asset_transfer_out": {
+      const name = transaction.counterparty?.trim() ?? ""
+      return name === "" ? null : name
+    }
+    default:
+      return null
+  }
+}
+
+function withCounterparty(
+  label: string,
+  transaction: RequiredIdentifiableTransaction
+): string {
+  const name = counterpartyOf(transaction)
+  const side = counterpartySide(transaction.type)
+  return name === null || side === null ? label : `${label} ${side} ${name}`
 }
 
 export function describeTransaction(
@@ -126,14 +152,30 @@ export function describeTransaction(
     }
     case "asset_transfer_in": {
       const asset = resolveAsset(lookup, transaction.entry.asset_id)
-      return synthesised(`Transfer in ${readableAssetLabel(asset)}`, null)
+      return synthesised(
+        withCounterparty(
+          `Transfer in ${readableAssetLabel(asset)}`,
+          transaction
+        ),
+        null
+      )
     }
     case "asset_transfer_out": {
       const asset = resolveAsset(lookup, transaction.entry.asset_id)
-      return synthesised(`Transfer out ${readableAssetLabel(asset)}`, null)
+      return synthesised(
+        withCounterparty(
+          `Transfer out ${readableAssetLabel(asset)}`,
+          transaction
+        ),
+        null
+      )
     }
     case "cash_transfer_in":
     case "cash_transfer_out":
+      return synthesised(
+        withCounterparty(transactionTypeName(transaction.type), transaction),
+        null
+      )
     case "account_fees":
       return synthesised(transactionTypeName(transaction.type), null)
   }

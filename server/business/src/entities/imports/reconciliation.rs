@@ -435,6 +435,7 @@ mod tests {
                 fee_entries: Vec::new(),
                 transaction_type: TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
                     entry: EntryDto::new(45, ACCOUNT, "-5".parse().unwrap()),
+                    counterparty: None,
                 }),
             },
             movements,

@@ -22,6 +22,7 @@ nonisolated struct TransactionFormState: Hashable, CategorizedForm {
     var transactionId: String?
     var date: Int64?
     var description = ""
+    var counterparty = ""
     var categoryId: Int32?
     var categoryName = ""
     var categoryFromAi = false

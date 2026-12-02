@@ -2003,6 +2003,7 @@ mod tests {
             description: None,
             related_asset_ref: None,
             external_id: None,
+            counterparty: None,
             legs,
         }
     }

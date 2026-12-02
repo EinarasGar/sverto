@@ -154,6 +154,7 @@ impl ImportParseService {
                 description: line.description.clone(),
                 related_asset_ref: line.related_asset_ref.clone(),
                 external_id: line.external_id.clone(),
+                counterparty: None,
             });
         }
         let assertions: Vec<ImportAssertionInsert> = accepted

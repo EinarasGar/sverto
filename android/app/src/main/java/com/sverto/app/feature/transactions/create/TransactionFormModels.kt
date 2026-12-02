@@ -18,6 +18,7 @@ data class TransactionFormState(
     val transactionId: String? = null,
     val date: Long? = null,
     val description: String = "",
+    val counterparty: String = "",
     val categoryId: Int? = null,
     val categoryName: String = "",
     val categoryFromAi: Boolean = false,

@@ -265,7 +265,7 @@ final class CreateTransactionGroupViewModel {
 
     private func loadGroupItem(transactionId: String) async throws -> GroupTransactionItem {
         let editable = try await store.getEditableTransaction(txId: transactionId)
-        let typeLabel = TransactionTypeCatalog.label(for: apiTypeToConfigKey(editable.typeKey))
+        let config = TransactionTypeConfig.forKey(apiTypeToConfigKey(editable.typeKey))
         let input = CreateTransactionInput(
             transactionId: transactionId,
             typeKey: editable.typeKey,
@@ -280,12 +280,13 @@ final class CreateTransactionGroupViewModel {
             secondaryAmount: editable.secondaryAmount,
             originAssetId: editable.originAssetId,
             categoryId: editable.categoryId,
-            description: editable.description.isBlank ? nil : editable.description
+            description: editable.description.isBlank ? nil : editable.description,
+            counterparty: editable.counterparty.isBlank ? nil : editable.counterparty
         )
         return GroupTransactionItem(
             input: input,
-            descriptionDisplay: editable.description.isBlank ? typeLabel : editable.description,
-            typeLabel: typeLabel,
+            descriptionDisplay: editable.description.isBlank ? config.title(counterparty: editable.counterparty) : editable.description,
+            typeLabel: config.label,
             amountDisplay: EditableAmount.string(editable.primaryAmount),
             accountName: editable.primaryAccountName,
             assetDisplay: editable.primaryAssetDisplay,

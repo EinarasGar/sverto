@@ -4,7 +4,7 @@ use time::{OffsetDateTime, UtcOffset};
 
 use super::{ExportAccount, ExportAsset, ExportTransaction, ExportTransactionType, LedgerExport};
 
-const HEADER: [&str; 20] = [
+const HEADER: [&str; 21] = [
     "transaction_id",
     "transaction_type",
     "date",
@@ -25,6 +25,7 @@ const HEADER: [&str; 20] = [
     "category",
     "is_fee",
     "dividend_source_asset",
+    "counterparty",
 ];
 
 pub fn render_csv(export: &LedgerExport) -> String {
@@ -88,6 +89,7 @@ pub fn render_csv(export: &LedgerExport) -> String {
                 entry.category.clone(),
                 entry.is_fee.to_string(),
                 dividend_source.clone(),
+                tx.counterparty.clone().unwrap_or_default(),
             ];
             wtr.write_record(record).expect("csv row");
         }

@@ -285,6 +285,7 @@ pub struct ImportParsedLineInsert {
     pub description: Option<String>,
     pub related_asset_ref: Option<String>,
     pub external_id: Option<String>,
+    pub counterparty: Option<String>,
 }
 
 pub struct ImportParsedLegInsert {
@@ -441,6 +442,7 @@ pub struct ImportParsedLineModel {
     pub description: Option<String>,
     pub related_asset_ref: Option<String>,
     pub external_id: Option<String>,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -464,4 +466,5 @@ pub struct ImportLineClassificationModel {
     pub parsed_line_id: Uuid,
     pub type_id: DatabaseTransactionTypes,
     pub category_id: Option<i32>,
+    pub counterparty: Option<String>,
 }

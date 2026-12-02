@@ -80,6 +80,21 @@ pub(crate) fn equal_magnitude(
     )
 }
 
+const MAX_COUNTERPARTY_BYTES: usize = 500;
+
+pub(crate) fn is_counterparty_name(name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty() && name.len() <= MAX_COUNTERPARTY_BYTES
+}
+
+pub(crate) fn counterparty(name: Option<&str>) -> Option<BusinessFieldErrorDto> {
+    name.filter(|name| !is_counterparty_name(name))
+        .map(|_| BusinessFieldErrorDto {
+            field: "counterparty".to_string(),
+            message: format!("Must be between 1 and {MAX_COUNTERPARTY_BYTES} characters."),
+        })
+}
+
 pub(crate) fn check(
     errors: impl IntoIterator<Item = Option<BusinessFieldErrorDto>>,
 ) -> anyhow::Result<()> {

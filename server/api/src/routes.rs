@@ -40,6 +40,7 @@ pub(crate) fn create_router(state: AppState) -> Router {
                                                                     .get(handlers::individual_transactions::get_individual_transactions))
         .route("/transactions/individual/{transaction_id}",     put(handlers::individual_transactions::update_individual_transaction)
                                                                     .get(handlers::individual_transactions::get_single))
+        .route("/counterparties",                               get(handlers::transactions::search_counterparties))
         .route("/categories",                                   get(handlers::user_category_handler::get_categories)
                                                                     .post(handlers::user_category_handler::post_user_category))
         .route("/categories/{category_id}",                     get(handlers::user_category_handler::get_user_category)

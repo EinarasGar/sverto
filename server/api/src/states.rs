@@ -11,6 +11,7 @@ use business::service_collection::{
     portfolio_overview_service::PortfolioOverviewService, portfolio_service::PortfolioService,
     transaction_group_service::TransactionGroupService,
     transaction_management_service::TransactionManagementService,
+    transaction_metadata_service::TransactionMetadataService,
     transaction_service::TransactionService, user_service::UsersService,
 };
 
@@ -59,6 +60,7 @@ service_state!(AuthService);
 service_state!(TransactionService);
 service_state!(TransactionManagementService);
 service_state!(TransactionGroupService);
+service_state!(TransactionMetadataService);
 service_state!(PortfolioService);
 service_state!(AssetsService);
 service_state!(AssetRatesService);

@@ -65,6 +65,7 @@ impl WorkerJob for CategorizeSyncedTransactionsJob {
             &conversations,
             &classification_lines,
             &categories,
+            async { Ok(Vec::new()) },
         )
         .await?;
         let ClassificationOutcome::Classified(run) = classified else {

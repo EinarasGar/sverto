@@ -27,8 +27,19 @@ struct SingleEntrySections: View {
             }
             TransactionFieldFeedback(message: model.validationMessage(for: .primaryAsset))
         }
-        if mode.hasOriginAsset || mode.hasCategory || mode.hasDescription {
+        if mode.hasOriginAsset || mode.hasCategory || mode.hasDescription || model.config.counterpartyLabel != nil {
             Section("Details") {
+                if let counterpartyLabel = model.config.counterpartyLabel {
+                    CounterpartyField(
+                        label: counterpartyLabel,
+                        value: form.counterparty,
+                        suggestions: model.counterparties.names,
+                        focus: focus,
+                        onChange: { model.updateCounterparty($0) },
+                        onFocusChange: { model.counterpartyFocusChanged($0) },
+                        onPick: { model.updateCounterparty($0) }
+                    )
+                }
                 if mode.hasOriginAsset {
                     PickerRow(label: "Origin asset", value: form.originAssetDisplay, placeholder: "Search assets", systemImage: "chart.line.uptrend.xyaxis", tint: .indigo) {
                         model.resetAssetSearch()

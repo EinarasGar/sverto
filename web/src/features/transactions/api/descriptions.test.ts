@@ -145,6 +145,31 @@ describe("describeTransaction", () => {
     )
   })
 
+  it("names the counterparty as the sender on an in transfer and the recipient on an out one", () => {
+    const transfer = (
+      type: "cash_transfer_in" | "cash_transfer_out" | "asset_transfer_out",
+      counterparty: string
+    ) =>
+      ({
+        ...minimalTransaction(type),
+        counterparty,
+      }) as RequiredIdentifiableTransaction
+    expect(
+      describeTransaction(transfer("cash_transfer_in", "Jonas"), lookup).primary
+    ).toBe("Cash in from Jonas")
+    expect(
+      describeTransaction(transfer("cash_transfer_out", "Jonas"), lookup)
+        .primary
+    ).toBe("Cash out to Jonas")
+    expect(
+      describeTransaction(transfer("asset_transfer_out", "Jonas"), lookup)
+        .primary
+    ).toBe("Transfer out VUSA.LSE to Jonas")
+    expect(
+      describeTransaction(transfer("cash_transfer_in", "  "), lookup).primary
+    ).toBe("Cash in")
+  })
+
   it("degrades to an asset id when the lookup table is missing the asset", () => {
     const unknownAsset = assetPurchase({
       purchase_change: entry(ACCOUNT_ISA, 999, 2),

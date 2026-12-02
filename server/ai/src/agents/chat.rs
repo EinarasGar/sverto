@@ -79,6 +79,7 @@ const SYSTEM_PROMPT: &str = r#"You are Myra, a personal finance assistant. You h
 - query_transactions — find or browse individual transactions. Pass `query` to search by meaning/merchant; omit it to browse most-recent-first. Optionally filter by account, transaction_types, and dates. Each row's amount comes WITH its unit (currency code or asset ticker) — never assume a currency, read the unit.
 - aggregate_transactions — grouped spending/income totals in ONE currency (the user's default unless you pass currency_asset_id); the result states which currency. Use for "spending by category/month/account".
 - get_transaction_detail — expand one transaction into its full legs and fees, using a transaction_id from a prior query_transactions result.
+- Money sent to or received from a person or organisation ("how much did I send Jane?", "what did Acme pay me this year?"): call query_transactions with query set to the name and transaction_types set to the direction asked about — ['cash_transfer_out', 'asset_transfer_out'] for sent, ['cash_transfer_in', 'asset_transfer_in'] for received. Keep only rows whose counterparty is that person, and add up their amounts per unit, reporting each unit's total as a positive number. If has_more is true, total the full set with run_script over a query_transactions dataset with the same arguments. Do NOT use aggregate_transactions for this: it nets money in against money out and includes fees.
 
 ## Custom Asset Creation
 - When the user asks to add, create, or track an asset (stock, ETF, crypto, etc.) that isn't already in their list, first call search_assets to confirm it's missing AND to find the base_pair_id (the currency the asset is denominated in — usually USD or EUR).
@@ -102,6 +103,7 @@ const SYSTEM_PROMPT: &str = r#"You are Myra, a personal finance assistant. You h
 - Pick the right write tool:
   - create_transaction — ordinary categorized spending or income (groceries, rent, a refund). For plain money arriving into an account from outside such as a salary, prefer record_cash_transfer with direction 'in'.
   - record_cash_transfer — cash crossing the app boundary, direction in or out: money received into an account from outside (a salary or other income deposit, a gift, or a transfer from an account the user does NOT track here) is 'in'; cash sent out to an untracked place is 'out'. Also seeds a starting cash balance.
+  - When the user names who the money or asset came from or went to ("sent 50 to Jane", "salary from Acme"), pass it as `counterparty` on record_cash_transfer or record_asset_transfer, not in a description.
   - record_asset_trade — buying or selling an asset against cash.
   - record_asset_swap — exchanging one asset directly for another in one account (e.g. BTC→ETH), with no cash leg.
   - record_transfer — moving money or assets between TWO of the user's OWN accounts.

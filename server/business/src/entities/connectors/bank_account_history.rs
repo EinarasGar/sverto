@@ -35,6 +35,7 @@ pub(crate) fn lines(
                 .filter(|description| !description.is_empty()),
             amount: transaction.amount,
             currency: transaction.currency.clone(),
+            counterparty: transaction.counterparty_name.clone(),
         })
         .collect()
 }
@@ -63,6 +64,7 @@ mod tests {
             asset_identifier: None,
             quantity: None,
             counterparty_iban: None,
+            counterparty_name: None,
         }
     }
 

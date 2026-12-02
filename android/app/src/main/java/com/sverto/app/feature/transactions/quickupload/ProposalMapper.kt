@@ -179,6 +179,7 @@ fun proposalToGroupFormState(
                             originAssetId = null,
                             categoryId = txCategoryId,
                             description = description.ifBlank { null },
+                            counterparty = null,
                         ),
                     descriptionDisplay = description.ifBlank { "Transaction ${i + 1}" },
                     typeLabel = "Regular Transaction",

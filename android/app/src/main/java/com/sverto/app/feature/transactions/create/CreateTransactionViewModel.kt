@@ -11,6 +11,7 @@ import com.sverto.app.core.friendlyMessage
 import com.sverto.app.feature.transactions.group.GroupTransactionItem
 import com.sverto.app.feature.transactions.quickupload.LedgerMatches
 import com.sverto.app.feature.transactions.quickupload.proposalToFormState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -118,8 +119,12 @@ class CreateTransactionViewModel(
     private val _correctionBlockedByAiFeatures = MutableStateFlow<String?>(null)
     val correctionBlockedByAiFeatures: StateFlow<String?> = _correctionBlockedByAiFeatures.asStateFlow()
 
+    private val _counterpartySuggestions = MutableStateFlow<List<String>>(emptyList())
+    val counterpartySuggestions: StateFlow<List<String>> = _counterpartySuggestions.asStateFlow()
+
     private var assetSearchJob: Job? = null
     private var categorySearchJob: Job? = null
+    private var counterpartySearchJob: Job? = null
 
     private val suggestionController =
         CategorySuggestionController(
@@ -256,6 +261,7 @@ class CreateTransactionViewModel(
                 transactionId = existingInput.transactionId,
                 date = existingInput.date,
                 description = existingInput.description.orEmpty(),
+                counterparty = existingInput.counterparty.orEmpty(),
                 categoryId = existingInput.categoryId,
                 categoryName = displayData.categoryName,
                 originAssetId = existingInput.originAssetId,
@@ -390,6 +396,7 @@ class CreateTransactionViewModel(
         _errorMessage.value = null
         _assetResults.value = emptyList()
         _categoryResults.value = emptyList()
+        _counterpartySuggestions.value = emptyList()
         _submittedTransaction.value = null
         _isLoading.value = false
     }
@@ -410,6 +417,23 @@ class CreateTransactionViewModel(
                 ) {
                     Log.e(TAG, "Asset search failed", e)
                 }
+            }
+    }
+
+    fun searchCounterparties(query: String) {
+        val typed = query.trim()
+        _counterpartySuggestions.update { names -> names.filter { it.contains(typed, ignoreCase = true) } }
+        counterpartySearchJob?.cancel()
+        counterpartySearchJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                delay(SEARCH_DEBOUNCE_MS)
+                runCatching { store.searchCounterparties(typed) }
+                    .onSuccess { _counterpartySuggestions.value = it }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        Log.e(TAG, "Counterparty search failed", it)
+                        _counterpartySuggestions.value = emptyList()
+                    }
             }
     }
 
@@ -447,6 +471,10 @@ class CreateTransactionViewModel(
     fun updateDescription(value: String) {
         suggestionController.onDescriptionChanged(value)
         _formState.value = _formState.value.copy(description = value)
+    }
+
+    fun updateCounterparty(value: String) {
+        _formState.value = _formState.value.copy(counterparty = value)
     }
 
     fun selectCategory(item: CategoryItem) {
@@ -590,7 +618,10 @@ class CreateTransactionViewModel(
             callback(
                 GroupTransactionItem(
                     input = input,
-                    descriptionDisplay = state.description.ifBlank { config.label },
+                    descriptionDisplay =
+                        state.description.ifBlank {
+                            config.counterpartyDisplay(state.counterparty) ?: config.label
+                        },
                     typeLabel = config.label,
                     amountDisplay = formatAmount(input),
                     accountName = state.primaryEntry.accountName,
@@ -678,6 +709,7 @@ private fun EditableTransaction.toFormState(transactionId: String? = null): Tran
         transactionId = transactionId,
         date = date,
         description = description,
+        counterparty = counterparty,
         categoryId = categoryId,
         categoryName = categoryName,
         originAssetId = originAssetId,
@@ -753,6 +785,7 @@ private fun buildInput(
         originAssetId = state.originAssetId,
         categoryId = state.categoryId,
         description = state.description.ifBlank { null },
+        counterparty = state.counterparty.trim().ifEmpty { null },
     )
 }
 

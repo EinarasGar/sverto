@@ -36,7 +36,7 @@ interface FieldFrameProps {
   errors?: readonly string[]
 }
 
-function FieldMessages({ errors }: { errors: readonly string[] }) {
+export function FieldMessages({ errors }: { errors: readonly string[] }) {
   return errors.length > 0 ? (
     <FieldError match>{errors.join(" ")}</FieldError>
   ) : null

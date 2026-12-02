@@ -20,6 +20,7 @@ use crate::{
         transactions::{
             base_transaction::BaseTransaction,
             entry_rules,
+            metadata::MetadataField,
             transaction::{Transaction, TransactionPortfolioAction},
         },
     },
@@ -29,6 +30,7 @@ use super::TransactionProcessor;
 
 pub struct AssetTransferInTransaction {
     base: BaseTransaction,
+    counterparty: Option<String>,
 }
 
 impl TransactionProcessor for AssetTransferInTransaction {
@@ -37,9 +39,22 @@ impl TransactionProcessor for AssetTransferInTransaction {
 
         let metadata = TransactionTypeDto::AssetTransferIn(AssetTransferInMetadataDto {
             entry: entry.clone().into(),
+            counterparty: self.counterparty.clone(),
         });
 
         self.base.try_into_dto(metadata)
+    }
+
+    fn get_metadata_fields(&self) -> Vec<MetadataField> {
+        vec![MetadataField::Counterparty(self.counterparty.clone())]
+    }
+
+    fn set_metadata_fields(&mut self, field: MetadataField) {
+        if let MetadataField::Counterparty(counterparty) = field {
+            self.counterparty = counterparty;
+        } else {
+            panic!("AssetTransferInTransaction only supports counterparty metadata");
+        }
     }
 
     fn get_add_transaction_model(&self) -> AddTransactionModel {
@@ -86,7 +101,10 @@ impl TransactionProcessor for AssetTransferInTransaction {
             _ => panic!("Invalid transaction type"),
         };
 
-        entry_rules::check([entry_rules::positive(&metadata.entry, "entry")])?;
+        entry_rules::check([
+            entry_rules::positive(&metadata.entry, "entry"),
+            entry_rules::counterparty(metadata.counterparty.as_deref()),
+        ])?;
 
         let mut base = BaseTransaction::new(
             user_id,
@@ -107,7 +125,10 @@ impl TransactionProcessor for AssetTransferInTransaction {
 
         base.add_entries(vec![entry]);
 
-        let ret = Box::new(AssetTransferInTransaction { base });
+        let ret = Box::new(AssetTransferInTransaction {
+            base,
+            counterparty: metadata.counterparty,
+        });
         Ok(ret)
     }
 
@@ -116,6 +137,7 @@ impl TransactionProcessor for AssetTransferInTransaction {
     ) -> Transaction {
         Box::new(AssetTransferInTransaction {
             base: BaseTransaction::from_models(models),
+            counterparty: None,
         })
     }
 
@@ -165,6 +187,7 @@ mod tests {
             fee_entries,
             transaction_type: TransactionTypeDto::AssetTransferIn(AssetTransferInMetadataDto {
                 entry: EntryDto::new(1, account_id, dec!(4)),
+                counterparty: None,
             }),
         }
     }

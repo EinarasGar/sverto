@@ -5,7 +5,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct TransactionSearchResult {
     pub transaction_id: Uuid,
-    pub description: String,
+    pub description: Option<String>,
     pub date_transacted: OffsetDateTime,
     pub quantity: Decimal,
     pub asset_name: String,

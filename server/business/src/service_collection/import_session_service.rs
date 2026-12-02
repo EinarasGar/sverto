@@ -165,6 +165,7 @@ impl ImportSessionService {
                     description: line.description,
                     related_asset_ref: None,
                     external_id: Some(line.external_id),
+                    counterparty: line.counterparty,
                 });
             }
             assertions.extend(source.closing_balance.map(|balance| ImportAssertionInsert {

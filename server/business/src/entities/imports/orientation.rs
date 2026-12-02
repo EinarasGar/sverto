@@ -123,6 +123,7 @@ mod tests {
             description: None,
             related_asset_ref: None,
             external_id: None,
+            counterparty: None,
             legs: vec![ImportParsedLegDto {
                 asset_ref: "GBP".to_string(),
                 quantity,
@@ -238,6 +239,7 @@ mod tests {
             parsed_line_id: Uuid::from_u128(id),
             line_type: ImportLineTypeDto::CashTransferOut,
             category_id: None,
+            counterparty: None,
         };
         let mut classifications = vec![classification(1), classification(2)];
         let mut balances = vec![balance("Card", dec!(842)), balance("Current", dec!(10))];

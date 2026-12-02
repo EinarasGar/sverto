@@ -24,6 +24,7 @@ private func item(_ id: String, _ date: Date) -> TransactionListItem {
         secondaryAmountDisplay: nil,
         accountName: "Current",
         secondaryAccountName: nil,
+        counterparty: nil,
         assetDisplay: "EUR",
         categoryName: "Groceries",
         categoryId: 25,

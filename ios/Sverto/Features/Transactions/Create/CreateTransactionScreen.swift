@@ -92,6 +92,8 @@ private struct CreateTransactionForm: View {
                 }
             }
             .disabled(model.isBusy)
+            // Lets a short form scroll the field to the top; otherwise its suggestions stay under the keyboard's floating Done bar.
+            .contentMargins(.bottom, focusedField == .counterparty ? 400 : 0, for: .scrollContent)
             .scrollDismissesKeyboard(.interactively)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
@@ -135,6 +137,14 @@ private struct CreateTransactionForm: View {
                 if case .single = config.entryMode {
                     focusedField = .primaryAmount
                 }
+            }
+            .onChange(of: focusedField) { _, field in
+                guard field == .counterparty else { return }
+                Task { withAnimation { proxy.scrollTo(FormField.counterparty, anchor: .top) } }
+            }
+            .onChange(of: model.counterparties.names) { _, _ in
+                guard focusedField == .counterparty else { return }
+                Task { withAnimation { proxy.scrollTo(FormField.counterparty, anchor: .top) } }
             }
             .onChange(of: model.errorRevision) { _, _ in
                 guard let message = model.errorMessage else { return }

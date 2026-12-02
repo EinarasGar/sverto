@@ -147,4 +147,12 @@ struct TypeConversionTests {
         #expect(result.transactionId == "tx-1")
         #expect(result.date == 1_753_000_000)
     }
+
+    @Test func counterpartyStaysAcrossTransferTypesAndDropsElsewhere() {
+        var state = purchaseState(amount: "70")
+        state.counterparty = "Jonas"
+        let transfer = convert(state, from: "cash_transfer_out", to: "asset_transfer_in")
+        #expect(transfer.counterparty == "Jonas")
+        #expect(convert(transfer, from: "asset_transfer_in", to: "regular_transaction").counterparty == "")
+    }
 }

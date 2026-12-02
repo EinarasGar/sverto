@@ -11,6 +11,7 @@ use crate::{
     idens::{
         account_idens::{AccountIden, AccountTypesIden},
         asset_idens::{AssetTypesIden, AssetsIden},
+        counterparty_idens::{CounterpartiesIden, TransactionCounterpartiesIden},
         entries_idens::EntryIden,
         transaction_idens::{
             CombinedTransactionIden, TransactionCategoriesIden, TransactionCategoryTypeIden,
@@ -181,7 +182,12 @@ pub fn get_transaction_with_entries(params: GetTransactionWithEntriesParams) -> 
                 TransactionDescriptionsIden::Table,
                 TransactionDescriptionsIden::Description,
             ))
-            .ilike(&search_pattern),
+            .ilike(&search_pattern)
+            .or(super::counterparty_queries::counterparty_name_matches(
+                Expr::col((TransactionIden::Table, TransactionIden::Id)),
+                Expr::col((TransactionIden::Table, TransactionIden::UserId)),
+                &search_pattern,
+            )),
         );
     }
 
@@ -402,6 +408,38 @@ pub fn get_combined_transaction_ids_for_user(
         );
     }
 
+    if let Some(ref query) = params.search_query {
+        let search_pattern = super::escape_ilike_pattern(query);
+        let names_counterparty = || {
+            super::counterparty_queries::counterparty_name_matches(
+                Expr::col((TransactionIden::Table, TransactionIden::Id)),
+                Expr::val(params.user_id),
+                &search_pattern,
+            )
+        };
+        let member_description = Expr::col((
+            TransactionDescriptionsIden::Table,
+            TransactionDescriptionsIden::Description,
+        ));
+        individual_query.and_where(
+            member_description
+                .clone()
+                .ilike(&search_pattern)
+                .or(names_counterparty()),
+        );
+        group_query.and_where(
+            Func::coalesce([
+                Expr::col((
+                    TransactionGroupIden::Table,
+                    TransactionGroupIden::Description,
+                )),
+                member_description,
+            ])
+            .ilike(&search_pattern)
+            .or(names_counterparty()),
+        );
+    }
+
     // --- CTE: UNION ALL ---
     let combined_cte_query = individual_query
         .union(sea_query::UnionType::All, group_query)
@@ -429,18 +467,6 @@ pub fn get_combined_transaction_ids_for_user(
         WindowStatement::default(),
         Alias::new("total_results"),
     );
-
-    // --- Optional ILIKE filter on description ---
-    if let Some(ref query) = params.search_query {
-        let search_pattern = super::escape_ilike_pattern(query);
-        main_query.and_where(
-            Expr::col((
-                CombinedTransactionIden::Combined,
-                TransactionDescriptionsIden::Description,
-            ))
-            .ilike(&search_pattern),
-        );
-    }
 
     if let Some(date_from) = params.date_from {
         main_query.and_where(
@@ -714,6 +740,10 @@ pub fn get_ledger_export_rows(user_id: Uuid) -> DbQueryWithValues {
             Alias::new("dividend_source_asset_id"),
         )
         .expr_as(
+            Expr::col((CounterpartiesIden::Table, CounterpartiesIden::Name)),
+            Alias::new("counterparty"),
+        )
+        .expr_as(
             Expr::col((
                 TransactionGroupIden::Table,
                 TransactionGroupIden::Description,
@@ -804,6 +834,21 @@ pub fn get_ledger_export_rows(user_id: Uuid) -> DbQueryWithValues {
                 TransactionDividendsIden::TransactionId,
             ))
             .equals((TransactionIden::Table, TransactionIden::Id)),
+        )
+        .left_join(
+            TransactionCounterpartiesIden::Table,
+            Expr::col((
+                TransactionCounterpartiesIden::Table,
+                TransactionCounterpartiesIden::TransactionId,
+            ))
+            .equals((TransactionIden::Table, TransactionIden::Id)),
+        )
+        .left_join(
+            CounterpartiesIden::Table,
+            Expr::col((CounterpartiesIden::Table, CounterpartiesIden::Id)).equals((
+                TransactionCounterpartiesIden::Table,
+                TransactionCounterpartiesIden::CounterpartyId,
+            )),
         )
         .left_join(
             TransactionGroupIden::Table,

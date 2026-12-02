@@ -20,6 +20,7 @@ import type { AssetRef } from "@/lib/domain/refs"
 import { formatDateStamp } from "@/lib/format"
 import { assetQueryOptions } from "@/features/assets/api"
 import type { TransactionTypeTag } from "@/lib/domain/transaction-types"
+import type { UserId } from "@/lib/query"
 import { Figure } from "@/components/figure"
 import { DescriptionList, Row, Stack } from "@/components/primitives"
 
@@ -27,6 +28,7 @@ import { FEE_TYPES, feeTypeLabel } from "../api"
 import type { AmountSuggestion } from "./amount-suggestion"
 import { withSuggestion } from "./amount-suggestion"
 import { AssetSearchField } from "./asset-field"
+import { CounterpartyField } from "./counterparty-field"
 import {
   ACCOUNT_LABEL,
   ACCOUNT_PLACEHOLDER,
@@ -74,6 +76,7 @@ const FEE_KINDS = FEE_TYPES.map((value) => ({
 }))
 
 export interface EditorFormProps {
+  userId: UserId
   // A saved transaction keeps its currency when its account changes; a new one takes the
   // new account's.
   isNew: boolean
@@ -606,6 +609,17 @@ function SingleFields({
         <DirectionControl props={props} slot={slot} />
       ) : null}
       <QuantityRow props={props} slots={[slot]} label={slot.shape.label} />
+      {view.counterpartySide === null ? null : (
+        <CounterpartyField
+          userId={props.userId}
+          side={view.counterpartySide}
+          value={draft.counterparty}
+          errors={errorsAt(errors, ["counterparty"])}
+          onChange={(counterparty) => {
+            onDraft({ ...draft, counterparty })
+          }}
+        />
+      )}
       {view.showsDescription ? (
         <TextField
           label={DESCRIPTION_LABEL}

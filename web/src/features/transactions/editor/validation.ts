@@ -18,6 +18,9 @@ export const MISSING_CATEGORY = "Choose a category."
 export const MISSING_DATE = "Enter a date."
 export const DESCRIPTION_TOO_LONG =
   "Keep the description to 500 characters or fewer."
+export const COUNTERPARTY_TOO_LONG = "This name is too long. Shorten it."
+
+const TEXT_LENGTH_MESSAGE = "Must be between 1 and 500 characters."
 
 // The raw strings mirror the server's validation, so both sides are rewritten here.
 const DISPLAY_BY_ENDING: readonly (readonly [string, string])[] = [
@@ -28,10 +31,13 @@ const DISPLAY_BY_ENDING: readonly (readonly [string, string])[] = [
   ["Must be a positive value.", ZERO_AMOUNT],
   ["Must be a negative value.", ZERO_AMOUNT],
   ["Must not be zero.", ZERO_AMOUNT],
-  ["Must be between 1 and 500 characters.", DESCRIPTION_TOO_LONG],
+  [TEXT_LENGTH_MESSAGE, DESCRIPTION_TOO_LONG],
 ]
 
-function displayMessage(message: string): string {
+function displayMessage(message: string, field?: string): string {
+  if (field === "counterparty" && message.endsWith(TEXT_LENGTH_MESSAGE)) {
+    return COUNTERPARTY_TOO_LONG
+  }
   const match = DISPLAY_BY_ENDING.find(([ending]) => message.endsWith(ending))
   return match === undefined ? message : match[1]
 }
@@ -39,7 +45,9 @@ function displayMessage(message: string): string {
 function displayErrors(errors: EditorFieldErrors): EditorFieldErrors {
   const shown: Record<string, string[]> = {}
   for (const [field, messages] of Object.entries(errors)) {
-    for (const message of messages) add(shown, field, displayMessage(message))
+    for (const message of messages) {
+      add(shown, field, displayMessage(message, field))
+    }
   }
   return shown
 }
@@ -184,13 +192,16 @@ export function serverErrors(error: unknown): ServerErrors {
     const raws = normalized.fieldErrors
       .filter((entry) => entry.field === field)
       .map((entry) => entry.message.trim())
-    const known = raws.filter((raw) => displayMessage(raw) !== raw)
+    const known = raws.filter((raw) => displayMessage(raw, field) !== raw)
     for (const message of known.length > 0 ? known : messages) {
-      add(fieldErrors, field, displayMessage(message))
+      add(fieldErrors, field, displayMessage(message, field))
     }
   }
 
-  return { fieldErrors, formErrors: form.formErrors.map(displayMessage) }
+  return {
+    fieldErrors,
+    formErrors: form.formErrors.map((message) => displayMessage(message)),
+  }
 }
 
 export interface PartitionedErrors {
@@ -205,6 +216,7 @@ export function renderedFieldPaths(
   const paths = ["date"]
   if (view.showsCategory) paths.push("category_id")
   if (view.showsDescription) paths.push("description")
+  if (view.counterpartySide !== null) paths.push("counterparty")
   if (view.showsOriginAsset) paths.push("origin_asset_id")
   for (const slot of view.slots) {
     const field = slot.shape.field

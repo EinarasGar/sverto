@@ -39,7 +39,11 @@ fun convertFormState(
         }
     }
 
-    return state.copy(primaryEntry = primaryEntry, secondaryEntry = secondaryEntry)
+    return state.copy(
+        primaryEntry = primaryEntry,
+        secondaryEntry = secondaryEntry,
+        counterparty = if (to.counterpartyLabel == null) "" else state.counterparty,
+    )
 }
 
 private data class SourceEntry(

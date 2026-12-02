@@ -199,6 +199,11 @@ export const queryKeys = {
           ] as const,
       },
 
+      // Outside the transactions root: ledger writes patch every query under that root
+      // as ledger pages.
+      counterparties: (params: CursorPageParams) =>
+        [...root, "counterparties", params] as const,
+
       properties: {
         all: () => propertiesRoot,
         list: () => [...propertiesRoot, "list"] as const,

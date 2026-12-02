@@ -27,6 +27,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::entry_helpers::{entry, secondary_entry};
+use crate::api::create_transaction::counterparty;
 use crate::error::ApiError;
 use crate::models::{CreateTransactionGroupInput, CreateTransactionInput};
 
@@ -122,6 +123,7 @@ fn build_child(
                 r#type: Default::default(),
                 base,
                 entry: primary,
+                counterparty: counterparty(input.counterparty),
             },
         ),
         "cash_transfer_out" => IdentifiableTransactionWithIdentifiableEntries::CashTransferOut(
@@ -129,6 +131,7 @@ fn build_child(
                 r#type: Default::default(),
                 base,
                 entry: primary,
+                counterparty: counterparty(input.counterparty),
             },
         ),
         "asset_transfer_in" => IdentifiableTransactionWithIdentifiableEntries::AssetTransferIn(
@@ -136,6 +139,7 @@ fn build_child(
                 r#type: Default::default(),
                 base,
                 entry: primary,
+                counterparty: counterparty(input.counterparty),
             },
         ),
         "asset_transfer_out" => IdentifiableTransactionWithIdentifiableEntries::AssetTransferOut(
@@ -143,6 +147,7 @@ fn build_child(
                 r#type: Default::default(),
                 base,
                 entry: primary,
+                counterparty: counterparty(input.counterparty),
             },
         ),
         "cash_dividend" => {

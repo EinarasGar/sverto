@@ -73,6 +73,7 @@ struct ImportApplyBarTests {
             typeLabel: "Regular",
             date: 1_700_000_000,
             description: "Coffee",
+            counterparty: nil,
             accountId: "a",
             assetId: 1,
             accountName: "Monzo",

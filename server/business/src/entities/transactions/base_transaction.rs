@@ -363,6 +363,7 @@ mod tests {
         );
         let metadata = TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
             entry: EntryDto::new(1, account_id, dec!(100)),
+            counterparty: None,
         });
 
         let dto = base.try_into_dto(metadata).expect("should build dto");

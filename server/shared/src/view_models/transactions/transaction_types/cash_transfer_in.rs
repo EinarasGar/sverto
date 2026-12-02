@@ -6,6 +6,7 @@ use business::dtos::{
 use macros::type_tag;
 use serde::{Deserialize, Serialize};
 
+use crate::view_models::transactions::base_models::counterparty::Counterparty;
 use crate::view_models::transactions::base_models::{
     account_asset_entry::{
         AccountAssetEntryViewModel, IdentifiableAccountAssetEntryViewModel,
@@ -50,6 +51,10 @@ pub struct CashTransferIn<B, E> {
 
     /// How much cash is being transferred in
     pub entry: E,
+
+    /// Who sent the cash
+    #[schema(example = "Jonas Jonaitis")]
+    pub counterparty: Option<Counterparty>,
 }
 
 #[cfg(feature = "backend")]
@@ -65,6 +70,7 @@ impl<E: Into<EntryDto>> From<CashTransferIn<TransactionBaseWithEntries, E>> for 
             },
             transaction_type: TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
                 entry: value.entry.into(),
+                counterparty: value.counterparty.map(|c| c.into_inner()),
             }),
         }
     }
@@ -81,6 +87,7 @@ where
             CashTransferIn {
                 r#type: Default::default(),
                 entry: r.entry.into(),
+                counterparty: r.counterparty.map(Counterparty::from_trusted),
                 base: value.into(),
             }
         } else {

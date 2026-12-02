@@ -1,4 +1,7 @@
-import type { TransactionTypeTag } from "@/lib/domain/transaction-types"
+import type {
+  CounterpartySide,
+  TransactionTypeTag,
+} from "@/lib/domain/transaction-types"
 
 export const NEW_TRANSACTION = "New transaction"
 
@@ -52,6 +55,13 @@ export const DESCRIPTION_LABEL = "Description"
 export const DESCRIPTION_PLACEHOLDER = "Optional"
 export const DESCRIPTION_MAX = 500
 export const PAID_BY_LABEL = "Paid by"
+export const COUNTERPARTY_MAX = 500
+export const COUNTERPARTY_PLACEHOLDERS: Readonly<
+  Record<CounterpartySide, string>
+> = {
+  from: "Who sent it",
+  to: "Who received it",
+}
 export const DATE_LABEL = "Date"
 export const UNIT_PRICE_LABEL = "Unit price"
 export const RATE_LABEL = "Rate"

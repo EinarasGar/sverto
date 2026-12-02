@@ -18,6 +18,7 @@ use crate::dtos::transaction_dto::{
     CashTransferOutMetadataDto, TransactionDto, TransactionTypeDto, TransactionVisibilityDto,
 };
 use crate::entities::entries::entry::Entry;
+use crate::entities::transactions::metadata::MetadataField;
 use crate::entities::transactions::transaction_types::create_transaction_from_dto;
 
 pub fn merge(
@@ -324,12 +325,22 @@ pub fn add_adjustments(
 
 fn transfer(is_cash: bool, entry: EntryDto) -> TransactionTypeDto {
     match (is_cash, entry.quantity.is_sign_positive()) {
-        (true, true) => TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto { entry }),
-        (true, false) => TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto { entry }),
-        (false, true) => TransactionTypeDto::AssetTransferIn(AssetTransferInMetadataDto { entry }),
-        (false, false) => {
-            TransactionTypeDto::AssetTransferOut(AssetTransferOutMetadataDto { entry })
-        }
+        (true, true) => TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
+            entry,
+            counterparty: None,
+        }),
+        (true, false) => TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
+            entry,
+            counterparty: None,
+        }),
+        (false, true) => TransactionTypeDto::AssetTransferIn(AssetTransferInMetadataDto {
+            entry,
+            counterparty: None,
+        }),
+        (false, false) => TransactionTypeDto::AssetTransferOut(AssetTransferOutMetadataDto {
+            entry,
+            counterparty: None,
+        }),
     }
 }
 
@@ -370,6 +381,17 @@ fn amended(
             (Some(main), None) => main.quantity = movement.quantity - fees,
             _ => return Err(ImportAmendRefusalDto::NotOneEntry),
         }
+    }
+    let unnamed = transaction
+        .get_metadata_fields()
+        .iter()
+        .any(|field| matches!(field, MetadataField::Counterparty(None)));
+    if let Some(name) = statement
+        .transaction_type
+        .counterparty()
+        .filter(|_| unnamed)
+    {
+        transaction.set_metadata_fields(MetadataField::Counterparty(Some(name.clone())));
     }
     transaction
         .try_into_dto()
@@ -437,6 +459,7 @@ mod tests {
             fee_entries: Vec::new(),
             transaction_type: TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
                 entry: EntryDto::new(1, Uuid::nil(), "-5".parse().unwrap()),
+                counterparty: None,
             }),
         }
     }
@@ -693,6 +716,30 @@ mod tests {
         let transaction = &proposal.rows[0].transaction;
         assert_eq!(regular(transaction).entry.quantity, dec!(-35));
         assert_eq!(fees(transaction), vec![(GBP, dec!(-1)), (USD, dec!(-1))]);
+    }
+
+    #[test]
+    fn an_amend_names_an_unnamed_ledger_transfer_and_keeps_a_name_already_there() {
+        let sent = |counterparty: Option<&str>| TransactionDto {
+            transaction_type: TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
+                entry: EntryDto::new(GBP, ACCOUNT, dec!(-35)),
+                counterparty: counterparty.map(str::to_string),
+            }),
+            ..payment("", dec!(-35), &[])
+        };
+        let named_by = |ledger: Option<&str>| {
+            let mut target = sent(ledger);
+            target.transaction_id = Some(Uuid::from_u128(LEDGER));
+            let proposal = amend(statement_row(sent(Some("Jonas")), dec!(-35)), vec![target]);
+            proposal.rows[0]
+                .transaction
+                .transaction_type
+                .counterparty()
+                .cloned()
+        };
+
+        assert_eq!(named_by(None).as_deref(), Some("Jonas"));
+        assert_eq!(named_by(Some("Jane")).as_deref(), Some("Jane"));
     }
 
     #[test]

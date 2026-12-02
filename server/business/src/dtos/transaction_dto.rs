@@ -58,6 +58,18 @@ pub enum TransactionTypeDto {
     CashBalanceTransfer(CashBalanceTransferMetadataDto),
 }
 
+impl TransactionTypeDto {
+    pub fn counterparty(&self) -> Option<&String> {
+        match self {
+            Self::CashTransferIn(m) => m.counterparty.as_ref(),
+            Self::CashTransferOut(m) => m.counterparty.as_ref(),
+            Self::AssetTransferIn(m) => m.counterparty.as_ref(),
+            Self::AssetTransferOut(m) => m.counterparty.as_ref(),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct RegularTransactionMetadataDto {
     pub description: Option<String>,
@@ -80,11 +92,13 @@ pub struct AssetSaleMetadataDto {
 #[derive(Clone, Debug)]
 pub struct CashTransferInMetadataDto {
     pub entry: EntryDto,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub struct CashTransferOutMetadataDto {
     pub entry: EntryDto,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -101,11 +115,13 @@ pub struct AssetDividendMetadataDto {
 #[derive(Clone, Debug)]
 pub struct AssetTransferOutMetadataDto {
     pub entry: EntryDto,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub struct AssetTransferInMetadataDto {
     pub entry: EntryDto,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Clone, Debug)]

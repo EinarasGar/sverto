@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::Arc;
 
 use ai::config::{AiConfig, ImportClassifier, SystemOneConfig};
@@ -20,9 +21,11 @@ pub(crate) async fn classify<S: ConversationSource>(
     conversations: &S,
     lines: &[ClassificationLine],
     categories: &[ClassificationCategory],
+    known_counterparties: impl Future<Output = anyhow::Result<Vec<String>>>,
 ) -> anyhow::Result<ClassificationOutcome> {
     match ImportClassifier::try_from_env()? {
         ImportClassifier::Llm => {
+            let counterparties = known_counterparties.await?;
             let rate_limit = Arc::new(
                 UserRateLimiter::new(
                     RateLimiter::new(providers.redis.clone(), providers.db.clone()),
@@ -36,6 +39,7 @@ pub(crate) async fn classify<S: ConversationSource>(
                 rate_limit,
                 lines,
                 categories,
+                &counterparties,
             )
             .await
         }
@@ -104,6 +108,7 @@ mod tests {
             category_id: Some(GROCERIES),
             confidence: if confident { 1.0 } else { 0.3 },
             confident,
+            counterparty: None,
         }
     }
 

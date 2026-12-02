@@ -2,7 +2,7 @@
 //! in `providers::user_action_provider`). Methods take `user_id` explicitly.
 
 use ai::models::action::{
-    CreateCustomAssetParams, CreateCustomAssetResult, CreateTransactionParams,
+    CounterpartyEdit, CreateCustomAssetParams, CreateCustomAssetResult, CreateTransactionParams,
     CreateTransactionResult, DeleteTransactionParams, DeleteTransactionResult, DividendKind,
     GroupTransactionsParams, GroupTransactionsResult, RecordAssetSwapParams, RecordAssetSwapResult,
     RecordAssetTradeParams, RecordAssetTradeResult, RecordAssetTradeSide,
@@ -319,11 +319,13 @@ impl AiActionService {
             TransferDirection::In => {
                 TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
                     entry: make_entry(params.amount),
+                    counterparty: params.counterparty.clone(),
                 })
             }
             TransferDirection::Out => {
                 TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
                     entry: make_entry(-params.amount),
+                    counterparty: params.counterparty.clone(),
                 })
             }
         };
@@ -367,11 +369,13 @@ impl AiActionService {
             TransferDirection::In => {
                 TransactionTypeDto::AssetTransferIn(AssetTransferInMetadataDto {
                     entry: make_entry(params.quantity),
+                    counterparty: params.counterparty.clone(),
                 })
             }
             TransferDirection::Out => {
                 TransactionTypeDto::AssetTransferOut(AssetTransferOutMetadataDto {
                     entry: make_entry(-params.quantity),
+                    counterparty: params.counterparty.clone(),
                 })
             }
         };
@@ -643,6 +647,21 @@ impl AiActionService {
             .unwrap_or(existing.date);
 
         let new_type = match existing.transaction_type {
+            ref other
+                if !matches!(params.counterparty, CounterpartyEdit::Keep)
+                    && !matches!(
+                        other,
+                        TransactionTypeDto::CashTransferIn(_)
+                            | TransactionTypeDto::CashTransferOut(_)
+                            | TransactionTypeDto::AssetTransferIn(_)
+                            | TransactionTypeDto::AssetTransferOut(_)
+                    ) =>
+            {
+                return Err(anyhow::anyhow!(
+                    "This is a {name} transaction, which has no counterparty. Only cash and asset transfers in or out name who the money or asset came from or went to, so leave counterparty out for this one.",
+                    name = type_name(other)
+                ));
+            }
             TransactionTypeDto::Regular(meta) => {
                 TransactionTypeDto::Regular(RegularTransactionMetadataDto {
                     description: params.description.or(meta.description),
@@ -655,18 +674,41 @@ impl AiActionService {
                     category_id: params.category_id.unwrap_or(meta.category_id),
                 })
             }
-            other => {
+            other
                 if params.amount.is_some()
                     || params.description.is_some()
-                    || params.category_id.is_some()
-                {
-                    return Err(anyhow::anyhow!(
-                        "This is a {name} transaction, so only its date can be edited here. Description, amount, and category can only be changed on regular transactions. To change anything else on a {name}, delete it and re-record it with the matching tool.",
-                        name = type_name(&other)
-                    ));
-                }
-                other
+                    || params.category_id.is_some() =>
+            {
+                return Err(anyhow::anyhow!(
+                    "This is a {name} transaction, so its description, amount and category can't be edited here; they can only be changed on regular transactions. To change anything else on a {name}, delete it and re-record it with the matching tool.",
+                    name = type_name(&other)
+                ));
             }
+            TransactionTypeDto::CashTransferIn(meta) => {
+                TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
+                    counterparty: params.counterparty.applied_to(meta.counterparty),
+                    ..meta
+                })
+            }
+            TransactionTypeDto::CashTransferOut(meta) => {
+                TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
+                    counterparty: params.counterparty.applied_to(meta.counterparty),
+                    ..meta
+                })
+            }
+            TransactionTypeDto::AssetTransferIn(meta) => {
+                TransactionTypeDto::AssetTransferIn(AssetTransferInMetadataDto {
+                    counterparty: params.counterparty.applied_to(meta.counterparty),
+                    ..meta
+                })
+            }
+            TransactionTypeDto::AssetTransferOut(meta) => {
+                TransactionTypeDto::AssetTransferOut(AssetTransferOutMetadataDto {
+                    counterparty: params.counterparty.applied_to(meta.counterparty),
+                    ..meta
+                })
+            }
+            other => other,
         };
 
         let new_dto = TransactionDto {

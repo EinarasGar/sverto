@@ -418,6 +418,7 @@ impl From<IdentifiableTransactionWithIdentifiableEntries> for TransactionDto {
                     transaction_type: TransactionTypeDto::CashTransferOut(
                         CashTransferOutMetadataDto {
                             entry: t.entry.into(),
+                            counterparty: t.counterparty.map(|c| c.into_inner()),
                         },
                     ),
                 }
@@ -432,6 +433,7 @@ impl From<IdentifiableTransactionWithIdentifiableEntries> for TransactionDto {
                     transaction_type: TransactionTypeDto::CashTransferIn(
                         CashTransferInMetadataDto {
                             entry: t.entry.into(),
+                            counterparty: t.counterparty.map(|c| c.into_inner()),
                         },
                     ),
                 }
@@ -498,6 +500,7 @@ impl From<IdentifiableTransactionWithIdentifiableEntries> for TransactionDto {
                     transaction_type: TransactionTypeDto::AssetTransferIn(
                         AssetTransferInMetadataDto {
                             entry: t.entry.into(),
+                            counterparty: t.counterparty.map(|c| c.into_inner()),
                         },
                     ),
                 }
@@ -512,6 +515,7 @@ impl From<IdentifiableTransactionWithIdentifiableEntries> for TransactionDto {
                     transaction_type: TransactionTypeDto::AssetTransferOut(
                         AssetTransferOutMetadataDto {
                             entry: t.entry.into(),
+                            counterparty: t.counterparty.map(|c| c.into_inner()),
                         },
                     ),
                 }
@@ -602,6 +606,7 @@ impl From<TransactionWithIdentifiableEntries> for TransactionDto {
                     transaction_type: TransactionTypeDto::CashTransferOut(
                         CashTransferOutMetadataDto {
                             entry: t.entry.into(),
+                            counterparty: t.counterparty.map(|c| c.into_inner()),
                         },
                     ),
                 }
@@ -616,6 +621,7 @@ impl From<TransactionWithIdentifiableEntries> for TransactionDto {
                     transaction_type: TransactionTypeDto::CashTransferIn(
                         CashTransferInMetadataDto {
                             entry: t.entry.into(),
+                            counterparty: t.counterparty.map(|c| c.into_inner()),
                         },
                     ),
                 }
@@ -682,6 +688,7 @@ impl From<TransactionWithIdentifiableEntries> for TransactionDto {
                     transaction_type: TransactionTypeDto::AssetTransferIn(
                         AssetTransferInMetadataDto {
                             entry: t.entry.into(),
+                            counterparty: t.counterparty.map(|c| c.into_inner()),
                         },
                     ),
                 }
@@ -696,6 +703,7 @@ impl From<TransactionWithIdentifiableEntries> for TransactionDto {
                     transaction_type: TransactionTypeDto::AssetTransferOut(
                         AssetTransferOutMetadataDto {
                             entry: t.entry.into(),
+                            counterparty: t.counterparty.map(|c| c.into_inner()),
                         },
                     ),
                 }

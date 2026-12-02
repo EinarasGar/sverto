@@ -64,6 +64,7 @@ pub struct LineClassification {
     pub category_id: Option<i32>,
     pub confidence: f64,
     pub confident: bool,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Debug)]
@@ -83,6 +84,14 @@ pub struct ClassificationRun {
 pub struct CompactClassification {
     #[schemars(description = "One row per item: [index, kind number, category_id, confidence].")]
     pub rows: Vec<Vec<u32>>,
+    #[schemars(description = "The counterparty of each transfer item that names one.")]
+    pub names: Vec<CompactName>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CompactName {
+    pub index: u32,
+    pub name: String,
 }
 
 #[derive(Debug, Deserialize)]

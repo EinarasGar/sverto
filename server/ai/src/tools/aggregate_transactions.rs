@@ -60,7 +60,7 @@ impl<D: AiDataProvider> Tool for AggregateTransactionsTool<D> {
                 },
                 "description_filter": {
                     "type": "string",
-                    "description": "Optional keyword filter on transaction descriptions"
+                    "description": "Optional keyword filter on transaction descriptions and on the counterparty of transfers in or out. The total nets every matching entry (money in, money out and fees), so it is not how much was sent to or received from someone"
                 },
                 "account_id": {
                     "type": "string",

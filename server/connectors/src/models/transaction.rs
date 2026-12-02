@@ -13,6 +13,8 @@ pub struct ProviderTransaction {
     pub quantity: Option<Decimal>,
     #[serde(default)]
     pub counterparty_iban: Option<String>,
+    #[serde(default)]
+    pub counterparty_name: Option<String>,
 }
 
 impl ProviderTransaction {

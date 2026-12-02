@@ -18,6 +18,7 @@ enum FormField: Hashable {
     case primaryAmount
     case secondaryAmount
     case description
+    case counterparty
     case correction
 }
 

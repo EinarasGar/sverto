@@ -67,7 +67,8 @@ nonisolated enum ProposalMapper {
                 secondaryAmount: nil,
                 originAssetId: nil,
                 categoryId: childCategoryId,
-                description: description.isBlank ? nil : description
+                description: description.isBlank ? nil : description,
+                counterparty: nil
             )
             return IdentifiedGroupTransaction(GroupTransactionItem(
                 input: input,

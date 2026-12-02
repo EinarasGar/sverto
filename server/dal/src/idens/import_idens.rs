@@ -142,6 +142,7 @@ pub enum ImportParsedLinesIden {
     Description,
     RelatedAssetRef,
     ExternalId,
+    Counterparty,
 }
 
 impl Iden for ImportParsedLinesIden {
@@ -157,6 +158,7 @@ impl Iden for ImportParsedLinesIden {
             Self::Description => "description",
             Self::RelatedAssetRef => "related_asset_ref",
             Self::ExternalId => "external_id",
+            Self::Counterparty => "counterparty",
         }
     }
 }
@@ -263,6 +265,7 @@ pub enum ImportLineClassificationsIden {
     ParsedLineId,
     TypeId,
     CategoryId,
+    Counterparty,
 }
 
 impl Iden for ImportLineClassificationsIden {
@@ -273,6 +276,7 @@ impl Iden for ImportLineClassificationsIden {
             Self::ParsedLineId => "parsed_line_id",
             Self::TypeId => "type_id",
             Self::CategoryId => "category_id",
+            Self::Counterparty => "counterparty",
         }
     }
 }

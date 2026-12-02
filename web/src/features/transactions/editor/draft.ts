@@ -8,7 +8,7 @@ import type {
 } from "@/lib/domain/transaction-types"
 import { TRANSACTION_TYPE_CONFIG } from "@/lib/domain/transaction-types"
 
-import { rawLegs } from "../api"
+import { counterpartyOf, rawLegs } from "../api"
 import { moneyText, parseMoney } from "./money"
 
 export type EditorSlotKey = "primary" | "counter"
@@ -47,6 +47,7 @@ export interface EditorDraft {
   readonly slots: Readonly<Record<EditorSlotKey, EditorEntryDraft>>
   readonly categoryId: number | null
   readonly description: string
+  readonly counterparty: string
   readonly originAssetId: number | null
   readonly fees: readonly EditorFeeDraft[]
 }
@@ -147,6 +148,7 @@ export function emptyDraft(input: {
     slots: { primary: EMPTY_ENTRY_DRAFT, counter: EMPTY_ENTRY_DRAFT },
     categoryId: null,
     description: "",
+    counterparty: "",
     originAssetId: null,
     fees: [],
   }
@@ -201,6 +203,7 @@ export function clearedForNext(draft: EditorDraft): EditorDraft {
   return {
     ...draft,
     description: "",
+    counterparty: "",
     slots: {
       primary: { ...draft.slots.primary, amountText: "", entryId: null },
       counter: { ...draft.slots.counter, amountText: "", entryId: null },
@@ -275,6 +278,7 @@ export function draftFromTransaction(
     slots,
     categoryId: categoryIdOf(transaction),
     description: descriptionOf(transaction),
+    counterparty: counterpartyOf(transaction) ?? "",
     originAssetId: originAssetIdOf(transaction),
     fees,
   }

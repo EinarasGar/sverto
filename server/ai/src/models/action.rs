@@ -99,6 +99,7 @@ pub struct RecordCashTransferParams {
     pub asset_id: i32,
     pub amount: Decimal,
     pub date: Option<String>,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -113,6 +114,7 @@ pub struct RecordAssetTransferParams {
     pub asset_id: i32,
     pub quantity: Decimal,
     pub date: Option<String>,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -190,6 +192,23 @@ pub struct UpdateTransactionParams {
     pub description: Option<String>,
     pub amount: Option<Decimal>,
     pub category_id: Option<i32>,
+    pub counterparty: CounterpartyEdit,
+}
+
+pub enum CounterpartyEdit {
+    Keep,
+    Set(String),
+    Clear,
+}
+
+impl CounterpartyEdit {
+    pub fn applied_to(self, current: Option<String>) -> Option<String> {
+        match self {
+            Self::Keep => current,
+            Self::Set(name) => Some(name),
+            Self::Clear => None,
+        }
+    }
 }
 
 #[derive(Serialize)]

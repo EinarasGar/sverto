@@ -20,12 +20,13 @@ use shared::view_models::imports::staged::{
     ImportNearMissCandidateViewModel,
 };
 use shared::view_models::transactions::base_models::metadata_lookup::MetadataLookupTables;
+use shared::view_models::transactions::transaction_types::TransactionWithId;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::transactions::{
     find_account, find_category, find_category_icon, find_ticker, flatten_identifiable,
-    primary_display, secondary_display, type_label,
+    primary_display, secondary_display, type_label, untitled_description,
 };
 use crate::models::{
     ImportAccountCandidate, ImportAmendRefusal, ImportAnswer, ImportAsk, ImportAssetCandidate,
@@ -320,10 +321,18 @@ fn staged_row(
         .first()
         .ok_or_else(|| format!("staged row {} has no entries", row.id))?;
     let account = find_account(tables, &first.0).unwrap_or_default();
-    let counterparty = entries
+    let other_account = entries
         .get(1)
         .filter(|second| second.0 != first.0)
         .and_then(|e| find_account(tables, &e.0));
+    let counterparty = match &row.transaction {
+        TransactionWithId::CashTransferIn(t) => t.counterparty.as_ref(),
+        TransactionWithId::CashTransferOut(t) => t.counterparty.as_ref(),
+        TransactionWithId::AssetTransferIn(t) => t.counterparty.as_ref(),
+        TransactionWithId::AssetTransferOut(t) => t.counterparty.as_ref(),
+        _ => None,
+    }
+    .map(|name| name.as_str().to_string());
     Ok(ImportStagedRow {
         id: row.id.to_string(),
         kind: match row.kind {
@@ -348,10 +357,12 @@ fn staged_row(
         type_key: type_key.to_string(),
         type_label: type_label(type_key).to_string(),
         date,
-        description: description.unwrap_or_else(|| type_label(type_key).to_string()),
+        description: description
+            .unwrap_or_else(|| untitled_description(type_key, counterparty.as_deref())),
+        counterparty,
         account_id: first.0.clone(),
         asset_id: first.1,
-        account_name: match counterparty {
+        account_name: match other_account {
             Some(other) => format!("{account} → {other}"),
             None => account,
         },

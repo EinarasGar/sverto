@@ -48,6 +48,7 @@ pub struct ExportTransaction {
     pub main_entries: Vec<ExportEntry>,
     pub fee_entries: Vec<ExportEntry>,
     pub dividend_source_asset_ticker: Option<String>,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -285,6 +286,7 @@ fn build_transactions(
         }
 
         let description = first.description.clone();
+        let counterparty = first.counterparty.clone();
         let dividend_source_asset_ticker = first
             .dividend_source_asset_id
             .and_then(|asset_id| ticker_by_id.get(&asset_id).cloned());
@@ -306,6 +308,7 @@ fn build_transactions(
             main_entries,
             fee_entries,
             dividend_source_asset_ticker,
+            counterparty,
         });
     }
 
@@ -466,7 +469,7 @@ mod tests {
         let csv = export.render_csv();
         assert_eq!(
             csv,
-            "transaction_id,transaction_type,date,description,group_id,group_description,group_category_type,group_category,group_date,account_id,account,asset_id,asset_ticker,asset_name,asset_type,quantity,category_type,category,is_fee,dividend_source_asset\n"
+            "transaction_id,transaction_type,date,description,group_id,group_description,group_category_type,group_category,group_date,account_id,account,asset_id,asset_ticker,asset_name,asset_type,quantity,category_type,category,is_fee,dividend_source_asset,counterparty\n"
         );
     }
 
@@ -494,6 +497,7 @@ mod tests {
             ],
             fee_entries: vec![entry(uuid(100), 1, dec(-1), true)],
             dividend_source_asset_ticker: None,
+            counterparty: None,
         });
         export
     }
@@ -504,10 +508,11 @@ mod tests {
         let lines: Vec<&str> = csv.lines().collect();
         assert_eq!(lines.len(), 4);
         assert!(lines[1].contains(",asset_purchase,2026-08-20T00:00:00Z,"));
-        assert!(lines[1]
-            .ends_with(",42,VWCE,Vanguard FTSE All-World,ETF,2,Investments,Asset Purchase,false,"));
-        assert!(lines[2].ends_with(",1,EUR,Euro,Currency,-200,Investments,Asset Purchase,false,"));
-        assert!(lines[3].ends_with(",1,EUR,Euro,Currency,-1,Fees,Transaction Fees,true,"));
+        assert!(lines[1].ends_with(
+            ",42,VWCE,Vanguard FTSE All-World,ETF,2,Investments,Asset Purchase,false,,"
+        ));
+        assert!(lines[2].ends_with(",1,EUR,Euro,Currency,-200,Investments,Asset Purchase,false,,"));
+        assert!(lines[3].ends_with(",1,EUR,Euro,Currency,-1,Fees,Transaction Fees,true,,"));
     }
 
     #[test]
@@ -547,6 +552,7 @@ mod tests {
             }],
             fee_entries: vec![],
             dividend_source_asset_ticker: None,
+            counterparty: None,
         });
         let bc = export.render_beancount();
         assert!(bc.contains("open Liabilities:Credit-Card"));
@@ -566,6 +572,7 @@ mod tests {
             main_entries: vec![entry(uuid(100), 42, dec(5), false)],
             fee_entries: vec![],
             dividend_source_asset_ticker: None,
+            counterparty: None,
         });
         let bc = export.render_beancount();
         assert!(bc.contains("  sverto-note: \"no market rate on date\""));
@@ -596,6 +603,7 @@ mod tests {
             ],
             fee_entries: vec![],
             dividend_source_asset_ticker: None,
+            counterparty: None,
         });
         export.transactions.push(ExportTransaction {
             id: uuid(11),
@@ -609,6 +617,7 @@ mod tests {
             ],
             fee_entries: vec![],
             dividend_source_asset_ticker: None,
+            counterparty: None,
         });
         let bc = export.render_beancount();
         assert!(bc.contains(&format!("  Assets:Broker-A  -3 VWCE {{\"{}\"}}", uuid(10))));

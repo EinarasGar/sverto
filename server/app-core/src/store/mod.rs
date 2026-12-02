@@ -3,6 +3,7 @@ pub mod accounts;
 pub mod ai_chat;
 pub mod ai_features;
 pub mod ai_usage;
+pub mod api_tokens;
 pub mod asset_detail;
 pub mod asset_overview;
 pub mod assets;
@@ -10,7 +11,6 @@ pub mod categories;
 pub mod connector_local;
 pub mod connectors;
 pub mod currency_detail;
-pub mod api_tokens;
 pub mod exports;
 pub mod files;
 pub mod imports;
@@ -993,6 +993,14 @@ impl AppStore {
         let token = self.get_auth_token().await;
         transactions::search_transactions(&self.infra, &query, cursor.as_deref(), token.as_deref())
             .await
+    }
+
+    pub async fn search_counterparties(
+        &self,
+        query: String,
+    ) -> Result<Vec<String>, crate::error::ApiError> {
+        let token = self.get_auth_token().await;
+        transactions::search_counterparties(&self.infra, &query, token.as_deref()).await
     }
 
     // ── Assets (direct return) ───────────────────────────────────────────

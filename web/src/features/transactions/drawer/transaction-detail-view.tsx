@@ -2,12 +2,21 @@ import { Button } from "@ui-sdk/react/button"
 
 import type { Category } from "@/lib/domain/refs"
 import { accountLabel } from "@/lib/domain/refs"
+import {
+  COUNTERPARTY_LABELS,
+  counterpartySide,
+} from "@/lib/domain/transaction-types"
 import { Figure } from "@/components/figure"
 import type { DescriptionItem } from "@/components/primitives"
 import { DescriptionList, Row } from "@/components/primitives"
 
 import type { LedgerTransactionRow, NativeAmount } from "../api"
-import { feeTypeLabel, nativeFigureProps, unitPriceOf } from "../api"
+import {
+  counterpartyOf,
+  feeTypeLabel,
+  nativeFigureProps,
+  unitPriceOf,
+} from "../api"
 
 function AmountOnAccount({
   amount,
@@ -74,6 +83,16 @@ export function TransactionDetailList({
           account={accountLabel(leg.account)}
         />
       ),
+    })
+  }
+
+  const counterparty = counterpartyOf(row.raw)
+  const side = counterpartySide(row.type)
+  if (counterparty !== null && side !== null) {
+    items.push({
+      id: "counterparty",
+      term: COUNTERPARTY_LABELS[side],
+      details: counterparty,
     })
   }
 

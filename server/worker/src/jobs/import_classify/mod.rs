@@ -5,10 +5,12 @@ use ai::models::error::AiError;
 use async_trait::async_trait;
 use business::dtos::ai_error_dto::AiErrorDto;
 use business::dtos::imports::import_classification_dto::ImportClassificationModeDto;
+use business::dtos::paging_dto::PaginationModeDto;
 use business::jobs::ImportClassifyJob;
 use business::providers::import_run_conversations::ImportRunConversations;
 use business::service_collection::category_service::CategoryService;
 use business::service_collection::import_classify_service::ImportClassifyService;
+use business::service_collection::transaction_metadata_service::TransactionMetadataService;
 use business::service_collection::ServiceProviders;
 use uuid::Uuid;
 
@@ -18,6 +20,7 @@ use crate::jobs::{line_classification, WorkerJob};
 use crate::retry::RetryDecision;
 
 const GLOBAL_CATEGORIES: u64 = 1000;
+const MAX_KNOWN_COUNTERPARTIES: u64 = 200;
 
 #[async_trait]
 impl WorkerJob for ImportClassifyJob {
@@ -66,6 +69,18 @@ impl WorkerJob for ImportClassifyJob {
         let (line_ids, classification_lines): (Vec<Uuid>, Vec<ClassificationLine>) =
             classification.classification_lines().into_iter().unzip();
         let categories = classification.offered_categories();
+        let known_counterparties = async {
+            Ok(TransactionMetadataService::new(providers)
+                .search_counterparties(
+                    self.user_id,
+                    None,
+                    PaginationModeDto::CursorFirstPage {
+                        limit: MAX_KNOWN_COUNTERPARTIES,
+                    },
+                )
+                .await?
+                .results)
+        };
 
         let ai_providers = providers.services.create_providers();
         let conversations = ImportRunConversations::new(
@@ -80,6 +95,7 @@ impl WorkerJob for ImportClassifyJob {
             &conversations,
             &classification_lines,
             &categories,
+            known_counterparties,
         )
         .await?;
         let run = match classified {
@@ -94,6 +110,12 @@ impl WorkerJob for ImportClassifyJob {
         tracing::info!(
             groups = run.groups,
             classified = run.lines.iter().flatten().count(),
+            named = run
+                .lines
+                .iter()
+                .flatten()
+                .filter(|line| line.counterparty.is_some())
+                .count(),
             confident = run
                 .lines
                 .iter()

@@ -1,7 +1,7 @@
 use shared::view_models::transactions::{
     base_models::{
         account_asset_entry::RequiredIdentifiableAccountAssetEntryViewModel,
-        metadata_lookup::MetadataLookupTables,
+        counterparty::Counterparty, metadata_lookup::MetadataLookupTables,
     },
     get_individual_transaction::GetIndividualTransactionViewModel,
     transaction_types::RequiredTransactionWithIdentifiableEntries as TxEnum,
@@ -36,6 +36,7 @@ pub(crate) fn to_editable_transaction(
                 .as_ref()
                 .map(|value| value.as_str().to_string())
                 .unwrap_or_default(),
+            counterparty: String::new(),
             category_id: Some(t.category_id.0),
             category_name: find_category(tables, t.category_id.0).unwrap_or_default(),
             origin_asset_id: None,
@@ -57,6 +58,7 @@ pub(crate) fn to_editable_transaction(
         }),
         TxEnum::AccountFees(t) => single_entry_transaction(
             "account_fees",
+            String::new(),
             t.base.date.unix_timestamp(),
             None,
             None,
@@ -65,6 +67,7 @@ pub(crate) fn to_editable_transaction(
         ),
         TxEnum::CashTransferIn(t) => single_entry_transaction(
             "cash_transfer_in",
+            counterparty_name(&t.counterparty),
             t.base.date.unix_timestamp(),
             None,
             None,
@@ -73,6 +76,7 @@ pub(crate) fn to_editable_transaction(
         ),
         TxEnum::CashTransferOut(t) => single_entry_transaction(
             "cash_transfer_out",
+            counterparty_name(&t.counterparty),
             t.base.date.unix_timestamp(),
             None,
             None,
@@ -81,6 +85,7 @@ pub(crate) fn to_editable_transaction(
         ),
         TxEnum::AssetTransferIn(t) => single_entry_transaction(
             "asset_transfer_in",
+            counterparty_name(&t.counterparty),
             t.base.date.unix_timestamp(),
             None,
             None,
@@ -89,6 +94,7 @@ pub(crate) fn to_editable_transaction(
         ),
         TxEnum::AssetTransferOut(t) => single_entry_transaction(
             "asset_transfer_out",
+            counterparty_name(&t.counterparty),
             t.base.date.unix_timestamp(),
             None,
             None,
@@ -97,6 +103,7 @@ pub(crate) fn to_editable_transaction(
         ),
         TxEnum::CashDividend(t) => single_entry_transaction(
             "cash_dividend",
+            String::new(),
             t.base.date.unix_timestamp(),
             Some(t.origin_asset_id.0),
             Some(
@@ -108,6 +115,7 @@ pub(crate) fn to_editable_transaction(
         ),
         TxEnum::AssetDividend(t) => single_entry_transaction(
             "asset_dividend",
+            String::new(),
             t.base.date.unix_timestamp(),
             None,
             None,
@@ -152,11 +160,19 @@ pub(crate) fn to_editable_transaction(
     }
 }
 
+fn counterparty_name(counterparty: &Option<Counterparty>) -> String {
+    counterparty
+        .as_ref()
+        .map(|name| name.as_str().to_string())
+        .unwrap_or_default()
+}
+
 // Typed transactions (POSITIVE/NEGATIVE) store a signed amount on the server
 // but the form re-applies the configured sign on submit, so the input field
 // must display the absolute value.
 fn single_entry_transaction(
     type_key: &str,
+    counterparty: String,
     date: i64,
     origin_asset_id: Option<i32>,
     origin_asset_display: Option<String>,
@@ -170,6 +186,7 @@ fn single_entry_transaction(
         type_key: type_key.into(),
         date,
         description: String::new(),
+        counterparty,
         category_id: None,
         category_name: String::new(),
         origin_asset_id,
@@ -205,6 +222,7 @@ fn dual_entry_transaction(
         type_key: type_key.into(),
         date,
         description: String::new(),
+        counterparty: String::new(),
         category_id: None,
         category_name: String::new(),
         origin_asset_id: None,

@@ -104,6 +104,19 @@ nonisolated struct TransactionTypeConfig: Hashable {
     var apiType: String { key == TransactionTypeCatalog.regular.key ? Self.regularApiType : key }
     var label: String { TransactionTypeCatalog.label(for: key) }
 
+    var counterpartyLabel: String? {
+        switch key {
+        case "cash_transfer_in", "asset_transfer_in": "From"
+        case "cash_transfer_out", "asset_transfer_out": "To"
+        default: nil
+        }
+    }
+
+    func title(counterparty: String) -> String {
+        guard let counterpartyLabel, !counterparty.isBlank else { return label }
+        return "\(label) \(counterpartyLabel.lowercased()) \(counterparty)"
+    }
+
     static let regularTransaction = TransactionTypeConfig(
         key: TransactionTypeCatalog.regular.key,
         entryMode: .single(SingleEntryMode(amountSign: .any, hasCategory: true, hasDescription: true, isCash: true))

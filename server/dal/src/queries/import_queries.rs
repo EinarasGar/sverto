@@ -5,7 +5,6 @@ use sea_query_sqlx::SqlxBinder;
 use sqlx::types::Uuid;
 use time::{Date, OffsetDateTime};
 
-use crate::enums::transaction_types::DatabaseTransactionTypes;
 use crate::idens::import_idens::{
     ImportAccountMappingsIden, ImportAssertionsIden, ImportAssetMappingsIden,
     ImportBankAccountsIden, ImportClassificationConversationsIden, ImportClassificationRunsIden,
@@ -15,8 +14,9 @@ use crate::idens::import_idens::{
 use crate::idens::{ArrayFunc, CommonsIden, Unnest};
 use crate::models::import_models::{
     ImportAccountMappingModel, ImportAssertionInsert, ImportAssertionKind, ImportAssetMappingModel,
-    ImportBankAccountInsert, ImportDateOrder, ImportFileStatus, ImportParsedLegInsert,
-    ImportParsedLineInsert, ImportSessionLifecycle, ImportSourceKind, ImportVerb,
+    ImportBankAccountInsert, ImportDateOrder, ImportFileStatus, ImportLineClassificationModel,
+    ImportParsedLegInsert, ImportParsedLineInsert, ImportSessionLifecycle, ImportSourceKind,
+    ImportVerb,
 };
 use crate::query_params::import_params::{
     ClassificationRunOutcome, DeleteImportSourcesParams, DeleteImportSourcesSearchType,
@@ -562,6 +562,7 @@ pub fn insert_parsed_lines(lines: &[ImportParsedLineInsert]) -> DbQueryWithValue
         ImportParsedLinesIden::Description,
         ImportParsedLinesIden::RelatedAssetRef,
         ImportParsedLinesIden::ExternalId,
+        ImportParsedLinesIden::Counterparty,
     ]);
     for line in lines {
         query.values_panic([
@@ -574,6 +575,7 @@ pub fn insert_parsed_lines(lines: &[ImportParsedLineInsert]) -> DbQueryWithValue
             line.description.clone().into(),
             line.related_asset_ref.clone().into(),
             line.external_id.clone().into(),
+            line.counterparty.clone().into(),
         ]);
     }
     query.build_sqlx(PostgresQueryBuilder).into()
@@ -1094,6 +1096,10 @@ pub fn get_parsed_lines(session_id: Uuid, user_id: Uuid) -> DbQueryWithValues {
                 ImportParsedLinesIden::Table,
                 ImportParsedLinesIden::ExternalId,
             ),
+            (
+                ImportParsedLinesIden::Table,
+                ImportParsedLinesIden::Counterparty,
+            ),
         ])
         .from(ImportParsedLinesIden::Table)
         .and_where(owned_session_lines(session_id, user_id))
@@ -1127,18 +1133,80 @@ pub fn insert_line_classifications(
     session_id: Uuid,
     run_id: Uuid,
     user_id: Uuid,
-    type_id: DatabaseTransactionTypes,
-    category_id: Option<i32>,
-    line_ids: Vec<Uuid>,
+    classifications: Vec<ImportLineClassificationModel>,
 ) -> DbQueryWithValues {
+    let typed = Alias::new("typed");
+    let categorised = Alias::new("categorised");
+    let named = Alias::new("named");
+    let by_line = |values: SelectStatement, alias: &Alias| {
+        (
+            TableRef::SubQuery(values.into(), alias.clone().into_iden()),
+            Expr::col((alias.clone(), ImportLineClassificationsIden::ParsedLineId))
+                .equals((ImportParsedLinesIden::Table, ImportParsedLinesIden::Id)),
+        )
+    };
+    let unnest = |line_ids: Vec<Uuid>, values: Value, column: ImportLineClassificationsIden| {
+        Query::select()
+            .expr_as(
+                Func::cust(Unnest).arg(Expr::val(line_ids)),
+                ImportLineClassificationsIden::ParsedLineId,
+            )
+            .expr_as(Func::cust(Unnest).arg(Expr::val(values)), column)
+            .to_owned()
+    };
+
+    let (line_ids, type_ids): (Vec<Uuid>, Vec<i32>) = classifications
+        .iter()
+        .map(|line| (line.parsed_line_id, line.type_id as i32))
+        .unzip();
+    let (categorised_ids, category_ids): (Vec<Uuid>, Vec<i32>) = classifications
+        .iter()
+        .filter_map(|line| Some((line.parsed_line_id, line.category_id?)))
+        .unzip();
+    let (named_ids, names): (Vec<Uuid>, Vec<String>) = classifications
+        .into_iter()
+        .filter_map(|line| Some((line.parsed_line_id, line.counterparty?)))
+        .unzip();
+
+    let (typed_table, typed_on) = by_line(
+        unnest(
+            line_ids,
+            type_ids.into(),
+            ImportLineClassificationsIden::TypeId,
+        ),
+        &typed,
+    );
+    let (categorised_table, categorised_on) = by_line(
+        unnest(
+            categorised_ids,
+            category_ids.into(),
+            ImportLineClassificationsIden::CategoryId,
+        ),
+        &categorised,
+    );
+    let (named_table, named_on) = by_line(
+        unnest(
+            named_ids,
+            names.into(),
+            ImportLineClassificationsIden::Counterparty,
+        ),
+        &named,
+    );
+
     let lines = Query::select()
         .expr(Expr::val(run_id))
-        .column(ImportParsedLinesIden::Id)
-        .expr(Expr::val(type_id as i32))
-        .expr(Expr::val(category_id))
+        .column((ImportParsedLinesIden::Table, ImportParsedLinesIden::Id))
+        .column((typed.clone(), ImportLineClassificationsIden::TypeId))
+        .column((
+            categorised.clone(),
+            ImportLineClassificationsIden::CategoryId,
+        ))
+        .column((named.clone(), ImportLineClassificationsIden::Counterparty))
         .from(ImportParsedLinesIden::Table)
+        .join(JoinType::InnerJoin, typed_table, typed_on)
+        .join(JoinType::LeftJoin, categorised_table, categorised_on)
+        .join(JoinType::LeftJoin, named_table, named_on)
         .and_where(owned_session_lines(session_id, user_id))
-        .and_where(Expr::col(ImportParsedLinesIden::Id).eq(PgFunc::any(Expr::val(line_ids))))
         .to_owned();
     Query::insert()
         .into_table(ImportLineClassificationsIden::Table)
@@ -1147,6 +1215,7 @@ pub fn insert_line_classifications(
             ImportLineClassificationsIden::ParsedLineId,
             ImportLineClassificationsIden::TypeId,
             ImportLineClassificationsIden::CategoryId,
+            ImportLineClassificationsIden::Counterparty,
         ])
         .select_from(lines)
         .expect("the select yields one value per inserted column")
@@ -1158,6 +1227,7 @@ pub fn insert_line_classifications(
             .update_columns([
                 ImportLineClassificationsIden::TypeId,
                 ImportLineClassificationsIden::CategoryId,
+                ImportLineClassificationsIden::Counterparty,
             ])
             .to_owned(),
         )
@@ -1176,6 +1246,7 @@ pub fn get_line_classifications(
             ImportLineClassificationsIden::ParsedLineId,
             ImportLineClassificationsIden::TypeId,
             ImportLineClassificationsIden::CategoryId,
+            ImportLineClassificationsIden::Counterparty,
         ])
         .from(ImportLineClassificationsIden::Table)
         .and_where(Expr::col(ImportLineClassificationsIden::RunId).eq(run_id))

@@ -211,6 +211,7 @@ mod tests {
                 asset_identifier: None,
                 quantity: None,
                 counterparty_iban: None,
+                counterparty_name: None,
             },
             Uuid::nil(),
             TransactionVisibilityDto::Default,

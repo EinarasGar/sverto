@@ -55,6 +55,7 @@ mod modifiers;
         super::handlers::transactions::delete_transaction,
         super::handlers::transactions::delete_transactions,
         super::handlers::transactions::get_transactions,
+        super::handlers::transactions::search_counterparties,
         super::handlers::individual_transactions::add_individual_transaction,
         super::handlers::individual_transactions::update_individual_transaction,
         super::handlers::individual_transactions::get_individual_transactions,

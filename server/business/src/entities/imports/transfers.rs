@@ -259,11 +259,15 @@ mod tests {
                 visibility: TransactionVisibilityDto::Default,
                 fee_entries: Vec::new(),
                 transaction_type: match (called_transfer, quantity > Decimal::ZERO) {
-                    (true, true) => {
-                        TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto { entry })
-                    }
+                    (true, true) => TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
+                        entry,
+                        counterparty: None,
+                    }),
                     (true, false) => {
-                        TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto { entry })
+                        TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
+                            entry,
+                            counterparty: None,
+                        })
                     }
                     (false, _) => TransactionTypeDto::Regular(RegularTransactionMetadataDto {
                         description: Some("Transfer".to_string()),

@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.sverto.app.core.ui.RowDivider
 import com.sverto.app.feature.imports.amendRefusalNote
 import com.sverto.app.feature.imports.kindNote
+import com.sverto.app.feature.transactions.create.apiTypeToConfigKey
+import com.sverto.app.feature.transactions.create.getTransactionTypeConfig
 import com.sverto.app.feature.transactions.signedSecondary
 import uniffi.sverto_core.ImportItemVerb
 import uniffi.sverto_core.ImportRowKind
@@ -127,6 +129,12 @@ private fun SheetDetails(row: ImportStagedRow) {
             RowDivider()
             DetailRow("Account", row.accountName)
             RowDivider()
+            val counterpartyLabel =
+                row.counterparty?.let { getTransactionTypeConfig(apiTypeToConfigKey(row.typeKey)).counterpartyLabel }
+            if (counterpartyLabel != null) {
+                DetailRow(counterpartyLabel, row.counterparty.orEmpty())
+                RowDivider()
+            }
             DetailRow(if (row.categoryName != null) "Category" else "Type", row.categoryName ?: row.typeLabel)
         }
     }

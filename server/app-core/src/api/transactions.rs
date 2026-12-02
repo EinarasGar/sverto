@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use shared::view_models::{
-    base_models::search::CombinedTransactionsPage,
+    base_models::search::{CombinedTransactionsPage, CounterpartiesPage},
     transactions::{
         base_models::{
             metadata_lookup::MetadataLookupTables,
@@ -54,6 +54,23 @@ pub fn extract_page(body: &str) -> Result<TransactionsPage, String> {
     })
 }
 
+pub fn build_search_counterparties_path(user_id: &str, query: &str) -> String {
+    let mut path = format!("/api/users/{user_id}/counterparties?limit={SEARCH_PAGE_SIZE}");
+    if !query.is_empty() {
+        path.push_str(&format!("&query={}", urlencoding::encode(query)));
+    }
+    path
+}
+
+pub fn extract_counterparties(body: &str) -> Result<Vec<String>, String> {
+    let page: CounterpartiesPage = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    Ok(page
+        .results
+        .into_iter()
+        .map(|name| name.into_inner())
+        .collect())
+}
+
 fn map_visibility(
     v: &shared::view_models::transactions::base_models::visibility::TransactionVisibility,
 ) -> crate::models::TransactionVisibility {
@@ -90,11 +107,19 @@ fn tx_visibility(tx: &TxEnum) -> crate::models::TransactionVisibility {
 
 pub(crate) fn to_list_item(tx: &TxEnum, tables: &MetadataLookupTables) -> TransactionListItem {
     let (id, date, tx_type, desc, cat_id, entries) = flatten(tx);
+    let counterparty = match tx {
+        TxEnum::CashTransferIn(t) => t.counterparty.as_ref(),
+        TxEnum::CashTransferOut(t) => t.counterparty.as_ref(),
+        TxEnum::AssetTransferIn(t) => t.counterparty.as_ref(),
+        TxEnum::AssetTransferOut(t) => t.counterparty.as_ref(),
+        _ => None,
+    };
     build_list_item(
         id,
         date,
         tx_type,
         desc,
+        counterparty.map(|name| name.as_str().to_string()),
         cat_id,
         entries,
         tx_visibility(tx),
@@ -110,11 +135,19 @@ pub(crate) fn to_list_item_with_id(
     tables: &MetadataLookupTables,
 ) -> TransactionListItem {
     let (date, tx_type, desc, cat_id, entries) = flatten_required(tx);
+    let counterparty = match tx {
+        ReqTxEnum::CashTransferIn(t) => t.counterparty.as_ref(),
+        ReqTxEnum::CashTransferOut(t) => t.counterparty.as_ref(),
+        ReqTxEnum::AssetTransferIn(t) => t.counterparty.as_ref(),
+        ReqTxEnum::AssetTransferOut(t) => t.counterparty.as_ref(),
+        _ => None,
+    };
     build_list_item(
         transaction_id,
         date,
         tx_type,
         desc,
+        counterparty.map(|name| name.as_str().to_string()),
         cat_id,
         entries,
         crate::models::TransactionVisibility::Default,
@@ -128,6 +161,7 @@ fn build_list_item(
     date: i64,
     tx_type: &str,
     desc: Option<String>,
+    counterparty: Option<String>,
     cat_id: Option<i32>,
     entries: Vec<ET>,
     visibility: crate::models::TransactionVisibility,
@@ -142,7 +176,7 @@ fn build_list_item(
     TransactionListItem {
         id,
         date,
-        description: desc.unwrap_or_else(|| type_label(tx_type).to_string()),
+        description: desc.unwrap_or_else(|| untitled_description(tx_type, counterparty.as_deref())),
         transaction_type: tx_type.to_string(),
         type_label: type_label(tx_type).to_string(),
         amount_display: primary_display(&entries, tables),
@@ -151,6 +185,7 @@ fn build_list_item(
             .and_then(|e| find_account(tables, &e.0))
             .unwrap_or_default(),
         secondary_account_name,
+        counterparty,
         asset_display: first
             .and_then(|e| find_asset_display(tables, e.1))
             .unwrap_or_default(),
@@ -517,6 +552,7 @@ fn group_to_list_item(
             })
             .unwrap_or_default(),
         secondary_account_name: None,
+        counterparty: None,
         asset_display: String::new(),
         category_name: find_category(tables, tg.group.category_id.0).unwrap_or_default(),
         category_id: Some(tg.group.category_id.0),
@@ -628,6 +664,17 @@ pub(crate) fn type_label(t: &str) -> &str {
         "regular" => "Transaction",
         other => other,
     }
+}
+
+pub(crate) fn untitled_description(tx_type: &str, counterparty: Option<&str>) -> String {
+    let Some(name) = counterparty else {
+        return type_label(tx_type).to_string();
+    };
+    let direction = match tx_type {
+        "cash_transfer_out" | "asset_transfer_out" => "to",
+        _ => "from",
+    };
+    format!("{} {direction} {name}", type_label(tx_type))
 }
 
 fn fmt(amount: f64, ticker: &str) -> String {

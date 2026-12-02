@@ -45,6 +45,7 @@ pub struct ImportLineClassificationDto {
     pub parsed_line_id: Uuid,
     pub line_type: ImportLineTypeDto,
     pub category_id: Option<i32>,
+    pub counterparty: Option<String>,
 }
 
 impl TryFrom<ImportLineClassificationModel> for ImportLineClassificationDto {
@@ -55,6 +56,7 @@ impl TryFrom<ImportLineClassificationModel> for ImportLineClassificationDto {
             parsed_line_id: model.parsed_line_id,
             line_type: model.type_id.try_into()?,
             category_id: model.category_id,
+            counterparty: model.counterparty,
         })
     }
 }

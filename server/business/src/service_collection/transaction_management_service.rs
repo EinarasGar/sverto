@@ -592,7 +592,7 @@ impl TransactionManagementService {
             .flat_map(|transaction| transaction.get_metadata_fields())
             .filter_map(|field| match field {
                 MetadataField::Dividends(paying_asset_id) => paying_asset_id,
-                MetadataField::Description(_) => None,
+                MetadataField::Description(_) | MetadataField::Counterparty(_) => None,
             });
 
         self.assets_service

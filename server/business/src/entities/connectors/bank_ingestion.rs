@@ -810,6 +810,7 @@ mod tests {
             transaction_type: TransactionTypeDto::CashTransferIn(
                 crate::dtos::transaction_dto::CashTransferInMetadataDto {
                     entry: EntryDto::new(EUR, savings(), dec!(100)),
+                    counterparty: None,
                 },
             ),
             ..synced_leg(9, savings(), dec!(100), 18)

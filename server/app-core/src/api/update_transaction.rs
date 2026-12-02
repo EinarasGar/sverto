@@ -22,6 +22,7 @@ use shared::view_models::transactions::update_individual_transaction::UpdateIndi
 use time::OffsetDateTime;
 
 use super::entry_helpers::{entry, secondary_entry};
+use crate::api::create_transaction::counterparty;
 use crate::error::ApiError;
 use crate::models::CreateTransactionInput;
 
@@ -68,6 +69,7 @@ pub fn build_update_request_body(input: CreateTransactionInput) -> Result<String
                 r#type: Default::default(),
                 base,
                 entry: primary_entry,
+                counterparty: counterparty(input.counterparty),
             },
         ),
         "cash_transfer_out" => TransactionWithIdentifiableEntries::CashTransferOut(
@@ -75,6 +77,7 @@ pub fn build_update_request_body(input: CreateTransactionInput) -> Result<String
                 r#type: Default::default(),
                 base,
                 entry: primary_entry,
+                counterparty: counterparty(input.counterparty),
             },
         ),
         "asset_transfer_in" => TransactionWithIdentifiableEntries::AssetTransferIn(
@@ -82,6 +85,7 @@ pub fn build_update_request_body(input: CreateTransactionInput) -> Result<String
                 r#type: Default::default(),
                 base,
                 entry: primary_entry,
+                counterparty: counterparty(input.counterparty),
             },
         ),
         "asset_transfer_out" => TransactionWithIdentifiableEntries::AssetTransferOut(
@@ -89,6 +93,7 @@ pub fn build_update_request_body(input: CreateTransactionInput) -> Result<String
                 r#type: Default::default(),
                 base,
                 entry: primary_entry,
+                counterparty: counterparty(input.counterparty),
             },
         ),
         "cash_dividend" => {

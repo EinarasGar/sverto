@@ -59,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sverto.app.core.ui.RowDivider
+import com.sverto.app.feature.transactions.create.apiTypeToConfigKey
+import com.sverto.app.feature.transactions.create.getTransactionTypeConfig
 import uniffi.sverto_core.TransactionListItem
 import uniffi.sverto_core.TransactionVisibility
 import java.time.Instant
@@ -200,6 +202,16 @@ fun TransactionDetailScreen(
                                 } else {
                                     DetailRow(label = "Account", value = transaction.accountName)
                                 }
+                            }
+
+                            val counterpartyLabel =
+                                transaction.counterparty?.let {
+                                    getTransactionTypeConfig(apiTypeToConfigKey(transaction.transactionType))
+                                        .counterpartyLabel
+                                }
+                            if (counterpartyLabel != null) {
+                                RowDivider()
+                                DetailRow(label = counterpartyLabel, value = transaction.counterparty.orEmpty())
                             }
 
                             if (transaction.assetDisplay.isNotEmpty()) {
@@ -564,18 +576,20 @@ private fun DetailRow(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.alignByBaseline(),
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f).alignByBaseline(),
         )
     }
 }

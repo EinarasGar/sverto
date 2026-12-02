@@ -493,6 +493,7 @@ mod tests {
             r#type: Default::default(),
             base: make_base(),
             entry: make_entry(dec!(-50)),
+            counterparty: None,
         });
         let errors = t.validate().unwrap_err();
         {
@@ -510,6 +511,7 @@ mod tests {
             r#type: Default::default(),
             base: make_base(),
             entry: make_entry(dec!(50)),
+            counterparty: None,
         });
         let errors = t.validate().unwrap_err();
         {

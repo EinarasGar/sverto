@@ -49,6 +49,7 @@ pub fn map_transaction(tx: &Value) -> MappedTransaction {
         asset_identifier: None,
         quantity: None,
         counterparty_iban: counterparty_iban(tx),
+        counterparty_name: counterparty_name(tx, amount),
     })
 }
 
@@ -112,6 +113,22 @@ fn build_description(tx: &Value) -> String {
         .and_then(|v| v.as_str())
         .map(str::to_string)
         .unwrap_or_default()
+}
+
+fn counterparty_name(tx: &Value, amount: Decimal) -> Option<String> {
+    let party = if amount.is_sign_negative() {
+        tx.get("creditor")
+    } else if tx.get("credit_debit_indicator").and_then(|v| v.as_str()) == Some("CRDT") {
+        tx.get("debtor")
+    } else {
+        None
+    }?;
+    party
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
 }
 
 fn counterparty_iban(tx: &Value) -> Option<String> {
@@ -222,28 +239,58 @@ mod tests {
         }
     }
 
-    fn counterparty(tx: Value) -> Option<String> {
+    fn counterparty(tx: Value) -> (Option<String>, Option<String>) {
         match map_transaction(&tx) {
-            MappedTransaction::Provider(p) => p.counterparty_iban,
+            MappedTransaction::Provider(p) => (p.counterparty_iban, p.counterparty_name),
             MappedTransaction::Skipped(s) => panic!("expected provider tx, got skip: {s:?}"),
         }
     }
 
     #[test]
-    fn the_counterparty_iban_is_the_creditor_of_a_debit_and_the_debtor_of_a_credit() {
+    fn the_counterparty_is_the_creditor_of_a_debit_and_the_debtor_of_a_credit() {
         let mut debit = base_tx();
         debit["credit_debit_indicator"] = json!("DBIT");
         debit["debtor_account"] = json!({ "iban": "LT067300010164068367", "other": null });
+        debit["debtor"] = json!({ "name": "Account Holder" });
         debit["creditor_account"] = json!({ "iban": "lt12 1000 0111 0100 1000", "other": null });
+        debit["creditor"] = json!({ "name": " Jane Doe " });
         let mut credit = base_tx();
         credit["debtor_account"] = json!({ "iban": "GB29NWBK60161331926819", "other": null });
+        credit["debtor"] = json!({ "name": "Acme Ltd" });
         credit["creditor_account"] = json!({ "iban": "LT067300010164068367", "other": null });
+        credit["creditor"] = json!({ "name": "Account Holder" });
 
-        assert_eq!(counterparty(debit).as_deref(), Some("LT121000011101001000"));
         assert_eq!(
-            counterparty(credit).as_deref(),
-            Some("GB29NWBK60161331926819")
+            counterparty(debit),
+            (
+                Some("LT121000011101001000".to_string()),
+                Some("Jane Doe".to_string())
+            )
         );
+        assert_eq!(
+            counterparty(credit),
+            (
+                Some("GB29NWBK60161331926819".to_string()),
+                Some("Acme Ltd".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn a_credit_without_an_indicator_names_no_one_and_the_description_keeps_the_raw_name() {
+        let mut tx = base_tx();
+        tx.as_object_mut().unwrap().remove("credit_debit_indicator");
+        tx["remittance_information"] = json!([]);
+        tx["debtor"] = json!({ "name": "Account Holder" });
+        tx["creditor"] = json!({ "name": " Jane Doe " });
+
+        match map_transaction(&tx) {
+            MappedTransaction::Provider(p) => {
+                assert_eq!(p.counterparty_name, None);
+                assert_eq!(p.description, " Jane Doe ");
+            }
+            MappedTransaction::Skipped(s) => panic!("expected provider tx, got skip: {s:?}"),
+        }
     }
 
     #[test]

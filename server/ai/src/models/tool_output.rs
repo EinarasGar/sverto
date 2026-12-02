@@ -156,6 +156,7 @@ pub struct RecordCashTransferArgs {
     #[serde(with = "rust_decimal::serde::arbitrary_precision")]
     pub amount: Decimal,
     pub date: Option<String>,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -166,6 +167,7 @@ pub struct RecordAssetTransferArgs {
     #[serde(with = "rust_decimal::serde::arbitrary_precision")]
     pub quantity: Decimal,
     pub date: Option<String>,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -219,6 +221,7 @@ pub struct UpdateTransactionArgs {
     #[serde(default, with = "rust_decimal::serde::arbitrary_precision_option")]
     pub amount: Option<Decimal>,
     pub category_id: Option<i32>,
+    pub counterparty: Option<String>,
 }
 
 #[derive(Deserialize)]

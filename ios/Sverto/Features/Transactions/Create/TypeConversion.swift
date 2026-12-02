@@ -31,6 +31,9 @@ nonisolated enum TypeConversion {
         var converted = state
         converted.primaryEntry = primaryEntry
         converted.secondaryEntry = secondaryEntry
+        if to.counterpartyLabel == nil {
+            converted.counterparty = ""
+        }
         return converted
     }
 

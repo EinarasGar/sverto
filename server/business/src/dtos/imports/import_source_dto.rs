@@ -59,6 +59,7 @@ pub struct ImportBankLineDto {
     pub description: Option<String>,
     pub amount: Decimal,
     pub currency: String,
+    pub counterparty: Option<String>,
 }
 
 pub struct ImportBankBalanceDto {

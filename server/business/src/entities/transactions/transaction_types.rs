@@ -255,6 +255,7 @@ mod tests {
         assert_accepted(TransactionTypeDto::CashTransferIn(
             CashTransferInMetadataDto {
                 entry: entry(GBP, "10"),
+                counterparty: None,
             },
         ));
         assert_accepted(TransactionTypeDto::Regular(RegularTransactionMetadataDto {
@@ -266,9 +267,11 @@ mod tests {
         let rejected = [
             TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
                 entry: entry(GBP, "-10"),
+                counterparty: None,
             }),
             TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
                 entry: entry(GBP, "10"),
+                counterparty: None,
             }),
             TransactionTypeDto::CashDividend(CashDividendMetadataDto {
                 entry: entry(GBP, "0"),
@@ -279,9 +282,11 @@ mod tests {
             }),
             TransactionTypeDto::AssetTransferIn(AssetTransferInMetadataDto {
                 entry: entry(VUSA, "-1"),
+                counterparty: None,
             }),
             TransactionTypeDto::AssetTransferOut(AssetTransferOutMetadataDto {
                 entry: entry(VUSA, "1"),
+                counterparty: None,
             }),
             TransactionTypeDto::AccountFees(AccountFeesMetadataDto {
                 entry: entry(GBP, "2"),

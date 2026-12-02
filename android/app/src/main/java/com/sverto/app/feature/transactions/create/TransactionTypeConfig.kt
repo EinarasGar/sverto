@@ -41,7 +41,11 @@ data class TransactionTypeConfig(
     val apiType: String,
     val label: String,
     val entryMode: EntryMode,
+    val counterpartyLabel: String? = null,
 )
+
+fun TransactionTypeConfig.counterpartyDisplay(name: String): String? =
+    counterpartyLabel?.takeIf { name.isNotBlank() }?.let { "$label ${it.lowercase()} $name" }
 
 @Suppress("LongMethod")
 fun getTransactionTypeConfig(typeKey: String): TransactionTypeConfig =
@@ -69,24 +73,28 @@ fun getTransactionTypeConfig(typeKey: String): TransactionTypeConfig =
                 apiType = "cash_transfer_in",
                 label = "Cash In",
                 entryMode = EntryMode.Single(amountSign = AmountSign.POSITIVE, isCash = true),
+                counterpartyLabel = "From",
             )
         "cash_transfer_out" ->
             TransactionTypeConfig(
                 apiType = "cash_transfer_out",
                 label = "Cash Out",
                 entryMode = EntryMode.Single(amountSign = AmountSign.NEGATIVE, isCash = true),
+                counterpartyLabel = "To",
             )
         "asset_transfer_in" ->
             TransactionTypeConfig(
                 apiType = "asset_transfer_in",
                 label = "Asset Transfer In",
                 entryMode = EntryMode.Single(amountSign = AmountSign.POSITIVE),
+                counterpartyLabel = "From",
             )
         "asset_transfer_out" ->
             TransactionTypeConfig(
                 apiType = "asset_transfer_out",
                 label = "Asset Transfer Out",
                 entryMode = EntryMode.Single(amountSign = AmountSign.NEGATIVE),
+                counterpartyLabel = "To",
             )
         "cash_dividend" ->
             TransactionTypeConfig(

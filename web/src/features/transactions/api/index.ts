@@ -44,6 +44,7 @@ export type { RawLeg } from "./legs"
 export { rawLegs, transactionCategoryId } from "./legs"
 
 export {
+  counterpartyOf,
   describeGroup,
   describeTransaction,
   FEE_TYPES,
@@ -63,6 +64,7 @@ export type { LedgerFilterToken, LedgerQueryPlan } from "./filters"
 export { planLedgerQuery } from "./filters"
 
 export type {
+  CounterpartySuggestions,
   LedgerQueryInput,
   LedgerResult,
   TransactionDetail,
@@ -74,6 +76,7 @@ export {
   LEDGER_PAGE_SIZE,
   transactionDetailQueryOptions,
   transactionGroupQueryOptions,
+  useCounterpartySuggestions,
   useLedger,
   useTransactionDetail,
   useTransactionGroup,

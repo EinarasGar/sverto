@@ -16,10 +16,11 @@ use crate::query_params::ai_search_params::{
     SearchTransactionsParams,
 };
 
+use super::counterparty_queries::counterparty_name_matches;
 use super::{escape_ilike_pattern, DbQueryWithValues};
 
 #[macros::named_query]
-pub fn search_transactions_by_description(params: &SearchTransactionsParams) -> DbQueryWithValues {
+pub fn search_transactions_by_text(params: &SearchTransactionsParams) -> DbQueryWithValues {
     let pattern = escape_ilike_pattern(&params.query);
 
     let mut query = Query::select();
@@ -46,7 +47,7 @@ pub fn search_transactions_by_description(params: &SearchTransactionsParams) -> 
             Alias::new("account_name"),
         )
         .from(TransactionIden::Table)
-        .inner_join(
+        .left_join(
             TransactionDescriptionsIden::Table,
             Expr::col((
                 TransactionDescriptionsIden::Table,
@@ -75,7 +76,12 @@ pub fn search_transactions_by_description(params: &SearchTransactionsParams) -> 
                 TransactionDescriptionsIden::Table,
                 TransactionDescriptionsIden::Description,
             ))
-            .ilike(&pattern),
+            .ilike(&pattern)
+            .or(counterparty_name_matches(
+                Expr::col((TransactionIden::Table, TransactionIden::Id)),
+                Expr::val(params.user_id),
+                &pattern,
+            )),
         )
         .group_by_col((TransactionIden::Table, TransactionIden::Id))
         .group_by_col((
@@ -348,7 +354,10 @@ pub fn aggregate_transactions(params: &AggregateTransactionsParams) -> DbQueryWi
     }
     if let Some(ref desc) = params.description_filter {
         conditions.push(format!(
-            "(td.description ILIKE ${p} OR tg.description ILIKE ${p})",
+            "(td.description ILIKE ${p} OR tg.description ILIKE ${p} OR EXISTS (\
+             SELECT 1 FROM transaction_counterparties tcp \
+             JOIN counterparties cp ON cp.id = tcp.counterparty_id \
+             WHERE tcp.transaction_id = t.id AND cp.user_id = $1 AND cp.name ILIKE ${p}))",
             p = param_idx
         ));
         values.push(escape_ilike_pattern(desc).into());

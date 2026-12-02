@@ -11,6 +11,7 @@ import com.sverto.app.core.friendlyMessage
 import com.sverto.app.feature.transactions.create.CorrectionState
 import com.sverto.app.feature.transactions.create.CorrectionTypeChange
 import com.sverto.app.feature.transactions.create.apiTypeToConfigKey
+import com.sverto.app.feature.transactions.create.counterpartyDisplay
 import com.sverto.app.feature.transactions.create.getTransactionTypeConfig
 import com.sverto.app.feature.transactions.quickupload.LedgerMatches
 import com.sverto.app.feature.transactions.quickupload.proposalToGroupFormState
@@ -511,8 +512,12 @@ class CreateTransactionGroupViewModel(
                     originAssetId = editable.originAssetId,
                     categoryId = editable.categoryId,
                     description = editable.description.ifBlank { null },
+                    counterparty = editable.counterparty.ifBlank { null },
                 ),
-            descriptionDisplay = editable.description.ifBlank { config.label },
+            descriptionDisplay =
+                editable.description.ifBlank {
+                    config.counterpartyDisplay(editable.counterparty) ?: config.label
+                },
             typeLabel = config.label,
             amountDisplay =
                 BigDecimal

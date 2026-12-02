@@ -8,6 +8,8 @@ pub struct TransactionRow {
     pub date: String,
     pub transaction_type: String,
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counterparty: Option<String>,
     #[serde(with = "rust_decimal::serde::arbitrary_precision")]
     pub amount: Decimal,
     pub unit: String,
@@ -52,5 +54,7 @@ pub struct TransactionDetailResult {
     pub transaction_type: String,
     pub date: String,
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counterparty: Option<String>,
     pub entries: Vec<TransactionDetailEntry>,
 }

@@ -10,7 +10,8 @@ use crate::api::create_transaction_group::build_create_group_request_body;
 use crate::api::delete_transactions::build_delete_transactions_request_body;
 use crate::api::get_transaction::extract_editable_transaction;
 use crate::api::transactions::{
-    build_search_transactions_path, extract_page, to_list_item_with_id,
+    build_search_counterparties_path, build_search_transactions_path, extract_counterparties,
+    extract_page, to_list_item_with_id,
 };
 use crate::api::update_transaction::build_update_request_body;
 use crate::api::update_transaction_group::build_update_group_request_body;
@@ -24,6 +25,7 @@ use super::infra::SharedInfra;
 
 pub(crate) fn evict_transaction_caches(infra: &SharedInfra, user_id: &str) {
     infra.evict_memory_cache_prefix(&format!("/api/users/{user_id}/transactions"));
+    infra.evict_memory_cache_prefix(&format!("/api/users/{user_id}/counterparties"));
     infra.evict_memory_cache_prefix(&format!("/api/users/{user_id}/accounts"));
     infra.evict_memory_cache_prefix(&format!("/api/users/{user_id}/assets"));
     infra.evict_memory_cache_prefix(&format!("/api/users/{user_id}/portfolio"));
@@ -605,6 +607,23 @@ pub async fn search_transactions(
         return Err(server_error(resp.status, &resp.body));
     }
     extract_page(&resp.body).map_err(|e| ApiError::Parse { reason: e })
+}
+
+pub async fn search_counterparties(
+    infra: &SharedInfra,
+    query: &str,
+    auth_token: Option<&str>,
+) -> Result<Vec<String>, ApiError> {
+    let user_id = infra.user_id().ok_or_else(|| ApiError::Parse {
+        reason: "no user_id".into(),
+    })?;
+
+    let path = build_search_counterparties_path(&user_id, query);
+    let resp = infra.get(&path, auth_token).await?;
+    if resp.status >= 400 {
+        return Err(server_error(resp.status, &resp.body));
+    }
+    extract_counterparties(&resp.body).map_err(|e| ApiError::Parse { reason: e })
 }
 
 pub async fn set_transactions_visibility(

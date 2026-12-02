@@ -892,6 +892,7 @@ mod tests {
                 fee_entries: Vec::new(),
                 transaction_type: TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
                     entry: EntryDto::new(GBP, ACCOUNT, dec!(-1)),
+                    counterparty: None,
                 }),
             },
             near_miss: Vec::new(),

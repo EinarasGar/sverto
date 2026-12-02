@@ -51,8 +51,12 @@
     @apply size-6 rounded-[min(var(--radius-md),10px)] px-0 [&_svg:not([class*='size-'])]:size-3;
   }
 
-  /* input */
-  :is([data-slot="input"], [data-slot="date-picker-input"]) {
+  /* input (+ AutocompleteInput, which shadcn has no part for: it is a plain text field) */
+  :is(
+    [data-slot="input"],
+    [data-slot="date-picker-input"],
+    [data-slot="autocomplete-input"]
+  ) {
     @apply h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40;
   }
 
@@ -170,18 +174,27 @@
     @apply flex w-fit items-center gap-2 text-sm leading-snug font-medium select-none;
   }
 
-  /* combobox: ComboboxContent; --list-height carries --available-height to the list (ui-sdk does not inherit it) */
-  [data-slot="combobox-content"] {
+  /* combobox: ComboboxContent (+ AutocompleteContent); --list-height carries --available-height to the list (ui-sdk does not inherit it) */
+  :is([data-slot="combobox-content"], [data-slot="autocomplete-content"]) {
     @apply max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 [--list-height:var(--available-height)] data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
   }
 
-  /* combobox: ComboboxList */
-  [data-slot="combobox-list"] {
+  /* AutocompleteContent is anchored to its bare input, with no trigger button to make room for */
+  [data-slot="autocomplete-content"] {
+    @apply min-w-0;
+  }
+
+  /* combobox: ComboboxList (+ AutocompleteList) */
+  :is([data-slot="combobox-list"], [data-slot="autocomplete-list"]) {
     @apply no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--list-height)---spacing(9)))] scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:p-0;
   }
 
-  /* combobox: ComboboxItem; listbox items take the same part */
-  :is([data-slot="combobox-item"], [data-slot="listbox-item"]) {
+  /* combobox: ComboboxItem; listbox and autocomplete items take the same part */
+  :is(
+    [data-slot="combobox-item"],
+    [data-slot="listbox-item"],
+    [data-slot="autocomplete-item"]
+  ) {
     @apply relative flex w-full cursor-default items-center gap-2 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4;
   }
 

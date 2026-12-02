@@ -23,14 +23,16 @@ use crate::{
     states::{
         AccountsServiceState, AssetsServiceState, CategoryServiceState,
         TransactionGroupServiceState, TransactionManagementServiceState,
+        TransactionMetadataServiceState,
     },
     view_models::{
         base_models::search::{
-            CombinedTransactionsPage, CursorOrPaginatedSearchQuery, TransactionFiltersQuery,
+            CombinedTransactionsPage, CounterpartiesPage, CursorOrPaginatedSearchQuery,
+            TransactionFiltersQuery,
         },
         errors::{DeleteResponses, GetResponses, UpdateResponses},
         transactions::{
-            base_models::metadata_lookup::MetadataLookupTables,
+            base_models::{counterparty::Counterparty, metadata_lookup::MetadataLookupTables},
             delete_transactions::DeleteTransactionsRequestViewModel,
             get_transactions::CombinedTransactionItemViewModel,
             set_visibility::{
@@ -352,6 +354,48 @@ pub async fn get_transactions(
     };
 
     Ok(Json(ret))
+}
+
+/// Search counterparties
+///
+/// Names the user has recorded as the other side of transfers, most recently used first.
+#[utoipa::path(
+    get,
+    path = "/api/users/{user_id}/counterparties",
+    tag = "Transactions",
+    responses(
+        (status = 200, description = "Counterparties retrieved successfully.", body = CounterpartiesPage),
+        GetResponses
+    ),
+    params(
+        ("user_id" = Uuid, Path, description = "User id for which the counterparties belong to."),
+        CursorOrPaginatedSearchQuery
+    ),
+    security(
+        ("auth_token" = [])
+    )
+)]
+#[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id))]
+pub async fn search_counterparties(
+    AuthenticatedUserId(user_id): AuthenticatedUserId,
+    ValidatedQuery(query_params): ValidatedQuery<CursorOrPaginatedSearchQuery>,
+    TransactionMetadataServiceState(service): TransactionMetadataServiceState,
+) -> Result<Json<CounterpartiesPage>, ApiError> {
+    let pagination = PaginationModeDto::from(&query_params);
+    let result = service
+        .search_counterparties(user_id, query_params.query, pagination)
+        .await?;
+
+    Ok(Json(CounterpartiesPage {
+        results: result
+            .results
+            .into_iter()
+            .map(Counterparty::from_trusted)
+            .collect(),
+        has_more: result.has_more,
+        next_cursor: result.next_cursor,
+        total_results: result.total_results,
+    }))
 }
 
 // #[tracing::instrument(skip_all, err)]

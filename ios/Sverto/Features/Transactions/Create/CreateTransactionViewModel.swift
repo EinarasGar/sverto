@@ -22,6 +22,7 @@ final class CreateTransactionViewModel {
     let categories: CategoryFieldController
     let correction: ProposalCorrectionController
     let ledgerMatch: LedgerMatchController
+    let counterparties: CounterpartySuggestionController
 
     var config: TransactionTypeConfig { .forKey(typeKey) }
     var isBusy: Bool { submitState == .submitting || correction.state == .sending }
@@ -63,6 +64,7 @@ final class CreateTransactionViewModel {
         categories = CategoryFieldController(store: store)
         correction = ProposalCorrectionController(store: store)
         ledgerMatch = LedgerMatchController(store: store)
+        counterparties = CounterpartySuggestionController(store: store)
     }
 
     func start() async {
@@ -123,6 +125,7 @@ final class CreateTransactionViewModel {
             transactionId: input.transactionId,
             date: input.date,
             description: input.description ?? "",
+            counterparty: input.counterparty ?? "",
             categoryId: input.categoryId,
             categoryName: item.categoryName,
             originAssetId: input.originAssetId,
@@ -203,6 +206,19 @@ final class CreateTransactionViewModel {
 
     func selectCategory(_ item: CategoryItem) {
         categories.select(item, in: &formState)
+    }
+
+    func updateCounterparty(_ value: String) {
+        formState.counterparty = value
+        counterparties.search(value)
+    }
+
+    func counterpartyFocusChanged(_ focused: Bool) {
+        if focused {
+            counterparties.search(formState.counterparty)
+        } else {
+            counterparties.clear()
+        }
     }
 
     func selectOriginAsset(_ item: AssetItem) {
@@ -287,7 +303,7 @@ final class CreateTransactionViewModel {
         if mode.isGroupMode {
             groupResult = GroupTransactionItem(
                 input: input,
-                descriptionDisplay: formState.description.isBlank ? config.label : formState.description,
+                descriptionDisplay: formState.description.isBlank ? config.title(counterparty: formState.counterparty) : formState.description,
                 typeLabel: config.label,
                 amountDisplay: EditableAmount.string(input.primaryAmount),
                 accountName: formState.primaryEntry.accountName,
@@ -385,7 +401,8 @@ final class CreateTransactionViewModel {
             secondaryAmount: secondaryAmount,
             originAssetId: state.originAssetId,
             categoryId: state.categoryId,
-            description: state.description.isBlank ? nil : state.description
+            description: state.description.isBlank ? nil : state.description,
+            counterparty: state.counterparty.isBlank ? nil : state.counterparty.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 }
@@ -396,6 +413,7 @@ private extension EditableTransaction {
             transactionId: transactionId,
             date: date,
             description: description,
+            counterparty: counterparty,
             categoryId: categoryId,
             categoryName: categoryName,
             originAssetId: originAssetId,

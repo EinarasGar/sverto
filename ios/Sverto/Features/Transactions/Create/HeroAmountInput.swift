@@ -8,6 +8,8 @@ struct HeroAmountInput: View {
     let onChange: (String) -> Void
 
     @State private var text: String
+    @State private var didAutofocus = false
+    @Environment(\.isEnabled) private var isEnabled
 
     init(value: String, sign: AmountSign, autofocus: Bool, focus: FocusState<FormField?>.Binding, onChange: @escaping (String) -> Void) {
         self.value = value
@@ -74,9 +76,10 @@ struct HeroAmountInput: View {
             }
         }
         .padding(.vertical, 12)
-        .onAppear {
-            guard autofocus else { return }
-            Task { focus.wrappedValue = .primaryAmount }
+        .task(id: isEnabled) {
+            guard autofocus, isEnabled, !didAutofocus else { return }
+            didAutofocus = true
+            focus.wrappedValue = .primaryAmount
         }
         .onChange(of: value) { _, newValue in
             if newValue != text { text = newValue }

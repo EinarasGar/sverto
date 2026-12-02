@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use ai::models::classification::{ClassificationCategory, ClassificationLine, LineClassification};
 use business::dtos::categories::category_dto::CategoryDto;
@@ -98,37 +98,32 @@ impl FileClassification {
     }
 
     pub fn typings(&self) -> Vec<ImportLineTypingDto> {
-        let mut grouped: BTreeMap<(ImportLineTypeDto, Option<i32>), ImportLineTypingDto> =
-            BTreeMap::new();
-        for line in &self.lines {
-            let Some(classification) = self.classifications.get(&line.id) else {
-                continue;
-            };
-            let (line_type, category_id) =
-                typing(classification, total(&main_legs(line)) > Decimal::ZERO);
-            grouped
-                .entry((line_type, category_id))
-                .or_insert_with(|| ImportLineTypingDto {
+        self.lines
+            .iter()
+            .filter_map(|line| {
+                let classification = self.classifications.get(&line.id)?;
+                let (line_type, category_id) =
+                    typing(classification, total(&main_legs(line)) > Decimal::ZERO);
+                Some(ImportLineTypingDto {
+                    line_id: line.id,
                     line_type,
                     category_id,
-                    line_ids: Vec::new(),
+                    counterparty: classification.counterparty.clone(),
                 })
-                .line_ids
-                .push(line.id);
-        }
-        grouped.into_values().collect()
+            })
+            .collect()
     }
 
     pub fn uncategorized_typings(&self) -> Vec<ImportLineTypingDto> {
-        vec![ImportLineTypingDto {
-            line_type: ImportLineTypeDto::Regular,
-            category_id: None,
-            line_ids: self
-                .classification_lines()
-                .into_iter()
-                .map(|(line_id, _)| line_id)
-                .collect(),
-        }]
+        self.classification_lines()
+            .into_iter()
+            .map(|(line_id, _)| ImportLineTypingDto {
+                line_id,
+                line_type: ImportLineTypeDto::Regular,
+                category_id: None,
+                counterparty: None,
+            })
+            .collect()
     }
 }
 
@@ -162,6 +157,7 @@ mod tests {
             description: Some(description.to_string()),
             related_asset_ref: None,
             external_id: None,
+            counterparty: None,
             legs: Vec::new(),
         }
     }
@@ -198,6 +194,7 @@ mod tests {
             category_id: Some(GROCERIES),
             confidence: if confident { 1.0 } else { 0.3 },
             confident,
+            counterparty: None,
         })
     }
 
@@ -346,29 +343,20 @@ mod tests {
             ],
         );
 
+        let typed = |line: &ImportParsedLineDto, line_type, category_id| ImportLineTypingDto {
+            line_id: line.id,
+            line_type,
+            category_id,
+            counterparty: None,
+        };
         assert_eq!(
             classification.typings(),
             vec![
-                ImportLineTypingDto {
-                    line_type: ImportLineTypeDto::Regular,
-                    category_id: None,
-                    line_ids: vec![lines[2].id],
-                },
-                ImportLineTypingDto {
-                    line_type: ImportLineTypeDto::Regular,
-                    category_id: Some(GROCERIES),
-                    line_ids: vec![lines[0].id, lines[4].id],
-                },
-                ImportLineTypingDto {
-                    line_type: ImportLineTypeDto::CashTransferIn,
-                    category_id: None,
-                    line_ids: vec![lines[3].id],
-                },
-                ImportLineTypingDto {
-                    line_type: ImportLineTypeDto::AccountFees,
-                    category_id: None,
-                    line_ids: vec![lines[1].id],
-                },
+                typed(&lines[0], ImportLineTypeDto::Regular, Some(GROCERIES)),
+                typed(&lines[1], ImportLineTypeDto::AccountFees, None),
+                typed(&lines[2], ImportLineTypeDto::Regular, None),
+                typed(&lines[3], ImportLineTypeDto::CashTransferIn, None),
+                typed(&lines[4], ImportLineTypeDto::Regular, Some(GROCERIES)),
             ]
         );
     }
@@ -389,11 +377,12 @@ mod tests {
 
         assert_eq!(
             classification(&lines, legs).uncategorized_typings(),
-            vec![ImportLineTypingDto {
+            Vec::from([&lines[0], &lines[1]].map(|line| ImportLineTypingDto {
+                line_id: line.id,
                 line_type: ImportLineTypeDto::Regular,
                 category_id: None,
-                line_ids: vec![lines[0].id, lines[1].id],
-            }]
+                counterparty: None,
+            }))
         );
     }
 

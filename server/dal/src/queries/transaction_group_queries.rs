@@ -186,7 +186,12 @@ pub fn get_transaction_groups_for_user(params: GetTransactionGroupsParams) -> Db
             TransactionDescriptionsIden::Description,
         ))
         .ilike(&search_pattern);
-        builder.and_where(group_desc_like.or(tx_desc_like));
+        let tx_counterparty_like = super::counterparty_queries::counterparty_name_matches(
+            Expr::col((TransactionIden::Table, TransactionIden::Id)),
+            Expr::val(params.user_id),
+            &search_pattern,
+        );
+        builder.and_where(group_desc_like.or(tx_desc_like).or(tx_counterparty_like));
     }
 
     // GROUP BY transaction_group.id, category_id, description, date_added

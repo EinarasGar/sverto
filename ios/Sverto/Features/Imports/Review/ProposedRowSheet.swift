@@ -32,6 +32,10 @@ struct ProposedRowSheet: View {
                 Section {
                     LabeledContent("Date", value: ImportDates.date(row.date))
                     LabeledContent("Account", value: row.accountName)
+                    if let counterparty = row.counterparty,
+                       let label = TransactionTypeConfig.forKey(apiTypeToConfigKey(row.typeKey)).counterpartyLabel {
+                        LabeledContent(label, value: counterparty)
+                    }
                     LabeledContent(row.categoryName == nil ? "Type" : "Category", value: row.categoryName ?? row.typeLabel)
                 }
             }

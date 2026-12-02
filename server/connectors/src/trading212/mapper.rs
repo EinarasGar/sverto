@@ -74,6 +74,7 @@ pub fn map_transaction(raw: &Value) -> MappedTransaction {
         asset_identifier: None,
         quantity: None,
         counterparty_iban: None,
+        counterparty_name: None,
     })
 }
 
@@ -162,6 +163,7 @@ pub fn map_order(raw: &Value) -> MappedTransaction {
         asset_identifier: Some(ticker),
         quantity: Some(quantity),
         counterparty_iban: None,
+        counterparty_name: None,
     })
 }
 
@@ -210,5 +212,6 @@ pub fn map_dividend(raw: &Value) -> MappedTransaction {
         asset_identifier: Some(ticker),
         quantity: None,
         counterparty_iban: None,
+        counterparty_name: None,
     })
 }

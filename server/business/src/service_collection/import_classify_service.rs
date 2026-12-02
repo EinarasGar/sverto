@@ -161,6 +161,7 @@ impl ImportClassifyService {
                 description: line.description,
                 related_asset_ref: line.related_asset_ref,
                 external_id: line.external_id,
+                counterparty: line.counterparty,
             })
             .collect())
     }
@@ -229,18 +230,14 @@ impl ImportClassifyService {
         typings: Vec<ImportLineTypingDto>,
     ) -> anyhow::Result<()> {
         self.db.start_transaction().await?;
-        for typing in typings {
-            self.db
-                .execute(import_queries::insert_line_classifications(
-                    session_id,
-                    run_id,
-                    user_id,
-                    typing.line_type.into(),
-                    typing.category_id,
-                    typing.line_ids,
-                ))
-                .await?;
-        }
+        self.db
+            .execute(import_queries::insert_line_classifications(
+                session_id,
+                run_id,
+                user_id,
+                typings.into_iter().map(Into::into).collect(),
+            ))
+            .await?;
         self.finish(
             session_id,
             run_id,

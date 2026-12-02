@@ -23,6 +23,7 @@ class TransactionDayListTest {
         secondaryAmountDisplay = null,
         accountName = "Current",
         secondaryAccountName = null,
+        counterparty = null,
         assetDisplay = "EUR",
         categoryName = "Groceries",
         categoryId = 25,

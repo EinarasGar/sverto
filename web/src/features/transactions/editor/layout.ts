@@ -1,9 +1,11 @@
 import type {
   AnyTransactionTypeConfig,
+  CounterpartySide,
   TransactionRuleKind,
   TransactionTypeTag,
 } from "@/lib/domain/transaction-types"
 import {
+  counterpartySide,
   impliedUnitPrice,
   TRANSACTION_TYPE_CONFIG,
 } from "@/lib/domain/transaction-types"
@@ -43,6 +45,7 @@ export interface EditorTypeView {
   readonly showsCategory: boolean
   readonly showsDescription: boolean
   readonly showsOriginAsset: boolean
+  readonly counterpartySide: CounterpartySide | null
   readonly showsUnitPrice: boolean
   readonly showsFlowToggle: boolean
 }
@@ -91,6 +94,7 @@ export function editorTypeView(type: TransactionTypeTag): EditorTypeView {
     showsCategory: config.fields.category,
     showsDescription: config.fields.description,
     showsOriginAsset: config.fields.originAsset,
+    counterpartySide: counterpartySide(type),
     showsUnitPrice: config.fields.unitPrice,
     showsFlowToggle: slots.some((slot) => slot.shape.sign === "nonZero"),
   }

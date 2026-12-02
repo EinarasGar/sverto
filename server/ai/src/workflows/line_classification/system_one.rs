@@ -185,6 +185,7 @@ fn classify(
             confidence,
             confident: confidence >= CONFIDENT_FROM
                 && category_id.is_some_and(|id| id != MISCELLANEOUS_CATEGORY),
+            counterparty: None,
         },
     })
 }
@@ -300,6 +301,7 @@ mod tests {
                     category_id: Some(25),
                     confidence: 0.95,
                     confident: true,
+                    counterparty: None,
                 },
             }]
         );

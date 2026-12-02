@@ -49,6 +49,7 @@ interface CandidateContext<T extends TransactionTypeTag> {
   readonly fees: unknown
   readonly category_id: unknown
   readonly description: unknown
+  readonly counterparty: unknown
   readonly origin_asset_id: unknown
   entry: (field: TransactionEntryField<T>) => unknown
 }
@@ -77,12 +78,14 @@ const ASSEMBLERS: { [T in TransactionTypeTag]: Assembler<T> } = {
     date: c.date,
     fees: c.fees,
     entry: c.entry("entry"),
+    counterparty: c.counterparty,
   }),
   cash_transfer_out: (c) => ({
     type: "cash_transfer_out",
     date: c.date,
     fees: c.fees,
     entry: c.entry("entry"),
+    counterparty: c.counterparty,
   }),
   cash_balance_transfer: (c) => ({
     type: "cash_balance_transfer",
@@ -96,12 +99,14 @@ const ASSEMBLERS: { [T in TransactionTypeTag]: Assembler<T> } = {
     date: c.date,
     fees: c.fees,
     entry: c.entry("entry"),
+    counterparty: c.counterparty,
   }),
   asset_transfer_out: (c) => ({
     type: "asset_transfer_out",
     date: c.date,
     fees: c.fees,
     entry: c.entry("entry"),
+    counterparty: c.counterparty,
   }),
   asset_balance_transfer: (c) => ({
     type: "asset_balance_transfer",
@@ -150,9 +155,9 @@ export interface CandidateOptions {
   readonly withEntryIds: boolean
 }
 
-function trimmedDescription(draft: EditorDraft): string | undefined {
-  const trimmed = draft.description.trim()
-  return trimmed === "" ? undefined : trimmed
+function trimmed(text: string): string | undefined {
+  const value = text.trim()
+  return value === "" ? undefined : value
 }
 
 function feeValues(draft: EditorDraft, options: CandidateOptions): unknown[] {
@@ -196,7 +201,8 @@ export function buildCandidate<T extends TransactionTypeTag>(
     date: draft.date ?? undefined,
     fees: draft.fees.length === 0 ? undefined : feeValues(draft, options),
     category_id: draft.categoryId ?? undefined,
-    description: trimmedDescription(draft),
+    description: trimmed(draft.description),
+    counterparty: trimmed(draft.counterparty),
     origin_asset_id: draft.originAssetId ?? undefined,
     entry: (field) => entryValue(draft, config, String(field), options),
   })

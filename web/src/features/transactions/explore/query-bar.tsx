@@ -89,8 +89,8 @@ export function SearchField({
         <Input
           ref={field}
           enterKeyHint="search"
-          aria-label="Search descriptions"
-          placeholder="Search descriptions"
+          aria-label="Search descriptions and names"
+          placeholder="Search descriptions and names"
           value={text}
           onValueChange={(value) => {
             setText(value)

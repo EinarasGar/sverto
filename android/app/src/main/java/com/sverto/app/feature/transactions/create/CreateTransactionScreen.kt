@@ -123,6 +123,7 @@ fun CreateTransactionScreen(
     val assetResults by viewModel.assetResults.collectAsStateWithLifecycle()
     val categoryResults by viewModel.categoryResults.collectAsStateWithLifecycle()
     val categoriesLoading by viewModel.categoriesLoading.collectAsStateWithLifecycle()
+    val counterpartySuggestions by viewModel.counterpartySuggestions.collectAsStateWithLifecycle()
     val suggestionState by viewModel.suggestionState.collectAsStateWithLifecycle()
     val submitState by viewModel.submitState.collectAsStateWithLifecycle()
     val submittedTransaction by viewModel.submittedTransaction.collectAsStateWithLifecycle()
@@ -230,6 +231,9 @@ fun CreateTransactionScreen(
                             onChangeSecondaryAmount = viewModel::updateSecondaryAmount,
                             onChangeDescription = viewModel::updateDescription,
                             onDescriptionCommit = viewModel::onDescriptionCommitted,
+                            counterpartySuggestions = counterpartySuggestions,
+                            onChangeCounterparty = viewModel::updateCounterparty,
+                            onSearchCounterparties = viewModel::searchCounterparties,
                             suggestionState = suggestionState,
                             onApplySuggestion = viewModel::applySuggestion,
                             onSendCorrection = { viewModel.sendCorrection(it) },
@@ -363,6 +367,9 @@ private fun CreateTransactionForm(
     onChangeSecondaryAmount: (String) -> Unit,
     onChangeDescription: (String) -> Unit,
     onDescriptionCommit: () -> Unit,
+    counterpartySuggestions: List<String>,
+    onChangeCounterparty: (String) -> Unit,
+    onSearchCounterparties: (String) -> Unit,
     suggestionState: SuggestionState,
     onApplySuggestion: () -> Unit,
     onSendCorrection: (String) -> Unit,
@@ -431,6 +438,7 @@ private fun CreateTransactionForm(
                 is EntryMode.Single ->
                     SingleEntrySections(
                         mode = mode,
+                        counterpartyLabel = config.counterpartyLabel,
                         formState = formState,
                         sharedScope = sharedScope,
                         animatedVisibilityScope = animatedVisibilityScope,
@@ -441,6 +449,9 @@ private fun CreateTransactionForm(
                         onChangeAmount = onChangePrimaryAmount,
                         onChangeDescription = onChangeDescription,
                         onDescriptionCommit = onDescriptionCommit,
+                        counterpartySuggestions = counterpartySuggestions,
+                        onChangeCounterparty = onChangeCounterparty,
+                        onSearchCounterparties = onSearchCounterparties,
                         suggestionState = suggestionState,
                         onApplySuggestion = onApplySuggestion,
                     )
@@ -479,6 +490,7 @@ private fun CreateTransactionForm(
 @Suppress("LongParameterList")
 private fun SingleEntrySections(
     mode: EntryMode.Single,
+    counterpartyLabel: String?,
     formState: TransactionFormState,
     sharedScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
@@ -489,6 +501,9 @@ private fun SingleEntrySections(
     onChangeAmount: (String) -> Unit,
     onChangeDescription: (String) -> Unit,
     onDescriptionCommit: () -> Unit,
+    counterpartySuggestions: List<String>,
+    onChangeCounterparty: (String) -> Unit,
+    onSearchCounterparties: (String) -> Unit,
     suggestionState: SuggestionState,
     onApplySuggestion: () -> Unit,
 ) {
@@ -520,6 +535,18 @@ private fun SingleEntrySections(
                             ),
                         animatedVisibilityScope = animatedVisibilityScope,
                     ),
+            )
+        }
+    }
+
+    if (counterpartyLabel != null) {
+        SectionCard(label = "Details") {
+            CounterpartyField(
+                label = counterpartyLabel,
+                value = formState.counterparty,
+                suggestions = counterpartySuggestions,
+                onValueChange = onChangeCounterparty,
+                onSearch = onSearchCounterparties,
             )
         }
     }

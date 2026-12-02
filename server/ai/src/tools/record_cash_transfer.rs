@@ -53,6 +53,10 @@ impl<A: AiActionProvider> Tool for RecordCashTransferTool<A> {
                 "date": {
                     "type": "string",
                     "description": "Optional. Date/time in ISO 8601 format (e.g. '2026-05-11' or '2026-05-11T14:30:00Z'). Defaults to now."
+                },
+                "counterparty": {
+                    "type": "string",
+                    "description": "Optional. Who the cash came from ('in') or went to ('out'): a person or organisation name as the user would write it (e.g. 'Jane Doe'). Reuse the spelling of a name already in the user's transactions."
                 }
             },
             "required": ["direction", "account_id", "asset_id", "amount"]
@@ -82,6 +86,10 @@ impl<A: AiActionProvider> Tool for RecordCashTransferTool<A> {
             asset_id: args.asset_id,
             amount: args.amount,
             date: args.date.filter(|s| !s.is_empty()),
+            counterparty: args
+                .counterparty
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty()),
         };
 
         let result = self

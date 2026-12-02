@@ -11,7 +11,7 @@ use crate::view_models::{
         category::CategoryWithId, metadata_lookup::CategoryMetadataLookupTables,
     },
     transactions::{
-        base_models::metadata_lookup::MetadataLookupTables,
+        base_models::{counterparty::Counterparty, metadata_lookup::MetadataLookupTables},
         get_transaction_group::GetTransactionGroupLineResponseViewModel,
         get_transactions::CombinedTransactionItemViewModel,
         transaction_types::RequiredTransactionWithId,
@@ -250,3 +250,13 @@ define_cursor_page_schema!(
     CombinedTransactionItemViewModel,
     MetadataLookupTables
 );
+
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CounterpartiesPage {
+    pub results: Vec<Counterparty>,
+    pub has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_results: Option<i64>,
+}

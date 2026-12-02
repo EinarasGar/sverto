@@ -151,6 +151,7 @@ impl PropertyService {
                                 quantity: Decimal::ONE,
                                 account_id,
                             },
+                            counterparty: None,
                         },
                     ),
                 },

@@ -2588,6 +2588,12 @@ export interface AssetTransferInIdentifiableTransaction {
      */
     'visibility'?: TransactionVisibility;
     /**
+     * Who sent the asset
+     * @type {string}
+     * @memberof AssetTransferInIdentifiableTransaction
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntryWithEntryId}
      * @memberof AssetTransferInIdentifiableTransaction
@@ -2638,6 +2644,12 @@ export interface AssetTransferInRequiredIdentifiableTransaction {
      */
     'visibility'?: TransactionVisibility;
     /**
+     * Who sent the asset
+     * @type {string}
+     * @memberof AssetTransferInRequiredIdentifiableTransaction
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntryWithRequiredEntryId}
      * @memberof AssetTransferInRequiredIdentifiableTransaction
@@ -2675,6 +2687,12 @@ export interface AssetTransferInRequiredTransaction {
      * @memberof AssetTransferInRequiredTransaction
      */
     'fees'?: Array<TransactionFeeItemWithRequiredEntryId> | null;
+    /**
+     * Who sent the asset
+     * @type {string}
+     * @memberof AssetTransferInRequiredTransaction
+     */
+    'counterparty'?: string | null;
     /**
      * 
      * @type {TransactionEntryWithRequiredEntryId}
@@ -2714,6 +2732,12 @@ export interface AssetTransferInTransactionInput {
      */
     'fees'?: Array<TransactionFeeItem> | null;
     /**
+     * Who sent the asset
+     * @type {string}
+     * @memberof AssetTransferInTransactionInput
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntry}
      * @memberof AssetTransferInTransactionInput
@@ -2751,6 +2775,12 @@ export interface AssetTransferInTransactionWithEntryIds {
      * @memberof AssetTransferInTransactionWithEntryIds
      */
     'fees'?: Array<TransactionFeeItemWithEntryId> | null;
+    /**
+     * Who sent the asset
+     * @type {string}
+     * @memberof AssetTransferInTransactionWithEntryIds
+     */
+    'counterparty'?: string | null;
     /**
      * 
      * @type {TransactionEntryWithEntryId}
@@ -2802,6 +2832,12 @@ export interface AssetTransferOutIdentifiableTransaction {
      */
     'visibility'?: TransactionVisibility;
     /**
+     * Who received the asset
+     * @type {string}
+     * @memberof AssetTransferOutIdentifiableTransaction
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntryWithEntryId}
      * @memberof AssetTransferOutIdentifiableTransaction
@@ -2852,6 +2888,12 @@ export interface AssetTransferOutRequiredIdentifiableTransaction {
      */
     'visibility'?: TransactionVisibility;
     /**
+     * Who received the asset
+     * @type {string}
+     * @memberof AssetTransferOutRequiredIdentifiableTransaction
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntryWithRequiredEntryId}
      * @memberof AssetTransferOutRequiredIdentifiableTransaction
@@ -2889,6 +2931,12 @@ export interface AssetTransferOutRequiredTransaction {
      * @memberof AssetTransferOutRequiredTransaction
      */
     'fees'?: Array<TransactionFeeItemWithRequiredEntryId> | null;
+    /**
+     * Who received the asset
+     * @type {string}
+     * @memberof AssetTransferOutRequiredTransaction
+     */
+    'counterparty'?: string | null;
     /**
      * 
      * @type {TransactionEntryWithRequiredEntryId}
@@ -2928,6 +2976,12 @@ export interface AssetTransferOutTransactionInput {
      */
     'fees'?: Array<TransactionFeeItem> | null;
     /**
+     * Who received the asset
+     * @type {string}
+     * @memberof AssetTransferOutTransactionInput
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntry}
      * @memberof AssetTransferOutTransactionInput
@@ -2965,6 +3019,12 @@ export interface AssetTransferOutTransactionWithEntryIds {
      * @memberof AssetTransferOutTransactionWithEntryIds
      */
     'fees'?: Array<TransactionFeeItemWithEntryId> | null;
+    /**
+     * Who received the asset
+     * @type {string}
+     * @memberof AssetTransferOutTransactionWithEntryIds
+     */
+    'counterparty'?: string | null;
     /**
      * 
      * @type {TransactionEntryWithEntryId}
@@ -3688,6 +3748,12 @@ export interface CashTransferInIdentifiableTransaction {
      */
     'visibility'?: TransactionVisibility;
     /**
+     * Who sent the cash
+     * @type {string}
+     * @memberof CashTransferInIdentifiableTransaction
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntryWithEntryId}
      * @memberof CashTransferInIdentifiableTransaction
@@ -3738,6 +3804,12 @@ export interface CashTransferInRequiredIdentifiableTransaction {
      */
     'visibility'?: TransactionVisibility;
     /**
+     * Who sent the cash
+     * @type {string}
+     * @memberof CashTransferInRequiredIdentifiableTransaction
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntryWithRequiredEntryId}
      * @memberof CashTransferInRequiredIdentifiableTransaction
@@ -3775,6 +3847,12 @@ export interface CashTransferInRequiredTransaction {
      * @memberof CashTransferInRequiredTransaction
      */
     'fees'?: Array<TransactionFeeItemWithRequiredEntryId> | null;
+    /**
+     * Who sent the cash
+     * @type {string}
+     * @memberof CashTransferInRequiredTransaction
+     */
+    'counterparty'?: string | null;
     /**
      * 
      * @type {TransactionEntryWithRequiredEntryId}
@@ -3814,6 +3892,12 @@ export interface CashTransferInTransactionInput {
      */
     'fees'?: Array<TransactionFeeItem> | null;
     /**
+     * Who sent the cash
+     * @type {string}
+     * @memberof CashTransferInTransactionInput
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntry}
      * @memberof CashTransferInTransactionInput
@@ -3851,6 +3935,12 @@ export interface CashTransferInTransactionWithEntryIds {
      * @memberof CashTransferInTransactionWithEntryIds
      */
     'fees'?: Array<TransactionFeeItemWithEntryId> | null;
+    /**
+     * Who sent the cash
+     * @type {string}
+     * @memberof CashTransferInTransactionWithEntryIds
+     */
+    'counterparty'?: string | null;
     /**
      * 
      * @type {TransactionEntryWithEntryId}
@@ -3902,6 +3992,12 @@ export interface CashTransferOutIdentifiableTransaction {
      */
     'visibility'?: TransactionVisibility;
     /**
+     * Who received the cash
+     * @type {string}
+     * @memberof CashTransferOutIdentifiableTransaction
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntryWithEntryId}
      * @memberof CashTransferOutIdentifiableTransaction
@@ -3952,6 +4048,12 @@ export interface CashTransferOutRequiredIdentifiableTransaction {
      */
     'visibility'?: TransactionVisibility;
     /**
+     * Who received the cash
+     * @type {string}
+     * @memberof CashTransferOutRequiredIdentifiableTransaction
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntryWithRequiredEntryId}
      * @memberof CashTransferOutRequiredIdentifiableTransaction
@@ -3989,6 +4091,12 @@ export interface CashTransferOutRequiredTransaction {
      * @memberof CashTransferOutRequiredTransaction
      */
     'fees'?: Array<TransactionFeeItemWithRequiredEntryId> | null;
+    /**
+     * Who received the cash
+     * @type {string}
+     * @memberof CashTransferOutRequiredTransaction
+     */
+    'counterparty'?: string | null;
     /**
      * 
      * @type {TransactionEntryWithRequiredEntryId}
@@ -4028,6 +4136,12 @@ export interface CashTransferOutTransactionInput {
      */
     'fees'?: Array<TransactionFeeItem> | null;
     /**
+     * Who received the cash
+     * @type {string}
+     * @memberof CashTransferOutTransactionInput
+     */
+    'counterparty'?: string | null;
+    /**
      * 
      * @type {TransactionEntry}
      * @memberof CashTransferOutTransactionInput
@@ -4065,6 +4179,12 @@ export interface CashTransferOutTransactionWithEntryIds {
      * @memberof CashTransferOutTransactionWithEntryIds
      */
     'fees'?: Array<TransactionFeeItemWithEntryId> | null;
+    /**
+     * Who received the cash
+     * @type {string}
+     * @memberof CashTransferOutTransactionWithEntryIds
+     */
+    'counterparty'?: string | null;
     /**
      * 
      * @type {TransactionEntryWithEntryId}
@@ -4624,6 +4744,37 @@ export interface ConversationResponse {
      * @memberof ConversationResponse
      */
     'updated_at': string;
+}
+/**
+ * 
+ * @export
+ * @interface CounterpartiesPage
+ */
+export interface CounterpartiesPage {
+    /**
+     * 
+     * @type {boolean}
+     * @memberof CounterpartiesPage
+     */
+    'has_more': boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof CounterpartiesPage
+     */
+    'next_cursor'?: string | null;
+    /**
+     * 
+     * @type {Array<string>}
+     * @memberof CounterpartiesPage
+     */
+    'results': Array<string>;
+    /**
+     * 
+     * @type {number}
+     * @memberof CounterpartiesPage
+     */
+    'total_results'?: number | null;
 }
 /**
  * 
@@ -20183,6 +20334,69 @@ export const TransactionsApiAxiosParamCreator = function (configuration?: Config
             };
         },
         /**
+         * Names the user has recorded as the other side of transfers, most recently used first.
+         * @summary Search counterparties
+         * @param {string} userId 
+         * @param {number} [limit] 
+         * @param {string} [cursor] 
+         * @param {number} [start] 
+         * @param {number} [count] 
+         * @param {string} [query] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchCounterparties: async (userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'userId' is not null or undefined
+            assertParamExists('searchCounterparties', 'userId', userId)
+            const localVarPath = `/api/users/{user_id}/counterparties`
+                .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication auth_token required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            if (limit !== undefined) {
+                localVarQueryParameter['limit'] = limit;
+            }
+
+            if (cursor !== undefined) {
+                localVarQueryParameter['cursor'] = cursor;
+            }
+
+            if (start !== undefined) {
+                localVarQueryParameter['start'] = start;
+            }
+
+            if (count !== undefined) {
+                localVarQueryParameter['count'] = count;
+            }
+
+            if (query !== undefined) {
+                localVarQueryParameter['query'] = query;
+            }
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * Sets a transaction\'s visibility: default, ghost (pending review), or hidden.
          * @summary Set Visibility
          * @param {string} userId 
@@ -20420,6 +20634,24 @@ export const TransactionsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * Names the user has recorded as the other side of transfers, most recently used first.
+         * @summary Search counterparties
+         * @param {string} userId 
+         * @param {number} [limit] 
+         * @param {string} [cursor] 
+         * @param {number} [start] 
+         * @param {number} [count] 
+         * @param {string} [query] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async searchCounterparties(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CounterpartiesPage>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.searchCounterparties(userId, limit, cursor, start, count, query, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['TransactionsApi.searchCounterparties']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Sets a transaction\'s visibility: default, ghost (pending review), or hidden.
          * @summary Set Visibility
          * @param {string} userId 
@@ -20546,6 +20778,21 @@ export const TransactionsApiFactory = function (configuration?: Configuration, b
             return localVarFp.getTransactions(userId, limit, cursor, start, count, query, accountId, assetId, categoryId, transactionType, dateFrom, dateTo, options).then((request) => request(axios, basePath));
         },
         /**
+         * Names the user has recorded as the other side of transfers, most recently used first.
+         * @summary Search counterparties
+         * @param {string} userId 
+         * @param {number} [limit] 
+         * @param {string} [cursor] 
+         * @param {number} [start] 
+         * @param {number} [count] 
+         * @param {string} [query] 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        searchCounterparties(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options?: RawAxiosRequestConfig): AxiosPromise<CounterpartiesPage> {
+            return localVarFp.searchCounterparties(userId, limit, cursor, start, count, query, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Sets a transaction\'s visibility: default, ghost (pending review), or hidden.
          * @summary Set Visibility
          * @param {string} userId 
@@ -20660,6 +20907,21 @@ export interface TransactionsApiInterface {
      * @memberof TransactionsApiInterface
      */
     getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, accountId?: Array<string>, assetId?: number, categoryId?: Array<number>, transactionType?: Array<TransactionTypeFilter>, dateFrom?: number, dateTo?: number, options?: RawAxiosRequestConfig): AxiosPromise<CombinedTransactionsPage>;
+
+    /**
+     * Names the user has recorded as the other side of transfers, most recently used first.
+     * @summary Search counterparties
+     * @param {string} userId 
+     * @param {number} [limit] 
+     * @param {string} [cursor] 
+     * @param {number} [start] 
+     * @param {number} [count] 
+     * @param {string} [query] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransactionsApiInterface
+     */
+    searchCounterparties(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options?: RawAxiosRequestConfig): AxiosPromise<CounterpartiesPage>;
 
     /**
      * Sets a transaction\'s visibility: default, ghost (pending review), or hidden.
@@ -20785,6 +21047,23 @@ export class TransactionsApi extends BaseAPI implements TransactionsApiInterface
      */
     public getTransactions(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, accountId?: Array<string>, assetId?: number, categoryId?: Array<number>, transactionType?: Array<TransactionTypeFilter>, dateFrom?: number, dateTo?: number, options?: RawAxiosRequestConfig) {
         return TransactionsApiFp(this.configuration).getTransactions(userId, limit, cursor, start, count, query, accountId, assetId, categoryId, transactionType, dateFrom, dateTo, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Names the user has recorded as the other side of transfers, most recently used first.
+     * @summary Search counterparties
+     * @param {string} userId 
+     * @param {number} [limit] 
+     * @param {string} [cursor] 
+     * @param {number} [start] 
+     * @param {number} [count] 
+     * @param {string} [query] 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof TransactionsApi
+     */
+    public searchCounterparties(userId: string, limit?: number, cursor?: string, start?: number, count?: number, query?: string, options?: RawAxiosRequestConfig) {
+        return TransactionsApiFp(this.configuration).searchCounterparties(userId, limit, cursor, start, count, query, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import type {
   AccountTransactionsPage,
   CombinedTransactionsPage,
+  CounterpartiesPage,
   GetIndividualTransaction,
   GroupTransactionItem,
   IndividualTransactionsPage,
@@ -15,7 +16,11 @@ import {
   TransactionGroupsApiFactory,
   TransactionsApiFactory,
 } from "@/api"
-import { assetQueryOptions, type AssetDetail } from "@/features/assets/api"
+import {
+  assetQueryOptions,
+  useDebouncedValue,
+  type AssetDetail,
+} from "@/features/assets/api"
 import type { AssetRef } from "@/lib/domain/refs"
 import { api, apiClient } from "@/lib/api"
 import type { TransactionTypeTag } from "@/lib/domain/transaction-types"
@@ -29,6 +34,7 @@ import type {
 import {
   apiQueryOptions,
   cursorInfiniteQueryOptions,
+  flattenPages,
   offsetInfiniteQueryOptions,
   queryKeys,
   STALE_TIMES,
@@ -239,6 +245,75 @@ export function transactionDetailQueryOptions(input: {
       return response.data
     },
   })
+}
+
+const COUNTERPARTY_PAGE_SIZE = 20
+const COUNTERPARTY_SEARCH_DEBOUNCE_MS = 275
+
+export function counterpartiesInfiniteQueryOptions(input: {
+  userId: UserId
+  query: string
+}) {
+  return cursorInfiniteQueryOptions({
+    queryKey: queryKeys.user(input.userId).counterparties({
+      limit: COUNTERPARTY_PAGE_SIZE,
+      query: input.query,
+    }),
+    // A name can always be typed in full, so a failed lookup only costs the suggestions.
+    meta: { suppressGlobalError: true },
+    keepPreviousPage: true,
+    // Refetched whenever a field mounts, so a name saved a moment ago is offered.
+    staleTime: STALE_TIMES.realtime,
+    fetchPage: async ({ cursor, signal }): Promise<CounterpartiesPage> => {
+      const response = await api(TransactionsApiFactory).searchCounterparties(
+        input.userId,
+        COUNTERPARTY_PAGE_SIZE,
+        cursor,
+        undefined,
+        undefined,
+        input.query === "" ? undefined : input.query,
+        { signal }
+      )
+      return response.data
+    },
+  })
+}
+
+export interface CounterpartySuggestions {
+  readonly names: readonly string[]
+  readonly pending: boolean
+  readonly loadMore: (() => void) | undefined
+}
+
+// An empty query lists the most recently used names, so the field has something to offer
+// before anything is typed.
+export function useCounterpartySuggestions(
+  userId: UserId,
+  query: string
+): CounterpartySuggestions {
+  const typed = query.trim()
+  const settled = useDebouncedValue(typed, COUNTERPARTY_SEARCH_DEBOUNCE_MS)
+  const search = useInfiniteQuery(
+    counterpartiesInfiniteQueryOptions({ userId, query: settled })
+  )
+  const answersTyped = settled === typed && !search.isPlaceholderData
+  const names = useMemo(() => {
+    const needle = typed.toLowerCase()
+    return flattenPages(search.data).filter((name) => {
+      const candidate = name.toLowerCase()
+      if (candidate === needle) return false
+      return answersTyped || candidate.includes(needle)
+    })
+  }, [search.data, typed, answersTyped])
+  return {
+    names,
+    pending: search.isFetching || !answersTyped,
+    loadMore: search.hasNextPage
+      ? () => {
+          if (!search.isFetchingNextPage) void search.fetchNextPage()
+        }
+      : undefined,
+  }
 }
 
 export interface LedgerResult {

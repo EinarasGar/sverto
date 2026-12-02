@@ -54,6 +54,7 @@ interface TransactionTypeFields {
   unitPrice: boolean
   fees: boolean
   originAsset: boolean
+  counterparty: boolean
 }
 
 export interface TransactionTypeConfig<T extends TransactionTypeTag> {
@@ -101,6 +102,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: false,
+      counterparty: false,
     },
     direction: "both",
     figureIntent: "spending",
@@ -131,6 +133,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: false,
+      counterparty: false,
     },
     direction: "outgoing",
     figureIntent: "spending",
@@ -161,6 +164,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: false,
+      counterparty: true,
     },
     direction: "incoming",
     figureIntent: "inflow",
@@ -191,6 +195,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: false,
+      counterparty: true,
     },
     direction: "outgoing",
     figureIntent: "spending",
@@ -229,6 +234,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: false,
+      counterparty: false,
     },
     direction: "internal",
     figureIntent: "neutral",
@@ -269,6 +275,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: false,
+      counterparty: true,
     },
     direction: "incoming",
     figureIntent: "inflow",
@@ -299,6 +306,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: false,
+      counterparty: true,
     },
     direction: "outgoing",
     figureIntent: "spending",
@@ -337,6 +345,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: false,
+      counterparty: false,
     },
     direction: "internal",
     figureIntent: "neutral",
@@ -375,6 +384,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: true,
       fees: true,
       originAsset: false,
+      counterparty: false,
     },
     direction: "internal",
     figureIntent: "neutral",
@@ -418,6 +428,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: true,
       fees: true,
       originAsset: false,
+      counterparty: false,
     },
     direction: "internal",
     figureIntent: "neutral",
@@ -456,6 +467,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: true,
       fees: true,
       originAsset: false,
+      counterparty: false,
     },
     direction: "internal",
     figureIntent: "neutral",
@@ -486,6 +498,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: true,
+      counterparty: false,
     },
     direction: "incoming",
     figureIntent: "inflow",
@@ -516,6 +529,7 @@ export const TRANSACTION_TYPE_CONFIG: {
       unitPrice: false,
       fees: true,
       originAsset: false,
+      counterparty: false,
     },
     direction: "incoming",
     figureIntent: "inflow",
@@ -589,12 +603,27 @@ export function carriesCategory(type: TransactionTypeTag): boolean {
   return TRANSACTION_TYPE_CONFIG[type].fields.category
 }
 
+export type CounterpartySide = "from" | "to"
+
+export const COUNTERPARTY_LABELS: Record<CounterpartySide, string> = {
+  from: "From",
+  to: "To",
+}
+
+export function counterpartySide(
+  type: TransactionTypeTag
+): CounterpartySide | null {
+  const config: AnyTransactionTypeConfig = TRANSACTION_TYPE_CONFIG[type]
+  if (!config.fields.counterparty) return null
+  return config.direction === "incoming" ? "from" : "to"
+}
+
 const POSITIVE_AMOUNT_MESSAGE = "Must be a positive value."
 const NEGATIVE_AMOUNT_MESSAGE = "Must be a negative value."
 const NON_ZERO_AMOUNT_MESSAGE = "Must not be zero."
 
-const DESCRIPTION_MAX_LENGTH = 500
-const DESCRIPTION_LENGTH_MESSAGE = `Must be between 1 and ${DESCRIPTION_MAX_LENGTH} characters.`
+const TEXT_MAX_BYTES = 500
+const TEXT_LENGTH_MESSAGE = `Must be between 1 and ${TEXT_MAX_BYTES} characters.`
 
 const SIGN_MESSAGES: Record<TransactionEntrySign, string> = {
   positive: POSITIVE_AMOUNT_MESSAGE,
@@ -733,7 +762,7 @@ const transactionFeeSchema = z.object({
 
 const feesField = z.array(transactionFeeSchema).nullish()
 
-const descriptionField = z
+const optionalTextField = z
   .string()
   .nullish()
   .transform((value) => {
@@ -741,12 +770,16 @@ const descriptionField = z
     return trimmed === undefined || trimmed === "" ? undefined : trimmed
   })
   .check((ctx) => {
-    if (ctx.value !== undefined && ctx.value.length > DESCRIPTION_MAX_LENGTH) {
+    // The server counts UTF-8 bytes, so "é" uses two of the 500.
+    if (
+      ctx.value !== undefined &&
+      new TextEncoder().encode(ctx.value).length > TEXT_MAX_BYTES
+    ) {
       ctx.issues.push({
         code: "too_big",
         origin: "string",
-        maximum: DESCRIPTION_MAX_LENGTH,
-        message: DESCRIPTION_LENGTH_MESSAGE,
+        maximum: TEXT_MAX_BYTES,
+        message: TEXT_LENGTH_MESSAGE,
         input: ctx.value,
       })
     }
@@ -781,7 +814,7 @@ export const transactionInputSchemas = {
       type: z.literal("regular"),
       entry: transactionEntrySchema,
       category_id: categoryIdField,
-      description: descriptionField,
+      description: optionalTextField,
     })
   ),
   account_fees: withDomainRules(
@@ -798,6 +831,7 @@ export const transactionInputSchemas = {
       ...singleEntry,
       type: z.literal("cash_transfer_in"),
       entry: transactionEntrySchema,
+      counterparty: optionalTextField,
     })
   ),
   cash_transfer_out: withDomainRules(
@@ -806,6 +840,7 @@ export const transactionInputSchemas = {
       ...singleEntry,
       type: z.literal("cash_transfer_out"),
       entry: transactionEntrySchema,
+      counterparty: optionalTextField,
     })
   ),
   cash_balance_transfer: withDomainRules(
@@ -823,6 +858,7 @@ export const transactionInputSchemas = {
       ...singleEntry,
       type: z.literal("asset_transfer_in"),
       entry: transactionEntrySchema,
+      counterparty: optionalTextField,
     })
   ),
   asset_transfer_out: withDomainRules(
@@ -831,6 +867,7 @@ export const transactionInputSchemas = {
       ...singleEntry,
       type: z.literal("asset_transfer_out"),
       entry: transactionEntrySchema,
+      counterparty: optionalTextField,
     })
   ),
   asset_balance_transfer: withDomainRules(

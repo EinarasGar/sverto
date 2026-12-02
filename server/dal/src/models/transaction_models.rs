@@ -135,6 +135,7 @@ pub struct LedgerExportRow {
     pub account_type_name: Option<String>,
     pub description: Option<String>,
     pub dividend_source_asset_id: Option<i32>,
+    pub counterparty: Option<String>,
     pub group_description: Option<String>,
     pub group_category_name: Option<String>,
     pub group_category_type_name: Option<String>,
