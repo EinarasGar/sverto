@@ -27,7 +27,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +74,18 @@ fun PortfolioScreen(
     }
 
     val pullToRefreshState = rememberHapticPullToRefreshState()
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    var chartPeriod by rememberSaveable { mutableStateOf(TimePeriod.MONTH) }
+    if (showFilters) {
+        PortfolioFilterSheet(
+            groups = state.filterGroups,
+            baseTicker = state.baseTicker,
+            hasSavedFilter = state.hasSavedFilter,
+            onHiddenChange = viewModel::setHidden,
+            onReset = viewModel::resetFilter,
+            onDismiss = { showFilters = false },
+        )
+    }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -109,8 +124,40 @@ fun PortfolioScreen(
                                 tp to period.points.map { ChartPoint(it.timestamp, it.value) }
                             }.toMap()
 
+                    val filtered = state.hiddenCount > 0u
+                    val headerTrailing: (@Composable () -> Unit)? =
+                        if (state.filterGroups.isNotEmpty()) {
+                            { PortfolioFilterButton(state.hiddenCount.toInt(), onClick = { showFilters = true }) }
+                        } else {
+                            null
+                        }
+                    val caption = if (filtered) "Filtered view" else null
+                    val belowHeader: (@Composable () -> Unit)? =
+                        if (filtered) {
+                            { PortfolioFilterChips(state.filterGroups, onShow = { viewModel.setHidden(it, hidden = false) }) }
+                        } else {
+                            null
+                        }
                     if (portfolioData.isNotEmpty()) {
-                        PortfolioChart(portfolioData = portfolioData, currencyTicker = state.baseTicker)
+                        PortfolioChart(
+                            portfolioData = portfolioData,
+                            currencyTicker = state.baseTicker,
+                            selectedPeriod = chartPeriod,
+                            onPeriodSelect = { chartPeriod = it },
+                            headerTrailing = headerTrailing,
+                            caption = caption,
+                            belowHeader = belowHeader,
+                        )
+                    } else if (state.holdings.isNotEmpty() || state.liabilities.isNotEmpty()) {
+                        PortfolioChartPlaceholder(
+                            value = state.holdingsTotal + state.liabilitiesTotal,
+                            currencyTicker = state.baseTicker,
+                            unavailable = state.chartUnavailable,
+                            onRetry = viewModel::refresh,
+                            headerTrailing = headerTrailing,
+                            caption = caption,
+                            belowHeader = belowHeader,
+                        )
                     }
                 }
                 holdings = {

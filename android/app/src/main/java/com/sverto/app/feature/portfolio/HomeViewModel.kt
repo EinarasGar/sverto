@@ -24,6 +24,10 @@ class HomeViewModel(
                 liabilitiesTotal = 0.0,
                 chartData = emptyList(),
                 baseTicker = "",
+                chartUnavailable = false,
+                filterGroups = emptyList(),
+                hiddenCount = 0u,
+                hasSavedFilter = false,
             ),
         )
     val state: StateFlow<PortfolioState> = _state.asStateFlow()
@@ -54,6 +58,17 @@ class HomeViewModel(
     fun refresh() {
         _isRefreshing.value = true
         viewModelScope.launch { store.refreshPortfolio() }
+    }
+
+    fun setHidden(
+        accountIds: List<String>,
+        hidden: Boolean,
+    ) {
+        viewModelScope.launch { store.setPortfolioAccountsHidden(accountIds, hidden) }
+    }
+
+    fun resetFilter() {
+        viewModelScope.launch { store.resetPortfolioFilter() }
     }
 
     override fun onCleared() {

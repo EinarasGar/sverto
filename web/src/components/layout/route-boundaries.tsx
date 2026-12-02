@@ -63,18 +63,24 @@ export function RouteNotFound() {
 export function PanelBoundary({
   children,
   pending,
+  error: errorFallback,
+  resetKey,
 }: {
   children: ReactNode
   pending?: ReactNode
+  error?: (error: unknown, retry: () => void) => ReactNode
+  resetKey?: unknown
 }) {
   return (
     <QueryErrorResetBoundary>
       {({ reset }) => (
         <ErrorBoundary
           onReset={reset}
-          fallback={(error, retry) => (
-            <ErrorStateFor error={error} onRetry={retry} />
-          )}
+          resetKey={resetKey}
+          fallback={
+            errorFallback ??
+            ((error, retry) => <ErrorStateFor error={error} onRetry={retry} />)
+          }
         >
           <Suspense fallback={pending ?? <LoadingState />}>{children}</Suspense>
         </ErrorBoundary>

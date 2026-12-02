@@ -12,7 +12,7 @@ import { propertiesQueryOptions } from "@/features/properties/api"
 
 import { summariseHoldings } from "./holdings"
 
-export function useHoldingsSummary() {
+export function useHoldingsSummary(hiddenAccountIds: readonly string[]) {
   const userId = useUserId()
   const defaultAssetId = useRequiredBaseAssetId()
   const holdings = useHoldingsSuspense({ userId, defaultAssetId })
@@ -20,8 +20,13 @@ export function useHoldingsSummary() {
   const { data: properties } = useQuery(propertiesQueryOptions(userId))
 
   const summary = useMemo(
-    () => summariseHoldings(foldHoldings(holdings, properties), overview),
-    [holdings, properties, overview]
+    () =>
+      summariseHoldings(
+        foldHoldings(holdings, properties),
+        overview,
+        new Set(hiddenAccountIds)
+      ),
+    [holdings, properties, overview, hiddenAccountIds]
   )
   return { holdings, overview, summary }
 }

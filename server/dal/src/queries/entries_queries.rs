@@ -16,7 +16,7 @@ use crate::{
     query_params::get_binned_entries_params::GetBinnedEntriesParams,
 };
 
-use super::account_queries::account_type_not_in;
+use super::account_queries::{account_id_not_in, account_type_not_in};
 use super::DbQueryWithValues;
 
 #[macros::named_query]
@@ -171,6 +171,7 @@ pub fn get_binned_entries(params: GetBinnedEntriesParams) -> DbQueryWithValues {
             q.and_where(Expr::col((EntryIden::Table, EntryIden::AssetId)).eq(id));
         })
         .and_where(account_type_not_in(&params.excluded_account_types))
+        .and_where(account_id_not_in(&params.excluded_account_ids))
         .apply_if(params.start_date, |q, v| {
             q.and_where(
                 Expr::col((TransactionIden::Table, TransactionIden::DateTransacted)).gte(
@@ -219,6 +220,7 @@ pub fn get_binned_entries(params: GetBinnedEntriesParams) -> DbQueryWithValues {
                     q.and_where(Expr::col((EntryIden::Table, EntryIden::AssetId)).eq(id));
                 })
                 .and_where(account_type_not_in(&params.excluded_account_types))
+                .and_where(account_id_not_in(&params.excluded_account_ids))
                 .and_where(
                     Expr::col((TransactionIden::Table, TransactionIden::DateTransacted))
                         .lt(CustomFunc::date_bin_time(params.interval, v)
@@ -239,6 +241,7 @@ pub fn get_oldest_entry_date(
     account_id: Option<Uuid>,
     asset_id: Option<i32>,
     excluded_account_types: Vec<i32>,
+    excluded_account_ids: Vec<Uuid>,
 ) -> DbQueryWithValues {
     let mut query = Query::select()
         .expr(Expr::min(Expr::col((
@@ -249,7 +252,11 @@ pub fn get_oldest_entry_date(
         .and_where(Expr::col((TransactionIden::Table, TransactionIden::UserId)).eq(user_id))
         .to_owned();
 
-    if account_id.is_some() || asset_id.is_some() || !excluded_account_types.is_empty() {
+    if account_id.is_some()
+        || asset_id.is_some()
+        || !excluded_account_types.is_empty()
+        || !excluded_account_ids.is_empty()
+    {
         query
             .join(
                 JoinType::Join,
@@ -269,7 +276,8 @@ pub fn get_oldest_entry_date(
             .apply_if(asset_id, |q, id| {
                 q.and_where(Expr::col((EntryIden::Table, EntryIden::AssetId)).eq(id));
             })
-            .and_where(account_type_not_in(&excluded_account_types));
+            .and_where(account_type_not_in(&excluded_account_types))
+            .and_where(account_id_not_in(&excluded_account_ids));
     }
 
     query.build_sqlx(PostgresQueryBuilder).into()

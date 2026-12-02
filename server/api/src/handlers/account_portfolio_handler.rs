@@ -153,7 +153,7 @@ pub async fn get_account_asset_history(
             PortfolioHistoryFilterDto {
                 account_id: Some(account_id),
                 asset_id: Some(asset_id),
-                exclude_liabilities: false,
+                ..Default::default()
             },
         )
         .await?;

@@ -77,6 +77,7 @@ export interface PortfolioHistoryQueryParams {
   range: PortfolioRange
   assetId?: number
   excludeLiabilities?: boolean
+  excludeAccountIds?: readonly string[]
 }
 
 export function portfolioHistoryQueryOptions({
@@ -85,13 +86,17 @@ export function portfolioHistoryQueryOptions({
   range,
   assetId,
   excludeLiabilities,
+  excludeAccountIds,
 }: PortfolioHistoryQueryParams) {
+  const excluded =
+    excludeAccountIds?.length === 0 ? undefined : excludeAccountIds
   return apiQueryOptions({
     queryKey: queryKeys.user(userId).portfolio.history({
       defaultAssetId,
       range,
       assetId,
       excludeLiabilities,
+      excludeAccountIds: excluded,
     }),
     staleTime: STALE_TIMES.short,
     fetch: async ({ signal }): Promise<HistorySeries> => {
@@ -102,6 +107,7 @@ export function portfolioHistoryQueryOptions({
               userId,
               range,
               defaultAssetId,
+              excluded === undefined ? undefined : [...excluded],
               { signal }
             )
           : await portfolioApi.getPortfolioAssetHistory(

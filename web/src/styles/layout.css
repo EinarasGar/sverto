@@ -338,6 +338,14 @@
     min-width: 0;
   }
 
+  [data-slot="hero-chart-actions"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: calc(var(--spacing) * 2);
+  }
+
   [data-slot="hero-chart-plot"] {
     position: relative;
     width: 100%;

@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::{
     auth::AuthenticatedUserId,
     errors::ApiError,
-    extractors::ValidatedQuery,
+    extractors::{ValidatedMultiQuery, ValidatedQuery},
     states::{
         AccountsServiceState, AssetRatesServiceState, AssetsServiceState,
         PortfolioOverviewServiceState, PortfolioServiceState, UsersServiceState,
@@ -28,6 +28,7 @@ use crate::{
             get_holdings::{GetHoldingsResponseViewModel, GetHoldingsResponseViewModelRow},
             get_networth_history::{
                 GetNetWorthHistoryRequestParams, GetNetWorthHistoryResponseViewModel,
+                NetWorthHistoryFiltersQuery,
             },
             get_overview::{GetPortfolioOverviewQueryParams, GetPortfolioOverviewViewModel},
         },
@@ -138,13 +139,15 @@ pub async fn get_holdings(
     ),
     params(
         ("user_id" = Uuid, Path, description = "User id for who to retrieve net worth history"),
-        GetNetWorthHistoryRequestParams
+        GetNetWorthHistoryRequestParams,
+        NetWorthHistoryFiltersQuery
     )
 )]
 #[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id))]
 pub async fn get_networth_history(
     AuthenticatedUserId(user_id): AuthenticatedUserId,
     ValidatedQuery(query_params): ValidatedQuery<GetNetWorthHistoryRequestParams>,
+    ValidatedMultiQuery(filters): ValidatedMultiQuery<NetWorthHistoryFiltersQuery>,
     PortfolioServiceState(portfolio_service): PortfolioServiceState,
     UsersServiceState(user_service): UsersServiceState,
 ) -> Result<Json<GetNetWorthHistoryResponseViewModel>, ApiError> {
@@ -162,7 +165,10 @@ pub async fn get_networth_history(
             user_id,
             default_asset,
             range,
-            PortfolioHistoryFilterDto::default(),
+            PortfolioHistoryFilterDto {
+                excluded_account_ids: filters.exclude_account_id,
+                ..Default::default()
+            },
         )
         .await?;
 
@@ -217,6 +223,7 @@ pub async fn get_portfolio_asset_history(
                 account_id: None,
                 asset_id: Some(asset_id),
                 exclude_liabilities: query_params.exclude_liabilities,
+                ..Default::default()
             },
         )
         .await?;

@@ -61,6 +61,7 @@ interface HeroChartBaseProps {
   data: readonly ChartPoint[]
   label: ReactNode
   controls?: ReactNode
+  actions?: ReactNode
   value?: number | null
   valueEmptyLabel?: string
   shape?: ChartShape
@@ -106,6 +107,7 @@ export function HeroChart({
   data,
   label,
   controls,
+  actions,
   value,
   valueEmptyLabel,
   currency,
@@ -362,13 +364,15 @@ export function HeroChart({
           </StatList>
           {summary}
         </div>
-        {showPeriods ? (
-          <PeriodSelector
-            value={period}
-            periods={periods}
-            onValueChange={onPeriodChange}
-          />
-        ) : null}
+        <HeroChartActions actions={actions}>
+          {showPeriods ? (
+            <PeriodSelector
+              value={period}
+              periods={periods}
+              onValueChange={onPeriodChange}
+            />
+          ) : null}
+        </HeroChartActions>
       </div>
 
       {plottable ? (
@@ -489,6 +493,22 @@ export function HeroChart({
         <p data-slot="visually-hidden">Dashed line: {referenceLine.label}</p>
       ) : null}
     </section>
+  )
+}
+
+export function HeroChartActions({
+  actions,
+  children,
+}: {
+  actions: ReactNode
+  children: ReactNode
+}) {
+  if (actions === undefined) return children
+  return (
+    <div data-slot="hero-chart-actions">
+      {actions}
+      {children}
+    </div>
   )
 }
 

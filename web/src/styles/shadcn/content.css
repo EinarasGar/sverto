@@ -88,6 +88,11 @@
     @apply bg-muted/50 font-medium;
   }
 
+  /* A row the portfolio filter leaves out of the totals, at a disabled control's opacity. */
+  [data-slot="data-table-row"][data-dimmed] {
+    @apply opacity-50;
+  }
+
   /* A row that opens a page says so with the pointer and TableRow's hover tint. */
   [data-slot="data-table-row"][data-clickable] {
     @apply cursor-pointer;
@@ -425,6 +430,11 @@
   /* shadcn Item (default variant and size). */
   [data-slot="item"] {
     @apply flex w-full flex-wrap items-center gap-2.5 rounded-lg border border-transparent px-3 py-2.5 text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-muted;
+  }
+
+  /* Item, size xs. */
+  [data-slot="item"][data-size="xs"] {
+    @apply gap-2 px-2.5 py-2;
   }
 
   /* Item, outline variant. */

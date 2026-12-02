@@ -16,6 +16,8 @@ struct HoldingsList: View {
                         PortfolioRow(holding: holding, baseTicker: state.baseTicker)
                     }
                     .foregroundStyle(.primary)
+                    .opacity(holding.hidden ? 0.4 : 1)
+                    .accessibilityValue(holding.hidden ? "Hidden" : "")
                 }
             } header: {
                 SectionTotalHeader(title: "Holdings", total: Money.format(state.holdingsTotal, ticker: state.baseTicker))
@@ -30,6 +32,8 @@ struct HoldingsList: View {
                         PortfolioRow(liability: liability, baseTicker: state.baseTicker)
                     }
                     .foregroundStyle(.primary)
+                    .opacity(liability.hidden ? 0.4 : 1)
+                    .accessibilityValue(liability.hidden ? "Hidden" : "")
                 }
             } header: {
                 SectionTotalHeader(title: "Liabilities", total: Money.format(state.liabilitiesTotal, ticker: state.baseTicker))
@@ -66,6 +70,9 @@ private struct PortfolioRow: View {
         tint = HoldingAssetType.tint(assetTypeId: holding.assetTypeId)
         title = holding.assetName
         value = Money.format(holding.value, ticker: baseTicker)
+        let hiddenDetail = holding.hiddenValue != 0
+            ? "\(Money.format(holding.hiddenValue, ticker: baseTicker, signed: true)) hidden"
+            : nil
         if let property = holding.property {
             let kind: String
             switch property.kind {
@@ -86,7 +93,7 @@ private struct PortfolioRow: View {
         } else {
             systemImage = HoldingAssetType.systemImage(assetTypeId: holding.assetTypeId)
             subtitle = isProperty ? nil : holding.ticker
-            detail = isProperty ? nil : "\(AssetFormat.units(holding.units)) units"
+            detail = hiddenDetail ?? (isProperty ? nil : "\(AssetFormat.units(holding.units)) units")
         }
     }
 
@@ -120,8 +127,8 @@ private struct PortfolioRow: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if !dynamicTypeSize.isAccessibilitySize {
-                    Spacer(minLength: 8)
                     amounts
                 }
             }
@@ -146,6 +153,6 @@ private struct PortfolioRow: View {
             }
         }
         .monospacedDigit()
-        .fixedSize(horizontal: false, vertical: true)
+        .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
     }
 }

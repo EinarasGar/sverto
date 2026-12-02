@@ -12,7 +12,11 @@ final class HomeViewModel {
         holdingsTotal: 0,
         liabilitiesTotal: 0,
         chartData: [],
-        baseTicker: ""
+        baseTicker: "",
+        chartUnavailable: false,
+        filterGroups: [],
+        hiddenCount: 0,
+        hasSavedFilter: false
     )
 
     private let store: AppStore
@@ -36,6 +40,14 @@ final class HomeViewModel {
 
     func refresh() async {
         await store.refreshPortfolio()
+    }
+
+    func setHidden(_ accountIds: [String], hidden: Bool) {
+        Task { await store.setPortfolioAccountsHidden(accountIds: accountIds, hidden: hidden) }
+    }
+
+    func resetFilter() {
+        Task { await store.resetPortfolioFilter() }
     }
 
     func stop() {

@@ -81,6 +81,10 @@ pub struct HoldingItem {
     pub asset_type_id: i32,
     pub asset_id: i32,
     pub property: Option<HoldingProperty>,
+    /// The part held in hidden accounts when the row also has a shown part; 0 otherwise.
+    pub hidden_value: f64,
+    /// Held only in hidden accounts: `value` and `units` are then the full amounts, not zero.
+    pub hidden: bool,
 }
 
 /// `value` is the row's equity: `asset_value + loan_balance`, both at the user's share.
@@ -98,6 +102,31 @@ pub struct LiabilityItem {
     pub account_name: String,
     pub account_type_id: i32,
     pub value: f64,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PortfolioFilterGroupKind {
+    Accounts,
+    Properties,
+    Liabilities,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PortfolioFilterGroup {
+    pub kind: PortfolioFilterGroupKind,
+    pub rows: Vec<PortfolioFilterRow>,
+}
+
+/// For a property, `account_id` is the property's own account; its loans hide with it.
+/// `value` is `None` when something in the row has no rate to the base currency.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PortfolioFilterRow {
+    pub account_id: String,
+    pub name: String,
+    pub ownership_share: f64,
+    pub value: Option<f64>,
+    pub hidden: bool,
 }
 
 /// Across the portfolio it covers everything outside credit card, mortgage, loan and property
@@ -440,6 +469,12 @@ pub struct PortfolioState {
     pub liabilities_total: f64,
     pub chart_data: Vec<ChartPeriodData>,
     pub base_ticker: String,
+    /// History for the current filter failed to load; `chart_data` is then empty.
+    pub chart_unavailable: bool,
+    pub filter_groups: Vec<PortfolioFilterGroup>,
+    pub hidden_count: u32,
+    /// The saved filter is non-empty, even when none of its ids is a current row.
+    pub has_saved_filter: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

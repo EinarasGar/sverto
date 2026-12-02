@@ -19,13 +19,22 @@ import {
   writeSort,
   type HoldingsSortKey,
 } from "./holdings-view"
-import { NetWorthHero } from "./net-worth-hero"
+import { AwaitFilterRows, NetWorthHero } from "./net-worth-hero"
+import {
+  PortfolioFilterButton,
+  PortfolioFilterChips,
+} from "./portfolio-filter-controls"
 import { useHoldingsSummary } from "./use-holdings-summary"
+import { usePortfolioFilter } from "./use-portfolio-filter"
 
-function PortfolioBody() {
+function PortfolioBody({
+  hiddenAccountIds,
+}: {
+  hiddenAccountIds: readonly string[]
+}) {
   const baseCurrency = useBaseCurrency()
   const navigate = useNavigate()
-  const { holdings, summary } = useHoldingsSummary()
+  const { holdings, summary } = useHoldingsSummary(hiddenAccountIds)
 
   const [sort, setSort] = useSearchState("sort", readSort, writeSort)
   const [expanded, setExpanded] = useSearchState(
@@ -90,13 +99,31 @@ function PortfolioBody() {
 }
 
 export function PortfolioScreen() {
+  const { hidden, setHidden, groups, excludeAccountIds } = usePortfolioFilter()
+  const filterProps = { groups, hidden, onHiddenChange: setHidden }
+  const listsPending = <LoadingState label="Loading holdings" />
+
   return (
     <div data-slot="portfolio">
       <Stack gap={6}>
         <PageHeader title="Portfolio" />
-        <NetWorthHero size="tall" />
-        <PanelBoundary pending={<LoadingState label="Loading holdings" />}>
-          <PortfolioBody />
+        <NetWorthHero
+          size="tall"
+          filter={{
+            excludeAccountIds,
+            actions: <PortfolioFilterButton {...filterProps} />,
+            chips: <PortfolioFilterChips {...filterProps} />,
+          }}
+        />
+        <PanelBoundary
+          pending={listsPending}
+          resetKey={excludeAccountIds === null}
+        >
+          {excludeAccountIds === null ? (
+            <AwaitFilterRows pending={listsPending} />
+          ) : (
+            <PortfolioBody hiddenAccountIds={excludeAccountIds} />
+          )}
         </PanelBoundary>
       </Stack>
     </div>

@@ -1,0 +1,51 @@
+@reference "../base.css";
+
+@layer components {
+  /* The filter: shadcn's PopoverContent at popover-demo's "w-80", scrolling within the
+     space it has as SelectContent does. */
+  [data-slot="popover-content"][data-kind="portfolio-filter"] {
+    @apply z-50 flex max-h-(--available-height) w-80 origin-(--transform-origin) flex-col gap-2.5 overflow-y-auto rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95;
+
+    & [data-slot="popover-title"] {
+      @apply font-medium;
+    }
+  }
+
+  /* PopoverHeader, with Reset at its end. */
+  [data-slot="portfolio-filter-header"] {
+    @apply flex items-center justify-between gap-2 text-sm;
+  }
+
+  /* On a phone the button is its icon, so it fits beside the periods, as dashboard-01
+     drops "Customize Columns" to its icon below "lg". */
+  [data-slot="portfolio-filter-label"] {
+    @apply max-md:sr-only;
+  }
+
+  /* One block per group: its header row (DropdownMenuLabel's type) over its account
+     rows (Item, size xs). A row whose box is cleared reads as muted text. */
+  [data-slot="portfolio-filter-groups"] {
+    @apply flex flex-col gap-2;
+
+    & [data-slot="item"] {
+      @apply cursor-pointer has-data-unchecked:text-muted-foreground;
+    }
+
+    & [data-slot="item-content"] {
+      @apply gap-0;
+    }
+  }
+
+  [data-slot="portfolio-filter-group-label"] {
+    @apply text-xs font-medium text-muted-foreground;
+  }
+
+  /* The hidden accounts under the net worth, as the category badges in Settings. */
+  [data-slot="portfolio-filter-chips"] {
+    @apply flex flex-wrap gap-2;
+
+    & [data-slot="badge"] {
+      @apply h-7 gap-1.5 px-2.5;
+    }
+  }
+}

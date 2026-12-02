@@ -204,7 +204,9 @@ function toPosition(
   }
 }
 
-function groupByAsset(positions: AssetPosition[]): AssetHolding[] {
+export function groupPositionsByAsset(
+  positions: readonly AssetPosition[]
+): AssetHolding[] {
   const byAsset = new Map<number, AssetPosition[]>()
   for (const position of positions) {
     const group = byAsset.get(position.assetId)
@@ -272,7 +274,7 @@ export function buildPortfolioOverviewView(
     }))
     .sort((a, b) => b.units - a.units)
 
-  const assets = groupByAsset(positions)
+  const assets = groupPositionsByAsset(positions)
   const sum = (pick: (position: AssetPosition) => number): number =>
     positions.reduce((total, position) => total + pick(position), 0)
 

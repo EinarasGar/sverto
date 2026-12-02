@@ -49,9 +49,17 @@ type PositionRow =
 type LiabilitiesTableRow =
   { kind: "liability"; row: LiabilityRow } | { kind: "total" }
 
-// A total under a single row would only repeat it.
-function withTotal<Row>(rows: readonly Row[], total: Row): Row[] {
-  return rows.length > 1 ? [...rows, total] : [...rows]
+// A total under a single row would only repeat it, unless the filter leaves that row out.
+function withTotal<Row>(
+  rows: readonly Row[],
+  total: Row,
+  anyHidden: boolean
+): Row[] {
+  return rows.length > 1 || anyHidden ? [...rows, total] : [...rows]
+}
+
+function anyHidden(rows: readonly { hidden: boolean }[]): boolean {
+  return rows.some((row) => row.hidden)
 }
 
 function positionRows(holdings: readonly PortfolioHoldingRow[]): PositionRow[] {
@@ -61,7 +69,8 @@ function positionRows(holdings: readonly PortfolioHoldingRow[]): PositionRow[] {
       key: holding.key,
       holding,
     })),
-    { kind: "total", key: "total" }
+    { kind: "total", key: "total" },
+    anyHidden(holdings)
   )
 }
 
@@ -95,9 +104,16 @@ function openHolding(openers: Openers, holding: PortfolioHoldingRow) {
 function positionRowProps(
   expanded: ReadonlySet<string>,
   openers: Openers
-): Pick<DataTableProps<PositionRow>, "isSummary" | "rowOpen" | "childRows"> {
+): Pick<
+  DataTableProps<PositionRow>,
+  "isSummary" | "isDimmed" | "rowOpen" | "childRows"
+> {
   return {
     isSummary: (row) => row.kind === "total",
+    isDimmed: (row) => {
+      if (row.kind === "holding") return row.holding.hidden
+      return row.kind === "account" && row.account.hidden
+    },
     rowOpen: (row) => {
       if (row.kind === "holding") return openHolding(openers, row.holding)
       return row.kind === "account"
@@ -118,8 +134,23 @@ function positionRowProps(
 
 function sumValues(holdings: readonly PortfolioHoldingRow[]): number {
   return holdings.reduce(
-    (total, holding) => total + printedMoney(holding.value ?? 0),
+    (total, holding) =>
+      holding.hidden ? total : total + printedMoney(holding.value ?? 0),
     0
+  )
+}
+
+// A row split across shown and hidden accounts names what the filter leaves out.
+function HoldingValue({ holding }: { holding: PortfolioHoldingRow }) {
+  const figure = <Figure value={holding.value} emptyLabel={NO_RATE} />
+  if (holding.hiddenValue === 0) return figure
+  return (
+    <Stack gap={0} align="end">
+      {figure}
+      <span data-slot="cell-note">
+        <Figure value={holding.hiddenValue} sign="always" /> hidden
+      </span>
+    </Stack>
   )
 }
 
@@ -290,7 +321,9 @@ function positionShare(
 ): (row: PositionRow) => { value: number | null; label: string } | null {
   return (row) => {
     if (row.kind === "holding") {
-      return { value: row.holding.value, label: row.holding.label }
+      return row.holding.hidden
+        ? null
+        : { value: row.holding.value, label: row.holding.label }
     }
     return row.kind === "total" ? { value: sectionTotal, label: section } : null
   }
@@ -350,7 +383,7 @@ function InvestmentsTable({
       cell: (row) => {
         switch (row.kind) {
           case "holding":
-            return <Figure value={row.holding.value} emptyLabel={NO_RATE} />
+            return <HoldingValue holding={row.holding} />
           case "account":
             return <Figure value={row.account.value} emptyLabel={NO_RATE} />
           case "total":
@@ -455,7 +488,7 @@ function CashTable({
       cell: (row) => {
         switch (row.kind) {
           case "holding":
-            return <Figure value={row.holding.value} emptyLabel={NO_RATE} />
+            return <HoldingValue holding={row.holding} />
           case "account":
             return <Figure value={row.account.value} emptyLabel={NO_RATE} />
           case "total":
@@ -491,7 +524,11 @@ function PropertyTable({
   holdingsTotal: number
 }) {
   const sum = (pick: (holding: PortfolioHoldingRow) => number) =>
-    holdings.reduce((total, holding) => total + printedMoney(pick(holding)), 0)
+    holdings.reduce(
+      (total, holding) =>
+        holding.hidden ? total : total + printedMoney(pick(holding)),
+      0
+    )
   const equity = sumValues(holdings)
   const openers = useOpeners()
 
@@ -543,13 +580,10 @@ function PropertyTable({
         />
       ),
     },
-    shareColumn(
-      (row) =>
-        row === "total"
-          ? { value: equity, label: "Property" }
-          : { value: row.value, label: row.label },
-      holdingsTotal
-    ),
+    shareColumn((row) => {
+      if (row === "total") return { value: equity, label: "Property" }
+      return row.hidden ? null : { value: row.value, label: row.label }
+    }, holdingsTotal),
   ]
 
   return (
@@ -557,9 +591,14 @@ function PropertyTable({
       <Section title="Property">
         <DataTable<PropertyTableRow>
           caption="Property"
-          rows={withTotal<PropertyTableRow>(holdings, "total")}
+          rows={withTotal<PropertyTableRow>(
+            holdings,
+            "total",
+            anyHidden(holdings)
+          )}
           rowKey={(row) => (row === "total" ? "total" : row.key)}
           isSummary={(row) => row === "total"}
+          isDimmed={(row) => row !== "total" && row.hidden}
           rowOpen={(row) =>
             row === "total" ? undefined : openHolding(openers, row)
           }
@@ -579,9 +618,14 @@ function HoldingsList({ summary }: { summary: HoldingsSummary }) {
       <Section title="Holdings">
         <DataTable<ListRow>
           caption="Holdings"
-          rows={withTotal<ListRow>(summary.rows, "total")}
+          rows={withTotal<ListRow>(
+            summary.rows,
+            "total",
+            anyHidden(summary.rows)
+          )}
           rowKey={(row) => (row === "total" ? "total" : row.key)}
           isSummary={(row) => row === "total"}
+          isDimmed={(row) => row !== "total" && row.hidden}
           rowOpen={(row) =>
             row === "total" ? undefined : openHolding(openers, row)
           }
@@ -597,12 +641,12 @@ function HoldingsList({ summary }: { summary: HoldingsSummary }) {
               id: "value",
               header: "Value",
               numeric: true,
-              cell: (row) => (
-                <Figure
-                  value={row === "total" ? summary.holdingsTotal : row.value}
-                  emptyLabel={NO_RATE}
-                />
-              ),
+              cell: (row) =>
+                row === "total" ? (
+                  <Figure value={summary.holdingsTotal} />
+                ) : (
+                  <HoldingValue holding={row} />
+                ),
             },
           ]}
         />
@@ -674,7 +718,8 @@ export function LiabilitiesTable({
   const openers = useOpeners()
   const tableRows = withTotal<LiabilitiesTableRow>(
     rows.map((row) => ({ kind: "liability", row })),
-    { kind: "total" }
+    { kind: "total" },
+    anyHidden(rows)
   )
 
   return (
@@ -685,6 +730,7 @@ export function LiabilitiesTable({
           rows={tableRows}
           rowKey={(entry) => (entry.kind === "total" ? "total" : entry.row.key)}
           isSummary={(entry) => entry.kind === "total"}
+          isDimmed={(entry) => entry.kind === "liability" && entry.row.hidden}
           rowOpen={(entry) =>
             entry.kind === "total"
               ? undefined

@@ -1,14 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use shared::view_models::portfolio::get_holdings::GetHoldingsResponseViewModel;
 use shared::view_models::properties::base_models::property::PropertyKind as PropertyKindViewModel;
 use shared::view_models::properties::get_properties::GetPropertiesResponseViewModel;
 use uuid::Uuid;
 
-use crate::api::accounts::is_liability_account_type;
+use crate::api::accounts::{extract_accounts, is_liability_account_type};
 use crate::models::{
     AccountCurrencyBalance, CurrencyAccount, HoldingItem, HoldingProperty, LiabilityItem,
-    PropertyKind,
+    PortfolioFilterGroup, PortfolioFilterGroupKind, PortfolioFilterRow, PropertyKind,
 };
 
 const CURRENCIES: i32 = 1;
@@ -16,11 +16,17 @@ const CURRENCIES: i32 = 1;
 pub struct PortfolioHoldings {
     pub holdings: Vec<HoldingItem>,
     pub liabilities: Vec<LiabilityItem>,
+    pub filter_groups: Vec<PortfolioFilterGroup>,
+    pub excluded_account_ids: Vec<Uuid>,
 }
 
+/// `hidden` is the saved set. An id only takes effect while it is a row of `filter_groups`, so a
+/// saved id of an emptied account, or of a loan now linked to a property, excludes nothing.
 pub fn extract_holdings(
     holdings_body: &str,
     properties_body: Option<&str>,
+    accounts_body: Option<&str>,
+    hidden: &HashSet<Uuid>,
 ) -> Result<PortfolioHoldings, String> {
     let resp: GetHoldingsResponseViewModel =
         serde_json::from_str(holdings_body).map_err(|e| e.to_string())?;
@@ -28,6 +34,17 @@ pub fn extract_holdings(
         .and_then(|body| serde_json::from_str::<GetPropertiesResponseViewModel>(body).ok())
         .map(|r| r.properties)
         .unwrap_or_default();
+    let ownership_shares: HashMap<String, f64> = accounts_body
+        .and_then(|body| extract_accounts(body).ok())
+        .map(|accounts| {
+            accounts
+                .into_iter()
+                .map(|a| (a.id, a.ownership_share))
+                .collect()
+        })
+        .unwrap_or_default();
+    let ownership_share =
+        |account_id: &str| ownership_shares.get(account_id).copied().unwrap_or(1.0);
 
     let accounts: HashMap<Uuid, _> = resp
         .lookup_tables
@@ -35,6 +52,12 @@ pub fn extract_holdings(
         .iter()
         .map(|a| (a.account_id.0, a))
         .collect();
+    let account_name = |account_id: &Uuid| {
+        accounts
+            .get(account_id)
+            .map(|a| a.account.name.as_str().to_string())
+            .unwrap_or_default()
+    };
     let assets: HashMap<i32, _> = resp
         .lookup_tables
         .assets
@@ -52,11 +75,16 @@ pub fn extract_holdings(
 
     let mut property_sums: Vec<Option<(f64, f64, f64)>> = vec![None; properties.len()];
     let mut liability_sums: HashMap<Uuid, f64> = HashMap::new();
-    let mut asset_sums: HashMap<i32, (f64, f64)> = HashMap::new();
+    let mut account_sums: HashMap<Uuid, f64> = HashMap::new();
+    let mut asset_sums: HashMap<i32, (Option<(f64, f64)>, Option<(f64, f64)>)> = HashMap::new();
+    let mut unvalued_accounts: HashSet<Uuid> = HashSet::new();
     for row in &resp.holdings {
         let units = decimal_to_f64(&row.units);
         let value = row.value.as_ref().map(decimal_to_f64).unwrap_or(0.0);
         let account_id = row.account_id.0;
+        if row.value.is_none() {
+            unvalued_accounts.insert(account_id);
+        }
         if let Some(&i) = property_of_account.get(&account_id) {
             let (asset_value, loan_balance, asset_units) =
                 property_sums[i].get_or_insert((0.0, 0.0, 0.0));
@@ -74,16 +102,33 @@ pub fn extract_holdings(
         {
             *liability_sums.entry(account_id).or_insert(0.0) += value;
         } else {
-            let sums = asset_sums.entry(row.asset_id.0).or_insert((0.0, 0.0));
-            sums.0 += units;
-            sums.1 += value;
+            *account_sums.entry(account_id).or_insert(0.0) += value;
+            let (shown, hidden_part) = asset_sums.entry(row.asset_id.0).or_default();
+            let part = if hidden.contains(&account_id) {
+                hidden_part
+            } else {
+                shown
+            };
+            let (part_units, part_value) = part.get_or_insert((0.0, 0.0));
+            *part_units += units;
+            *part_value += value;
         }
     }
+    let known =
+        |account_id: &Uuid, value: f64| (!unvalued_accounts.contains(account_id)).then_some(value);
+
+    let mut excluded_account_ids: Vec<Uuid> = account_sums
+        .keys()
+        .chain(liability_sums.keys())
+        .filter(|id| hidden.contains(id))
+        .copied()
+        .collect();
 
     let mut holdings: Vec<HoldingItem> = asset_sums
         .into_iter()
-        .map(|(asset_id, (units, value))| {
+        .map(|(asset_id, (shown, hidden_part))| {
             let asset = assets.get(&asset_id);
+            let (units, value) = shown.or(hidden_part).unwrap_or_default();
             HoldingItem {
                 asset_name: asset
                     .map(|a| a.asset.name.as_str().to_string())
@@ -96,58 +141,152 @@ pub fn extract_holdings(
                 asset_type_id: asset.map(|a| a.asset.asset_type.0).unwrap_or(0),
                 asset_id,
                 property: None,
+                hidden_value: shown.and(hidden_part).map_or(0.0, |(_, v)| v),
+                hidden: shown.is_none(),
             }
         })
         .collect();
-    holdings.extend(
-        properties
-            .iter()
-            .zip(property_sums)
-            .filter_map(|(p, sums)| {
-                let (asset_value, loan_balance, units) = sums?;
-                let asset = assets.get(&p.asset_id.0);
-                Some(HoldingItem {
-                    asset_name: p.name.as_str().to_string(),
-                    ticker: asset
-                        .map(|a| a.asset.ticker.as_str().to_string())
-                        .unwrap_or_default(),
-                    units,
-                    value: asset_value + loan_balance,
-                    asset_type_id: asset.map(|a| a.asset.asset_type.0).unwrap_or(0),
-                    asset_id: p.asset_id.0,
-                    property: Some(HoldingProperty {
-                        property_id: p.property_id.0.to_string(),
-                        kind: match p.kind {
-                            PropertyKindViewModel::RealEstate => PropertyKind::RealEstate,
-                            PropertyKindViewModel::Vehicle => PropertyKind::Vehicle,
-                        },
-                        asset_value,
-                        loan_balance,
-                    }),
-                })
-            }),
-    );
-    holdings.sort_by(|a, b| b.value.total_cmp(&a.value));
 
-    let mut liabilities: Vec<LiabilityItem> = liability_sums
+    let mut property_rows = Vec::new();
+    for (p, sums) in properties.iter().zip(property_sums) {
+        let Some((asset_value, loan_balance, units)) = sums else {
+            continue;
+        };
+        let asset = assets.get(&p.asset_id.0);
+        let value = asset_value + loan_balance;
+        let is_hidden = hidden.contains(&p.account_id.0);
+        let property_accounts =
+            || std::iter::once(p.account_id.0).chain(p.loan_account_ids.iter().map(|id| id.0));
+        if is_hidden {
+            excluded_account_ids.extend(property_accounts());
+        }
+        holdings.push(HoldingItem {
+            asset_name: p.name.as_str().to_string(),
+            ticker: asset
+                .map(|a| a.asset.ticker.as_str().to_string())
+                .unwrap_or_default(),
+            units,
+            value,
+            asset_type_id: asset.map(|a| a.asset.asset_type.0).unwrap_or(0),
+            asset_id: p.asset_id.0,
+            property: Some(HoldingProperty {
+                property_id: p.property_id.0.to_string(),
+                kind: match p.kind {
+                    PropertyKindViewModel::RealEstate => PropertyKind::RealEstate,
+                    PropertyKindViewModel::Vehicle => PropertyKind::Vehicle,
+                },
+                asset_value,
+                loan_balance,
+            }),
+            hidden_value: 0.0,
+            hidden: is_hidden,
+        });
+        property_rows.push(PortfolioFilterRow {
+            account_id: p.account_id.0.to_string(),
+            name: p.name.as_str().to_string(),
+            ownership_share: decimal_to_f64(&p.ownership_share.as_decimal()),
+            value: property_accounts()
+                .all(|id| !unvalued_accounts.contains(&id))
+                .then_some(value),
+            hidden: is_hidden,
+        });
+    }
+    holdings.sort_by(|a, b| {
+        a.hidden
+            .cmp(&b.hidden)
+            .then(b.value.total_cmp(&a.value))
+            .then_with(|| a.asset_name.cmp(&b.asset_name))
+            .then(a.asset_id.cmp(&b.asset_id))
+    });
+
+    let (mut liabilities, mut liability_rows): (Vec<LiabilityItem>, Vec<PortfolioFilterRow>) =
+        liability_sums
+            .into_iter()
+            .map(|(account_id, value)| {
+                let id = account_id.to_string();
+                let name = account_name(&account_id);
+                let is_hidden = hidden.contains(&account_id);
+                let row = PortfolioFilterRow {
+                    account_id: id.clone(),
+                    name: name.clone(),
+                    ownership_share: ownership_share(&id),
+                    value: known(&account_id, value),
+                    hidden: is_hidden,
+                };
+                let item = LiabilityItem {
+                    account_id: id,
+                    account_name: name,
+                    account_type_id: accounts
+                        .get(&account_id)
+                        .map(|a| a.account.account_type.0)
+                        .unwrap_or(0),
+                    value,
+                    hidden: is_hidden,
+                };
+                (item, row)
+            })
+            .unzip();
+    liabilities.sort_by(|a, b| {
+        a.hidden
+            .cmp(&b.hidden)
+            .then(a.value.total_cmp(&b.value))
+            .then_with(|| a.account_name.cmp(&b.account_name))
+            .then_with(|| a.account_id.cmp(&b.account_id))
+    });
+
+    let mut account_rows: Vec<PortfolioFilterRow> = account_sums
         .into_iter()
         .map(|(account_id, value)| {
-            let account = accounts.get(&account_id);
-            LiabilityItem {
-                account_id: account_id.to_string(),
-                account_name: account
-                    .map(|a| a.account.name.as_str().to_string())
-                    .unwrap_or_default(),
-                account_type_id: account.map(|a| a.account.account_type.0).unwrap_or(0),
-                value,
+            let id = account_id.to_string();
+            PortfolioFilterRow {
+                ownership_share: ownership_share(&id),
+                account_id: id,
+                name: account_name(&account_id),
+                value: known(&account_id, value),
+                hidden: hidden.contains(&account_id),
             }
         })
         .collect();
-    liabilities.sort_by(|a, b| a.value.total_cmp(&b.value));
+    let by_name = |a: &PortfolioFilterRow, b: &PortfolioFilterRow| {
+        a.name
+            .cmp(&b.name)
+            .then_with(|| a.account_id.cmp(&b.account_id))
+    };
+    let row_value = |row: &PortfolioFilterRow| row.value.unwrap_or(0.0);
+    account_rows.sort_by(|a, b| {
+        row_value(b)
+            .total_cmp(&row_value(a))
+            .then_with(|| by_name(a, b))
+    });
+    property_rows.sort_by(|a, b| {
+        row_value(b)
+            .total_cmp(&row_value(a))
+            .then_with(|| by_name(a, b))
+    });
+    liability_rows.sort_by(|a, b| {
+        row_value(a)
+            .total_cmp(&row_value(b))
+            .then_with(|| by_name(a, b))
+    });
+
+    let filter_groups = [
+        (PortfolioFilterGroupKind::Accounts, account_rows),
+        (PortfolioFilterGroupKind::Properties, property_rows),
+        (PortfolioFilterGroupKind::Liabilities, liability_rows),
+    ]
+    .into_iter()
+    .filter(|(_, rows)| !rows.is_empty())
+    .map(|(kind, rows)| PortfolioFilterGroup { kind, rows })
+    .collect();
+
+    // The ids end up in cached history URLs, so their order must not depend on map iteration.
+    excluded_account_ids.sort();
 
     Ok(PortfolioHoldings {
         holdings,
         liabilities,
+        filter_groups,
+        excluded_account_ids,
     })
 }
 
@@ -367,7 +506,7 @@ mod tests {
         }"#;
         let properties = r#"{"properties":[{"property_id":"00000000-0000-0000-0000-0000000000aa","kind":"real_estate","name":"House","account_id":"00000000-0000-0000-0000-00000000000d","asset_id":7,"currency_asset_id":45,"ownership_share":1,"loan_account_ids":["00000000-0000-0000-0000-00000000000b"]}]}"#;
 
-        let folded = extract_holdings(holdings, Some(properties)).unwrap();
+        let folded = extract_holdings(holdings, Some(properties), None, &HashSet::new()).unwrap();
 
         let rows: Vec<(i32, f64)> = folded
             .holdings
@@ -384,10 +523,68 @@ mod tests {
         assert_eq!(folded.liabilities[0].account_name, "Card");
         assert_eq!(folded.liabilities[0].value, -300.0);
 
-        let unlinked = extract_holdings(holdings, None).unwrap();
+        let unlinked = extract_holdings(holdings, None, None, &HashSet::new()).unwrap();
         let gbp = unlinked.holdings.iter().find(|h| h.asset_id == 45).unwrap();
         assert_eq!(gbp.value, 1050.0);
         assert_eq!(unlinked.liabilities.len(), 2);
+    }
+
+    #[test]
+    fn hidden_accounts_split_shared_assets_and_hide_a_property_with_its_loans() {
+        let holdings = r#"{
+            "holdings": [
+                { "account_id": "00000000-0000-0000-0000-00000000000a", "asset_id": 45, "units": "1000", "value": "1000" },
+                { "account_id": "00000000-0000-0000-0000-00000000000e", "asset_id": 45, "units": "500", "value": "500" },
+                { "account_id": "00000000-0000-0000-0000-00000000000e", "asset_id": 9, "units": "2", "value": "300" },
+                { "account_id": "00000000-0000-0000-0000-00000000000b", "asset_id": 45, "units": "-150000", "value": "-150000" },
+                { "account_id": "00000000-0000-0000-0000-00000000000d", "asset_id": 7, "units": "1", "value": "200000" }
+            ],
+            "lookup_tables": {
+                "accounts": [
+                    { "account_id": "00000000-0000-0000-0000-00000000000a", "name": "Current", "account_type": 1 },
+                    { "account_id": "00000000-0000-0000-0000-00000000000e", "name": "Savings", "account_type": 1 },
+                    { "account_id": "00000000-0000-0000-0000-00000000000b", "name": "Mortgage", "account_type": 7 },
+                    { "account_id": "00000000-0000-0000-0000-00000000000d", "name": "House", "account_type": 9 }
+                ],
+                "assets": []
+            }
+        }"#;
+        let properties = r#"{"properties":[{"property_id":"00000000-0000-0000-0000-0000000000aa","kind":"real_estate","name":"House","account_id":"00000000-0000-0000-0000-00000000000d","asset_id":7,"currency_asset_id":45,"ownership_share":1,"loan_account_ids":["00000000-0000-0000-0000-00000000000b"]}]}"#;
+        let savings = Uuid::parse_str("00000000-0000-0000-0000-00000000000e").unwrap();
+        let house = Uuid::parse_str("00000000-0000-0000-0000-00000000000d").unwrap();
+        let mortgage = Uuid::parse_str("00000000-0000-0000-0000-00000000000b").unwrap();
+        let hidden = HashSet::from([savings, house]);
+
+        let split = extract_holdings(holdings, Some(properties), None, &hidden).unwrap();
+
+        let rows: Vec<(i32, f64, f64, bool)> = split
+            .holdings
+            .iter()
+            .map(|h| (h.asset_id, h.value, h.hidden_value, h.hidden))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (45, 1000.0, 500.0, false),
+                (7, 50000.0, 0.0, true),
+                (9, 300.0, 0.0, true),
+            ]
+        );
+        let mut excluded = vec![savings, house, mortgage];
+        excluded.sort();
+        assert_eq!(split.excluded_account_ids, excluded);
+
+        let emptied = Uuid::parse_str("00000000-0000-0000-0000-00000000000f").unwrap();
+        let stale = extract_holdings(
+            holdings,
+            Some(properties),
+            None,
+            &HashSet::from([mortgage, emptied]),
+        )
+        .unwrap();
+        assert!(stale.excluded_account_ids.is_empty());
+        assert!(stale.holdings.iter().all(|h| !h.hidden));
+        assert_eq!(stale.holdings[0].value, 50000.0);
     }
 
     #[test]

@@ -181,7 +181,7 @@ export function holdingsFixture(): HoldingsView {
   return buildHoldingsView(holdingsResponse)
 }
 
-const HOUSE_ACCOUNT = "eeeeeeee-0000-0000-0000-000000000000"
+export const HOUSE_ACCOUNT = "eeeeeeee-0000-0000-0000-000000000000"
 export const LINKED_MORTGAGE = "ffffffff-0000-0000-0000-000000000000"
 export const CREDIT_CARD = "abababab-0000-0000-0000-000000000000"
 export const HOUSE = 11

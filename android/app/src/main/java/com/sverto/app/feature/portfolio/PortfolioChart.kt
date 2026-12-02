@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
@@ -52,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sverto.app.core.Money
 import com.sverto.app.core.layout.chartHeight
+import com.sverto.app.core.ui.shimmerBrush
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -85,6 +88,8 @@ fun PortfolioChart(
     selectedPeriod: TimePeriod? = null,
     onPeriodSelect: ((TimePeriod) -> Unit)? = null,
     headerTrailing: (@Composable () -> Unit)? = null,
+    caption: String? = null,
+    belowHeader: (@Composable () -> Unit)? = null,
     showPeriodSelector: Boolean = true,
     changeSuffix: String = "",
     markers: List<ChartPoint> = emptyList(),
@@ -162,6 +167,7 @@ fun PortfolioChart(
             Column(Modifier.weight(1f)) {
                 ChartHeadlineValue(
                     text = formatAmount(currentValue, false),
+                    caption = caption,
                 )
                 val changeText = formatAmount(changeAmount, true)
                 val pctText = String.format(Locale.US, "%.2f", changePercent)
@@ -186,6 +192,7 @@ fun PortfolioChart(
             }
             headerTrailing?.invoke()
         }
+        belowHeader?.invoke()
         Spacer(Modifier.height(16.dp))
 
         key(activePeriod) {
@@ -252,9 +259,65 @@ fun PortfolioChart(
     }
 }
 
+@Composable
+fun PortfolioChartPlaceholder(
+    value: Double,
+    currencyTicker: String,
+    unavailable: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    headerTrailing: (@Composable () -> Unit)? = null,
+    caption: String? = null,
+    belowHeader: (@Composable () -> Unit)? = null,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f)) {
+                ChartHeadlineValue(
+                    text = Money.format(value, currencyTicker),
+                    caption = caption,
+                )
+            }
+            headerTrailing?.invoke()
+        }
+        belowHeader?.invoke()
+        Spacer(Modifier.height(16.dp))
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(chartHeight())
+                    .then(if (unavailable) Modifier else Modifier.background(shimmerBrush())),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (unavailable) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Chart unavailable",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Couldn't load history for this view",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = onRetry) { Text("Try again") }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChartHeadlineValue(text: String) {
+private fun ChartHeadlineValue(
+    text: String,
+    caption: String?,
+) {
     var lastText by remember { mutableStateOf(text) }
     val displacement = remember { Animatable(0f) }
     val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
@@ -266,6 +329,13 @@ private fun ChartHeadlineValue(text: String) {
         displacement.animateTo(0f, spatialSpec)
     }
 
+    if (caption != null) {
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     Text(
         text = text,
         style = MaterialTheme.typography.headlineLarge,

@@ -6,8 +6,15 @@ import {
   RouteErrorPanel,
   RoutePending,
 } from "@/components/layout/route-boundaries"
-import { HOLDINGS_SORTS, PortfolioScreen } from "@/features/portfolio"
 import {
+  buildFilterGroups,
+  excludedAccountIds,
+  HOLDINGS_SORTS,
+  PortfolioScreen,
+  readHiddenAccounts,
+} from "@/features/portfolio"
+import {
+  foldHoldings,
   holdingsQueryOptions,
   portfolioHistoryQueryOptions,
   portfolioOverviewQueryOptions,
@@ -37,21 +44,42 @@ export const Route = createFileRoute("/_auth/_shell/portfolio/")({
     const scope = await warmScope(context)
     if (scope === null) return
     const { queryClient, userId, defaultAssetId } = scope
-    warm([
-      queryClient.ensureQueryData(
-        holdingsQueryOptions({ userId, defaultAssetId })
-      ),
-      queryClient.ensureQueryData(
-        portfolioOverviewQueryOptions({ userId, defaultAssetId })
-      ),
-      queryClient.ensureQueryData(propertiesQueryOptions(userId)),
+    const hidden = readHiddenAccounts(userId)
+    const holdings = queryClient.ensureQueryData(
+      holdingsQueryOptions({ userId, defaultAssetId })
+    )
+    const properties = queryClient.ensureQueryData(
+      propertiesQueryOptions(userId)
+    )
+    const history = (excludeAccountIds: readonly string[]) =>
       queryClient.ensureQueryData(
         portfolioHistoryQueryOptions({
           userId,
           defaultAssetId,
           range: deps.period,
+          excludeAccountIds,
         })
+      )
+    warm([
+      holdings,
+      queryClient.ensureQueryData(
+        portfolioOverviewQueryOptions({ userId, defaultAssetId })
       ),
+      properties,
+      hidden.length === 0
+        ? history([])
+        : Promise.all([holdings, properties]).then(([view, propertiesView]) =>
+            history(
+              excludedAccountIds(
+                buildFilterGroups(
+                  view,
+                  foldHoldings(view, propertiesView),
+                  new Set(hidden),
+                  undefined
+                )
+              )
+            )
+          ),
     ])
   },
   component: PortfolioScreen,

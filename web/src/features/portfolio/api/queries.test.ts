@@ -113,6 +113,7 @@ describe("query wiring", () => {
       USER,
       "3m",
       GBP,
+      undefined,
       expect.anything()
     )
   })

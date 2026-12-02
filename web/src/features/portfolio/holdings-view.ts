@@ -82,6 +82,7 @@ export function sortHoldings(
   const byLabel = (a: PortfolioHoldingRow, b: PortfolioHoldingRow) =>
     a.label.localeCompare(b.label)
   return [...rows].sort((a, b) => {
+    if (a.hidden !== b.hidden) return a.hidden ? 1 : -1
     if (sort.key === "asset") {
       return sort.direction === "asc" ? byLabel(a, b) : byLabel(b, a)
     }

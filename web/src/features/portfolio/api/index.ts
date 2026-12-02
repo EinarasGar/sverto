@@ -59,6 +59,7 @@ export {
   assetOverviewQueryOptions,
   buildPortfolioOverviewView,
   FIFO_SCOPE,
+  groupPositionsByAsset,
   portfolioOverviewQueryOptions,
   useAccountPortfolioOverviewSuspense,
   useAssetOverviewSuspense,

@@ -302,6 +302,20 @@ impl AppStore {
         portfolio::refresh_portfolio(&self.infra, &self.portfolio, token.as_deref()).await;
     }
 
+    /// A property is hidden by its own account id. Each toggle changes the saved set under the
+    /// lock before the first await, so none is lost.
+    pub async fn set_portfolio_accounts_hidden(&self, account_ids: Vec<String>, hidden: bool) {
+        portfolio::set_accounts_hidden(&self.infra, &self.portfolio, &account_ids, hidden);
+        let token = self.get_auth_token().await;
+        portfolio::load_chart(&self.infra, &self.portfolio, token.as_deref()).await;
+    }
+
+    pub async fn reset_portfolio_filter(&self) {
+        portfolio::reset_hidden_accounts(&self.infra, &self.portfolio);
+        let token = self.get_auth_token().await;
+        portfolio::load_chart(&self.infra, &self.portfolio, token.as_deref()).await;
+    }
+
     // ── Accounts ─────────────────────────────────────────────────────────
 
     pub fn observe_accounts(&self, observer: Box<dyn accounts::AccountsObserver>) {
@@ -2042,6 +2056,7 @@ impl AppStore {
             AuthMode::Clerk | AuthMode::Noauth => {}
         }
         self.infra.clear_all_cache();
+        portfolio::clear_hidden_accounts(&self.infra);
         self.on_sign_out();
     }
 

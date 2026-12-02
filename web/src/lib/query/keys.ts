@@ -57,6 +57,7 @@ export interface HistoryParams extends DenominatedParams {
   range: PortfolioRange
   assetId?: AssetId | undefined
   excludeLiabilities?: boolean | undefined
+  excludeAccountIds?: readonly AccountId[] | undefined
 }
 
 export interface RatesParams {

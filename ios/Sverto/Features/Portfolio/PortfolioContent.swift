@@ -10,6 +10,7 @@ struct PortfolioContent: View {
     @State private var width = CGFloat.infinity
     @State private var listScroll = RootScrollMemory()
     @State private var fold: CGRect?
+    @State private var isFilterPresented = false
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private enum Phase {
@@ -37,16 +38,20 @@ struct PortfolioContent: View {
         model.state.chartData.filter { ChartPeriod(rawValue: $0.period) != nil }
     }
 
+    private var hasChartArea: Bool {
+        !chartPeriods.isEmpty || !isEmpty
+    }
+
     private var showsChartColumn: Bool {
         guard sizeClass == .regular, width >= Layout.minListDetailWidth, case .loaded = phase else { return false }
-        return !chartPeriods.isEmpty
+        return hasChartArea
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             if showsChartColumn {
                 VStack {
-                    ChartView(periods: chartPeriods, baseTicker: model.state.baseTicker, selectedPeriod: $selectedPeriod)
+                    chart(plotOutset: 0)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, Layout.cardPadding + 4)
@@ -67,6 +72,42 @@ struct PortfolioContent: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { width = $0 }
         .onVerticalFoldChange { fold = $0 }
+        .sheet(isPresented: $isFilterPresented) {
+            PortfolioFilterSheet(model: model)
+        }
+    }
+
+    @ViewBuilder
+    private func chart(plotOutset: CGFloat) -> some View {
+        let state = model.state
+        let isFiltered = state.hiddenCount > 0
+        let caption = isFiltered ? "Filtered view" : nil
+        let filterButton = state.filterGroups.isEmpty ? nil : AnyView(
+            PortfolioFilterButton(hiddenCount: state.hiddenCount) { isFilterPresented = true }
+        )
+        let chips = isFiltered ? AnyView(
+            PortfolioFilterChips(groups: state.filterGroups) { model.setHidden($0, hidden: false) }
+        ) : nil
+        if chartPeriods.isEmpty {
+            ChartPlaceholder(
+                total: Money.format(state.holdingsTotal + state.liabilitiesTotal, ticker: state.baseTicker),
+                isUnavailable: state.chartUnavailable,
+                plotOutset: plotOutset,
+                caption: caption,
+                headerTrailing: filterButton,
+                headerFooter: chips
+            )
+        } else {
+            ChartView(
+                periods: chartPeriods,
+                baseTicker: state.baseTicker,
+                selectedPeriod: $selectedPeriod,
+                plotOutset: plotOutset,
+                caption: caption,
+                headerTrailing: filterButton,
+                headerFooter: chips
+            )
+        }
     }
 
     private var list: some View {
@@ -81,9 +122,10 @@ struct PortfolioContent: View {
                 }
                 .plainPortfolioRow()
             case .loaded:
-                if !chartPeriods.isEmpty, !showsChartColumn {
-                    ChartView(periods: chartPeriods, baseTicker: model.state.baseTicker, selectedPeriod: $selectedPeriod, plotOutset: Layout.cardPadding)
-                        .plainPortfolioRow()
+                if hasChartArea, !showsChartColumn {
+                    // The caption sits in the cell's rounded top corner, which clips it at the default inset.
+                    chart(plotOutset: Layout.cardPadding)
+                        .plainPortfolioRow(top: model.state.hiddenCount > 0 ? 16 : 8)
                 }
                 if isEmpty {
                     ContentUnavailableView(
@@ -104,9 +146,56 @@ struct PortfolioContent: View {
 }
 
 private extension View {
-    func plainPortfolioRow() -> some View {
+    func plainPortfolioRow(top: CGFloat = 8) -> some View {
         listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 8, leading: Layout.cardPadding, bottom: 8, trailing: Layout.cardPadding))
+            .listRowInsets(EdgeInsets(top: top, leading: Layout.cardPadding, bottom: 8, trailing: Layout.cardPadding))
+    }
+}
+
+private struct ChartPlaceholder: View {
+    let total: String
+    let isUnavailable: Bool
+    let plotOutset: CGFloat
+    let caption: String?
+    let headerTrailing: AnyView?
+    let headerFooter: AnyView?
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let caption {
+                            Text(caption)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(total)
+                            .font(.largeTitle.weight(.semibold))
+                            .monospacedDigit()
+                        if !isUnavailable {
+                            SkeletonBlock(width: 140, height: 16)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    headerTrailing
+                }
+                headerFooter
+            }
+            .padding(.horizontal, -plotOutset)
+            if isUnavailable {
+                ContentUnavailableView(
+                    "Chart unavailable",
+                    systemImage: "chart.xyaxis.line",
+                    description: Text("Pull to refresh to try again.")
+                )
+                .frame(height: sizeClass == .regular ? 240 : 180)
+            } else {
+                ChartSkeleton(showHeadline: false, plotOutset: plotOutset)
+            }
+        }
     }
 }

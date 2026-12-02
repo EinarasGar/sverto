@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::view_models::assets::base_models::asset_id::RequiredAssetId;
 
@@ -24,6 +25,14 @@ impl Default for GetNetWorthHistoryRequestParams {
             default_asset_id: None,
         }
     }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(default)]
+pub struct NetWorthHistoryFiltersQuery {
+    /// Accounts to leave out of the sums; repeat the key for several. Ids the user doesn't own are ignored
+    pub exclude_account_id: Vec<Uuid>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema, uniffi::Record)]

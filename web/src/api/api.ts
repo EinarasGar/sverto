@@ -18296,10 +18296,11 @@ export const PortfolioApiAxiosParamCreator = function (configuration?: Configura
          * @param {string} userId 
          * @param {string} [range] 
          * @param {number} [defaultAssetId] 
+         * @param {Array<string>} [excludeAccountId] Accounts to leave out of the sums; repeat the key for several. Ids the user doesn\&#39;t own are ignored
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getNetworthHistory: async (userId: string, range?: string, defaultAssetId?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getNetworthHistory: async (userId: string, range?: string, defaultAssetId?: number, excludeAccountId?: Array<string>, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'userId' is not null or undefined
             assertParamExists('getNetworthHistory', 'userId', userId)
             const localVarPath = `/api/users/{user_id}/portfolio/history`
@@ -18325,6 +18326,10 @@ export const PortfolioApiAxiosParamCreator = function (configuration?: Configura
 
             if (defaultAssetId !== undefined) {
                 localVarQueryParameter['default_asset_id'] = defaultAssetId;
+            }
+
+            if (excludeAccountId) {
+                localVarQueryParameter['exclude_account_id'] = excludeAccountId;
             }
 
 
@@ -18516,11 +18521,12 @@ export const PortfolioApiFp = function(configuration?: Configuration) {
          * @param {string} userId 
          * @param {string} [range] 
          * @param {number} [defaultAssetId] 
+         * @param {Array<string>} [excludeAccountId] Accounts to leave out of the sums; repeat the key for several. Ids the user doesn\&#39;t own are ignored
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getNetworthHistory(userId: string, range?: string, defaultAssetId?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<GetNetWorthHistoryResponse>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getNetworthHistory(userId, range, defaultAssetId, options);
+        async getNetworthHistory(userId: string, range?: string, defaultAssetId?: number, excludeAccountId?: Array<string>, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<GetNetWorthHistoryResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getNetworthHistory(userId, range, defaultAssetId, excludeAccountId, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['PortfolioApi.getNetworthHistory']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -18599,11 +18605,12 @@ export const PortfolioApiFactory = function (configuration?: Configuration, base
          * @param {string} userId 
          * @param {string} [range] 
          * @param {number} [defaultAssetId] 
+         * @param {Array<string>} [excludeAccountId] Accounts to leave out of the sums; repeat the key for several. Ids the user doesn\&#39;t own are ignored
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getNetworthHistory(userId: string, range?: string, defaultAssetId?: number, options?: RawAxiosRequestConfig): AxiosPromise<GetNetWorthHistoryResponse> {
-            return localVarFp.getNetworthHistory(userId, range, defaultAssetId, options).then((request) => request(axios, basePath));
+        getNetworthHistory(userId: string, range?: string, defaultAssetId?: number, excludeAccountId?: Array<string>, options?: RawAxiosRequestConfig): AxiosPromise<GetNetWorthHistoryResponse> {
+            return localVarFp.getNetworthHistory(userId, range, defaultAssetId, excludeAccountId, options).then((request) => request(axios, basePath));
         },
         /**
          * Returns the value of one asset held across all accounts at specific points in time, depending on the range provided.
@@ -18669,11 +18676,12 @@ export interface PortfolioApiInterface {
      * @param {string} userId 
      * @param {string} [range] 
      * @param {number} [defaultAssetId] 
+     * @param {Array<string>} [excludeAccountId] Accounts to leave out of the sums; repeat the key for several. Ids the user doesn\&#39;t own are ignored
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof PortfolioApiInterface
      */
-    getNetworthHistory(userId: string, range?: string, defaultAssetId?: number, options?: RawAxiosRequestConfig): AxiosPromise<GetNetWorthHistoryResponse>;
+    getNetworthHistory(userId: string, range?: string, defaultAssetId?: number, excludeAccountId?: Array<string>, options?: RawAxiosRequestConfig): AxiosPromise<GetNetWorthHistoryResponse>;
 
     /**
      * Returns the value of one asset held across all accounts at specific points in time, depending on the range provided.
@@ -18741,12 +18749,13 @@ export class PortfolioApi extends BaseAPI implements PortfolioApiInterface {
      * @param {string} userId 
      * @param {string} [range] 
      * @param {number} [defaultAssetId] 
+     * @param {Array<string>} [excludeAccountId] Accounts to leave out of the sums; repeat the key for several. Ids the user doesn\&#39;t own are ignored
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof PortfolioApi
      */
-    public getNetworthHistory(userId: string, range?: string, defaultAssetId?: number, options?: RawAxiosRequestConfig) {
-        return PortfolioApiFp(this.configuration).getNetworthHistory(userId, range, defaultAssetId, options).then((request) => request(this.axios, this.basePath));
+    public getNetworthHistory(userId: string, range?: string, defaultAssetId?: number, excludeAccountId?: Array<string>, options?: RawAxiosRequestConfig) {
+        return PortfolioApiFp(this.configuration).getNetworthHistory(userId, range, defaultAssetId, excludeAccountId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

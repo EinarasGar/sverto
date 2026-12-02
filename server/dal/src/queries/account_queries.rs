@@ -234,3 +234,9 @@ pub fn account_type_not_in(account_types: &[i32]) -> SimpleExpr {
     Expr::col((AccountIden::Table, AccountIden::AccountType))
         .ne(PgFunc::all(Expr::val(account_types.to_vec())))
 }
+
+/// For queries joining `account`; an empty list excludes nothing.
+pub fn account_id_not_in(account_ids: &[Uuid]) -> SimpleExpr {
+    Expr::col((AccountIden::Table, AccountIden::Id))
+        .ne(PgFunc::all(Expr::val(account_ids.to_vec())))
+}

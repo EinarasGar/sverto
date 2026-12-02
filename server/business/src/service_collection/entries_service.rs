@@ -156,6 +156,7 @@ impl EntriesService {
         account_id: Option<Uuid>,
         asset_id: Option<i32>,
         excluded_account_types: Vec<i32>,
+        excluded_account_ids: Vec<Uuid>,
         apply_ownership_share: bool,
     ) -> anyhow::Result<impl Iterator<Item = EntriesIntervalSumDto>> {
         let start_time_for_binned = (!range.infinite_start()).then(|| range.start_time());
@@ -167,6 +168,7 @@ impl EntriesService {
             account_id,
             asset_id,
             excluded_account_types,
+            excluded_account_ids,
             apply_ownership_share,
         };
 
@@ -182,8 +184,15 @@ impl EntriesService {
         account_id: Option<Uuid>,
         asset_id: Option<i32>,
         excluded_account_types: Vec<i32>,
+        excluded_account_ids: Vec<Uuid>,
     ) -> anyhow::Result<Option<OffsetDateTime>> {
-        let query = get_oldest_entry_date(user_id, account_id, asset_id, excluded_account_types);
+        let query = get_oldest_entry_date(
+            user_id,
+            account_id,
+            asset_id,
+            excluded_account_types,
+            excluded_account_ids,
+        );
         Ok(self.db.fetch_one_scalar(query).await?)
     }
 

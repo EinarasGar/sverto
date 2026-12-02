@@ -42,6 +42,7 @@ export interface DataTableProps<Row> {
   rowExpanded?: (row: Row) => boolean | undefined
   // A total row, drawn as shadcn's TableFooter.
   isSummary?: (row: Row) => boolean
+  isDimmed?: (row: Row) => boolean
   currentRowKey?: string | null
   band?: (row: Row, previous: Row | undefined) => ReactNode | null
   childRows?: (row: Row) => readonly Row[] | undefined
@@ -88,6 +89,7 @@ export function DataTable<Row>({
   onRowKeyDown,
   rowExpanded,
   isSummary,
+  isDimmed,
   currentRowKey,
   band,
   childRows,
@@ -138,6 +140,7 @@ export function DataTable<Row>({
         data-clickable={open === undefined ? undefined : ""}
         data-depth={depth === 0 ? undefined : depth}
         data-summary={isSummary?.(row) === true ? "" : undefined}
+        data-dimmed={isDimmed?.(row) === true ? "" : undefined}
         data-current={key === currentRowKey ? "" : undefined}
         aria-current={key === currentRowKey ? "true" : undefined}
         aria-label={rowLabel?.(row)}

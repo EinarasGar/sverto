@@ -11,6 +11,7 @@ import {
   holdingsFixture,
   holdingsResponse,
   HOUSE,
+  HOUSE_ACCOUNT,
   HOUSE_PROPERTY,
   IBKR,
   ISA,
@@ -21,10 +22,11 @@ import {
   VWRP,
 } from "./fixtures"
 import { buildHoldingRows, summariseHoldings } from "./holdings"
+import { buildFilterGroups, excludedAccountIds } from "./portfolio-filter"
 
 const holdings = holdingsFixture()
 const overview = overviewFixture()
-const rows = buildHoldingRows(foldHoldings(holdings), overview)
+const rows = buildHoldingRows(foldHoldings(holdings), overview, new Set())
 const byKey = new Map(rows.map((row) => [row.assetId, row]))
 
 describe("buildHoldingRows", () => {
@@ -85,9 +87,11 @@ describe("buildHoldingRows", () => {
         ],
       },
     })
-    const house = buildHoldingRows(foldHoldings(withHouse), overview).find(
-      (row) => row.assetId === HOUSE
-    )
+    const house = buildHoldingRows(
+      foldHoldings(withHouse),
+      overview,
+      new Set()
+    ).find((row) => row.assetId === HOUSE)
     expect(house?.label).toBe("Flat 12")
     expect(house?.subLabel).toBeNull()
     expect(byKey.get(VWRP)?.subLabel).toBe("Vanguard FTSE All-World")
@@ -98,7 +102,7 @@ describe("buildHoldingRows", () => {
 })
 
 describe("summariseHoldings", () => {
-  const summary = summariseHoldings(foldHoldings(holdings), overview)
+  const summary = summariseHoldings(foldHoldings(holdings), overview, new Set())
 
   it("totals exactly the values and gains the table prints", () => {
     expect(summary.holdingsTotal).toBeCloseTo(holdings.totalValue)
@@ -113,7 +117,7 @@ describe("summariseHoldings", () => {
       ],
       lookup_tables: holdingsResponse.lookup_tables,
     })
-    const footed = summariseHoldings(foldHoldings(view), overview)
+    const footed = summariseHoldings(foldHoldings(view), overview, new Set())
     expect(footed.holdingsTotal).toBeCloseTo(1678.19 + 166405.82, 6)
   })
 })
@@ -124,7 +128,8 @@ describe("folding properties and liabilities", () => {
   it("keeps debt out of the currency row and folds linked loans into the property", () => {
     const summary = summariseHoldings(
       foldHoldings(view, propertiesFixture()),
-      overview
+      overview,
+      new Set()
     )
     const house = summary.rows.find((row) => row.property !== null)
 
@@ -152,5 +157,64 @@ describe("folding properties and liabilities", () => {
     ])
     expect(folded.assetsById[HOUSE]?.value).toBe(164000)
     expect(folded.assetsById[GBP]?.value).toBe(4200)
+  })
+})
+
+describe("hiding accounts", () => {
+  it("splits a row across shown and hidden accounts and totals only what is shown", () => {
+    const summary = summariseHoldings(
+      foldHoldings(foldableHoldingsFixture(), propertiesFixture()),
+      overview,
+      new Set([ISA, HOUSE_ACCOUNT, LINKED_MORTGAGE, CREDIT_CARD])
+    )
+    const vwrp = summary.rows.find((row) => row.assetId === VWRP)
+
+    expect(vwrp).toMatchObject({ value: 2457.6, hidden: false })
+    expect(vwrp?.hiddenValue).toBeCloseTo(1433.6)
+    expect(vwrp?.lifetime?.totalGains).toBeCloseTo(103.2)
+    expect(summary.rows.at(-1)).toMatchObject({
+      key: `property:${HOUSE_PROPERTY}`,
+      hidden: true,
+      value: 164000 - 80153,
+    })
+    expect(summary.holdingsTotal).toBeCloseTo(2457.6 + 28098 + 4200)
+    expect(summary.liabilities.map((row) => row.hidden)).toEqual([true])
+    expect(summary.liabilitiesTotal).toBe(0)
+  })
+
+  it("leaves a hidden account's sold-out positions out of a shown row's lifetime gains", () => {
+    const soldOutOfIsa = buildHoldingsView({
+      holdings: holdingsResponse.holdings.filter(
+        (holding) => holding.account_id !== ISA
+      ),
+      lookup_tables: holdingsResponse.lookup_tables,
+    })
+    const vwrp = buildHoldingRows(
+      foldHoldings(soldOutOfIsa),
+      overview,
+      new Set([ISA])
+    ).find((row) => row.assetId === VWRP)
+
+    expect(vwrp).toMatchObject({ hidden: false, hiddenValue: 0 })
+    expect(vwrp?.lifetime?.totalGains).toBeCloseTo(103.2)
+  })
+})
+
+describe("filter exclusions", () => {
+  it("excludes only what the rows on screen hide, a property with its loans", () => {
+    const view = foldableHoldingsFixture()
+    const folded = foldHoldings(view, propertiesFixture())
+    const excluded = (saved: string[]) =>
+      excludedAccountIds(
+        buildFilterGroups(view, folded, new Set(saved), undefined)
+      )
+
+    expect(excluded([HOUSE_ACCOUNT])).toEqual(
+      [HOUSE_ACCOUNT, LINKED_MORTGAGE].sort()
+    )
+    // A loan hidden as a liability, since linked to a shown property; an emptied account.
+    expect(
+      excluded([LINKED_MORTGAGE, "dddddddd-0000-0000-0000-000000000000"])
+    ).toEqual([])
   })
 })

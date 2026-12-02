@@ -12,6 +12,8 @@ struct ChartView: View {
     private let plotOutset: CGFloat
     private let caption: String?
     private let valueFormat: ChartValueFormat
+    private let headerTrailing: AnyView?
+    private let headerFooter: AnyView?
 
     @State private var selection = ChartSelection()
     @State private var seriesCache = ChartSeriesCache()
@@ -29,7 +31,9 @@ struct ChartView: View {
         markers: [ChartPoint] = [],
         plotOutset: CGFloat = 0,
         caption: String? = nil,
-        valueFormat: ChartValueFormat = .money(showsChangePercent: true)
+        valueFormat: ChartValueFormat = .money(showsChangePercent: true),
+        headerTrailing: AnyView? = nil,
+        headerFooter: AnyView? = nil
     ) {
         self.periods = periods
         self.baseTicker = baseTicker
@@ -41,6 +45,8 @@ struct ChartView: View {
         self.plotOutset = plotOutset
         self.caption = caption
         self.valueFormat = valueFormat
+        self.headerTrailing = headerTrailing
+        self.headerFooter = headerFooter
     }
 
     private var series: ChartSeries {
@@ -89,8 +95,14 @@ struct ChartView: View {
         let series = self.series
         VStack(alignment: .leading, spacing: 16) {
             if showHeadline {
-                headline
-                    .padding(.horizontal, -plotOutset)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 12) {
+                        headline
+                        headerTrailing
+                    }
+                    headerFooter
+                }
+                .padding(.horizontal, -plotOutset)
             }
             ChartPlot(series: series, selection: selection, isPositive: summary.isPositive)
                 .equatable()

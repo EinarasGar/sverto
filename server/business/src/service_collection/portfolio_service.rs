@@ -53,6 +53,7 @@ impl PortfolioService {
                         filter.account_id,
                         filter.asset_id,
                         excluded_account_types.clone(),
+                        filter.excluded_account_ids.clone(),
                     )
                     .await?;
                 match oldest_date {
@@ -73,6 +74,7 @@ impl PortfolioService {
                 filter.account_id,
                 filter.asset_id,
                 excluded_account_types,
+                filter.excluded_account_ids,
                 filter.account_id.is_none(),
             )
             .await?;

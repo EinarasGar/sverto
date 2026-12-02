@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -159,11 +160,13 @@ private fun HoldingRow(
         value = Money.format(holding.value, baseTicker),
         detail =
             when {
+                holding.hiddenValue != 0.0 -> "${Money.format(holding.hiddenValue, baseTicker, signed = true)} hidden"
                 property != null && property.loanBalance != 0.0 ->
                     "Loan ${Money.format(abs(property.loanBalance), baseTicker)}"
                 property != null || isProperty -> null
                 else -> formatUnits(holding.units) + " units"
             },
+        dimmed = holding.hidden,
         onClick = onClick,
     )
 }
@@ -181,6 +184,7 @@ private fun LiabilityRow(
         subtitle = accountTypeLabel(liability.accountTypeId),
         value = Money.format(liability.value, baseTicker),
         detail = null,
+        dimmed = liability.hidden,
         onClick = onClick,
     )
 }
@@ -212,9 +216,10 @@ private fun PortfolioRow(
     value: String,
     detail: String?,
     onClick: () -> Unit,
+    dimmed: Boolean = false,
 ) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(onClick = onClick).alpha(if (dimmed) DIMMED_ALPHA else 1f),
         colors =
             ListItemDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surfaceBright,
@@ -278,6 +283,7 @@ private fun PortfolioRow(
     )
 }
 
+private const val DIMMED_ALPHA = 0.4f
 private const val ASSET_TYPE_CURRENCIES = 1
 private const val ASSET_TYPE_STOCKS = 2
 private const val ASSET_TYPE_BONDS = 3
