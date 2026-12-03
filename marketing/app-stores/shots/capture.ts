@@ -266,8 +266,10 @@ async function walk(c: Config, d: Driver) {
   const assetBuyDay = async () => {
     await tab("Transactions")
     const buy = await scrollTo(d, "Asset Buy", { exact: true }, 60, c.wide ? 0.22 : 0.75)
+    const { h } = await d.size()
+    // The iPad status bar shows the date, which also matches DATE.
     const day = matches(await d.elements(), DATE)
-      .filter((e) => e.y < buy.y)
+      .filter((e) => e.y < buy.y && e.y > h * 0.05)
       .sort((a, b) => b.y - a.y)[0]
     await toTop(d, day ?? buy, day ? (c.listTop ?? 0.14) : 0.45)
   }

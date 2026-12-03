@@ -28,6 +28,7 @@ final class ChartSeries {
     let points: [ChartPoint]
     let markers: [ChartPoint]
     let samples: [ChartSample]
+    let markerSamples: [ChartSample]
     let domain: ChartYDomain
     let ticker: String
     private let chronologicalSamples: [ChartSample]
@@ -51,6 +52,16 @@ final class ChartSeries {
             )
         }
         chronologicalSamples = samples
+        markerSamples = self.markers.enumerated().map { index, marker in
+            let date = DateText.date(fromUnix: marker.timestamp)
+            return ChartSample(
+                id: index,
+                date: date,
+                value: marker.value,
+                formattedValue: Money.format(marker.value, ticker: ticker),
+                accessibilityDate: Text(date, format: .dateTime.year().month().day())
+            )
+        }
         domain = ChartYDomain(values: points.map(\.value) + markers.map(\.value))
     }
 

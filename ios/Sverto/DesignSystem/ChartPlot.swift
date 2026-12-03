@@ -35,16 +35,13 @@ struct ChartPlot: View, Equatable {
                 .interpolationMethod(.monotone)
                 .foregroundStyle(lineColor)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-            ForEach(series.markers, id: \.timestamp) { marker in
-                PointMark(
-                    x: .value("Date", DateText.date(fromUnix: marker.timestamp)),
-                    y: .value("Valuation in \(series.ticker)", marker.value)
-                )
+            // ForEach + PointMark crashes Swift Charts on iPad when a valuation sits just before the
+            // line's last point (a valuation added today); the vectorized plot does not.
+            PointPlot(series.markerSamples, x: .value("Date", \ChartSample.date), y: .value("Valuation in \(series.ticker)", \ChartSample.value))
+                .accessibilityLabel(\ChartSample.accessibilityDate)
+                .accessibilityValue(\ChartSample.formattedValue)
                 .foregroundStyle(lineColor)
                 .symbolSize(60)
-                .accessibilityLabel(Text(DateText.date(fromUnix: marker.timestamp), format: .dateTime.year().month().day()))
-                .accessibilityValue(Money.format(marker.value, ticker: series.ticker))
-            }
         }
         .chartYScale(domain: series.domain.range)
         .chartXScale(range: .plotDimension(padding: series.markers.isEmpty ? 0 : 6))
