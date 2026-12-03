@@ -14,13 +14,13 @@ use std::str::FromStr;
 
 use ai::models::error::AiError;
 use apalis::prelude::*;
-use apalis_cron::CronStream;
-use apalis_postgres::{Config, PgContext, PostgresStorage};
+use apalis_cron::{CronScheduler, Tick};
+use apalis_postgres::PostgresStorage;
 use business::service_collection::{ServiceProviders, Services};
 use futures::FutureExt;
 use serde::{de::DeserializeOwned, Serialize};
 
-use crate::retry::{self, RetryDecision, RetryPolicy};
+use crate::retry::{self, MaxAttempts, RetryDecision, RetryPolicy};
 
 #[async_trait::async_trait]
 pub trait WorkerJob: Serialize + DeserializeOwned + Send + Sync + Unpin + Sized + 'static {
@@ -62,7 +62,7 @@ pub async fn run_job<T: WorkerJob>(
     job: T,
     services: Data<Services>,
     attempt: Attempt,
-    context: PgContext,
+    max_attempts: MaxAttempts,
 ) -> Result<(), BoxDynError> {
     let providers = services.create_providers();
     let attempts = attempt.current() as i32;
@@ -89,7 +89,7 @@ pub async fn run_job<T: WorkerJob>(
         Err(e) => e,
     };
 
-    let decision = final_decision::<T>(&error, attempts, context.max_attempts());
+    let decision = final_decision::<T>(&error, attempts, max_attempts);
     let ai_error = retry::extract_ai_error(&error);
     match &decision {
         RetryDecision::RetryAfter(delay) => {
@@ -104,9 +104,35 @@ pub async fn run_job<T: WorkerJob>(
     Err(decision.into_apalis_error(ai_error))
 }
 
+async fn consume_job<T: WorkerJob>(
+    job: T,
+    services: Data<Services>,
+    attempt: Attempt,
+    max_attempts: MaxAttempts,
+    task_id: TaskId,
+    worker: WorkerContext,
+) -> Result<(), BoxDynError> {
+    let queue = services.job_queue.clone();
+    let result = run_job(job, services, attempt, max_attempts).await;
+    let retry_in = result
+        .as_ref()
+        .err()
+        .and_then(|e| e.downcast_ref::<RetryAfterError>())
+        .map(RetryAfterError::get_duration);
+    if let Some(delay) = retry_in {
+        if let Err(error) = queue
+            .defer(&task_id.to_string(), worker.name(), delay)
+            .await
+        {
+            tracing::warn!(job = T::NAME, error = ?error, "could not defer retry; it will run without delay");
+        }
+    }
+    result
+}
+
 #[tracing::instrument(level = "info", skip_all, fields(job = T::NAME, otel.kind = "consumer"), err)]
 async fn cron_handler<T: CronJob>(
-    _tick: apalis_cron::Tick,
+    _tick: Tick,
     services: Data<Services>,
 ) -> Result<(), BoxDynError> {
     let started = std::time::Instant::now();
@@ -122,9 +148,9 @@ async fn cron_handler<T: CronJob>(
 fn final_decision<T: WorkerJob>(
     error: &anyhow::Error,
     attempts: i32,
-    max_attempts: i32,
+    max_attempts: MaxAttempts,
 ) -> RetryDecision {
-    if attempts >= max_attempts {
+    if max_attempts.0.is_some_and(|max| attempts as usize >= max) {
         RetryDecision::Abort
     } else {
         T::decide(error, attempts)
@@ -148,15 +174,14 @@ pub trait MonitorExt {
 impl MonitorExt for Monitor {
     fn register_job<T: WorkerJob>(self, services: &Services) -> Self {
         let pool = services.connection.pool.clone();
-        let queue = Config::new(std::any::type_name::<T>());
         let services = services.clone();
         self.register(move |_: usize| {
-            WorkerBuilder::new(T::NAME)
-                .backend(PostgresStorage::<T>::new_with_notify(&pool, &queue))
+            WorkerBuilder::new(format!("{}-{}", T::NAME, uuid::Uuid::new_v4()))
+                .backend(PostgresStorage::<T>::new(&pool).with_pubsub())
                 .catch_panic()
                 .enable_tracing()
                 .data(services.clone())
-                .build(run_job::<T>)
+                .build(consume_job::<T>)
         })
     }
 
@@ -165,7 +190,7 @@ impl MonitorExt for Monitor {
         let services = services.clone();
         self.register(move |_: usize| {
             WorkerBuilder::new(T::NAME)
-                .backend(CronStream::new(schedule.clone()))
+                .backend(CronScheduler::new(schedule.clone()))
                 .catch_panic()
                 .data(services.clone())
                 .build(cron_handler::<T>)
@@ -186,7 +211,7 @@ mod tests {
     #[test]
     fn the_last_attempt_the_queue_allows_is_final() {
         assert_eq!(
-            final_decision::<ImportParseJob>(&busy_slot(), 60, 60),
+            final_decision::<ImportParseJob>(&busy_slot(), 60, MaxAttempts(Some(60))),
             RetryDecision::Abort
         );
     }

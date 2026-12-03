@@ -39,6 +39,7 @@ impl MyraDbConnection {
         let pending = migrator.iter().len();
         tracing::info!(pending, "running schema migrations");
         migrator.set_ignore_missing(true).run(&self.pool).await?;
+        apalis_postgres::PostgresStorage::setup(&self.pool).await?;
         tracing::info!("schema migrations complete");
         Ok(())
     }

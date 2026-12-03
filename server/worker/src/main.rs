@@ -1,4 +1,4 @@
-use apalis::prelude::{Monitor, WorkerError};
+use apalis::prelude::Monitor;
 use business::jobs::{
     BackfillConnectionJob, CategorizeSyncedTransactionsJob, EmbeddingJob, FileProcessingJob,
     ImportClassifyJob, ImportParseJob, QuickUploadJob, SyncConnectorBindingJob,
@@ -18,8 +18,7 @@ async fn main() -> anyhow::Result<()> {
     observability::initialize_tracing_subscriber("myra_worker");
 
     let services = Services::new().await?;
-    dal::job_queue::JobQueueHandle::run_migrations(&services.connection.pool).await?;
-    tracing::info!("job queue migrations applied");
+    services.connection.run_migrations().await?;
 
     StartupLoader::load_all().await?;
 
@@ -39,10 +38,8 @@ async fn main() -> anyhow::Result<()> {
         .register_cron::<GenerateChatTitlesJob>(&services)
         .register_cron::<SyncConnectorsJob>(&services)
         .register_cron::<RefreshOauthTokensJob>(&services)
-        .should_restart(|ctx, error, attempt| {
-            if matches!(error, WorkerError::GracefulExit) {
-                return false;
-            }
+        .should_restart(|ctx, error| {
+            let attempt = ctx.restarts();
             tracing::error!(
                 worker = %ctx.name(),
                 attempt,

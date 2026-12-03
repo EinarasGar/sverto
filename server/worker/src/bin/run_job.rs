@@ -1,5 +1,4 @@
 use apalis::prelude::{Attempt, BoxDynError, Data};
-use apalis_postgres::PgContext;
 use business::jobs::{EmbeddingJob, FileProcessingJob};
 use business::service_collection::Services;
 use clap::{Parser, Subcommand};
@@ -7,6 +6,7 @@ use uuid::Uuid;
 
 use worker::jobs::cron::{RefreshAssetsJob, SeedAssetHistoryJob};
 use worker::jobs::{run_job, CronJob};
+use worker::retry::MaxAttempts;
 
 #[derive(Parser)]
 #[command(version, about = "Manually trigger worker jobs")]
@@ -87,7 +87,7 @@ async fn main() -> anyhow::Result<()> {
                 },
                 Data::new(services),
                 Attempt::new_with_value(1),
-                PgContext::default(),
+                MaxAttempts(None),
             )
             .await
         }
@@ -104,7 +104,7 @@ async fn main() -> anyhow::Result<()> {
                 },
                 Data::new(services),
                 Attempt::new_with_value(1),
-                PgContext::default(),
+                MaxAttempts(None),
             )
             .await
         }
@@ -121,7 +121,7 @@ async fn main() -> anyhow::Result<()> {
                 },
                 Data::new(services),
                 Attempt::new_with_value(1),
-                PgContext::default(),
+                MaxAttempts(None),
             )
             .await
         }
@@ -138,7 +138,7 @@ async fn main() -> anyhow::Result<()> {
                 },
                 Data::new(services),
                 Attempt::new_with_value(1),
-                PgContext::default(),
+                MaxAttempts(None),
             )
             .await
         }
@@ -147,7 +147,7 @@ async fn main() -> anyhow::Result<()> {
                 FileProcessingJob { file_id, user_id },
                 Data::new(services),
                 Attempt::new_with_value(1),
-                PgContext::default(),
+                MaxAttempts(None),
             )
             .await
         }

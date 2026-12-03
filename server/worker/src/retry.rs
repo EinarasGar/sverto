@@ -1,7 +1,8 @@
+use std::convert::Infallible;
 use std::time::Duration;
 
 use ai::models::error::{AiError, LimitScope, RetryClass};
-use apalis::prelude::{AbortError, BoxDynError, RetryAfterError};
+use apalis::prelude::{AbortError, BoxDynError, FromRequest, RetryAfterError, Task};
 use time::OffsetDateTime;
 
 pub const GLOBAL_JITTER_MAX_SECS: u64 = 60;
@@ -28,6 +29,17 @@ impl RetryPolicy {
             max_total_attempts: 1,
             backoff_base: Duration::from_secs(0),
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaxAttempts(pub Option<usize>);
+
+impl<Args: Sync> FromRequest<Task<Args>> for MaxAttempts {
+    type Error = Infallible;
+
+    async fn from_request(task: &Task<Args>) -> Result<Self, Self::Error> {
+        Ok(Self(task.max_attempts()))
     }
 }
 

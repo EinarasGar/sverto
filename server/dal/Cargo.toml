@@ -26,8 +26,8 @@ http = "1"
 thiserror = "2"
 redis = { version = "1.2", features = ["tokio-comp", "connection-manager"] }
 once_cell = "1.21.4"
-apalis = { version = "=1.0.0-rc.9", features = ["tracing"] }
-apalis-postgres = { git = "https://github.com/EinarasGar/apalis-postgres", rev = "b13a033efb4d720be702dce5e4f1b5f3493c4099", features = ["time"] }
+apalis = { version = "1.3.0", features = ["tracing"] }
+apalis-postgres = "1.2.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0"
 aes-gcm = "0.10"
