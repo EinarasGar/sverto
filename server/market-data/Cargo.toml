@@ -1,0 +1,18 @@
+[package]
+name = "market-data"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+observability = { path = "../observability" }
+reqwest-middleware = { version = "0.5", features = ["query"] }
+axum = "0.8.9"
+tokio = { version = "1.52.3", features = ["full"] }
+tower-http = { version = "0.7.0", features = ["trace"] }
+serde = { version = "1", features = ["derive"] }
+rust_decimal = { version = "1.42.1", features = ["serde-with-arbitrary-precision"] }
+time = { version = "0.3.51", features = ["formatting"] }
+tracing = { version = "0.1.44", features = ["async-await", "log"] }
+futures = "0.3"
+anyhow = "1"
+dotenvy = "0.15"

@@ -65,6 +65,8 @@ mod tests {
             quantity: None,
             counterparty_iban: None,
             counterparty_name: None,
+            instrument: None,
+            is_transfer: false,
         }
     }
 

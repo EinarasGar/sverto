@@ -19,8 +19,8 @@ import {
   Stack,
 } from "@/components/primitives"
 import { normalizeError } from "@/lib/errors"
-import type { AssetRef } from "@/lib/domain/refs"
-import { assetDisplayName, assetLabel } from "@/lib/domain/refs"
+import type { AssetListing, AssetRef } from "@/lib/domain/refs"
+import { assetDisplayName, assetLabel, listingDetail } from "@/lib/domain/refs"
 
 import {
   useAddAssetPair,
@@ -30,13 +30,14 @@ import {
 } from "./api"
 import { pairAddedToast, pairRemovedToast, sourceSavedToast } from "./toasts"
 
-function assetOption(asset: AssetRef): PickerOption {
+function assetOption(asset: AssetRef & Partial<AssetListing>): PickerOption {
   const label = assetLabel(asset)
   const name = assetDisplayName(asset)
+  const subLabel = listingDetail(name === label ? null : name, asset)
   return {
     value: String(asset.assetId),
     label,
-    ...(name === label ? {} : { subLabel: name }),
+    ...(subLabel === undefined ? {} : { subLabel }),
   }
 }
 

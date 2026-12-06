@@ -131,7 +131,7 @@ fun AssetOverviewScreen(
             onPairPickerOpen = { showPairPicker = true },
             onViewTransactions = {
                 onViewTransactions(
-                    (state.detail?.displaySymbol ?: state.overview?.ticker ?: "")
+                    (state.detail?.ticker ?: state.overview?.ticker ?: "")
                         .ifBlank { state.detail?.name ?: "" }
                         .ifBlank { "Transactions" },
                 )
@@ -165,7 +165,7 @@ private fun AssetOverviewTopBar(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     MediumFlexibleTopAppBar(
-        title = { Text(state.detail?.displaySymbol ?: state.overview?.ticker ?: "") },
+        title = { Text(state.detail?.ticker ?: state.overview?.ticker ?: "") },
         subtitle = {
             Text(
                 text = state.detail?.name ?: state.overview?.name ?: "",
@@ -328,7 +328,7 @@ private fun LoadedContent(
                 ?.pairs
                 ?.firstOrNull { it.assetId == state.selectedPairId }
                 ?.ticker
-                ?: state.overview?.priceTicker ?: ""
+                .orEmpty()
         AssetChartSection(
             state = state,
             viewModel = viewModel,
@@ -338,10 +338,8 @@ private fun LoadedContent(
         AssetPairMetadata(state.pairInfo)
         AssetPositionSections(
             overview = state.overview,
-            referenceTicker = referenceTicker,
             positionVisible = positionVisible,
             lotsVisible = lotsVisible,
-            isReloading = state.isReloading,
         )
         AnimatedVisibility(
             visible = lotsVisible,
@@ -427,10 +425,8 @@ private fun hasMetadata(info: AssetPairDetail): Boolean =
 @Composable
 private fun AssetPositionSections(
     overview: AssetOverviewState?,
-    referenceTicker: String,
     positionVisible: Boolean,
     lotsVisible: Boolean,
-    isReloading: Boolean,
 ) {
     if (overview == null) return
     val heldOverview =
@@ -439,22 +435,15 @@ private fun AssetPositionSections(
                 NotHeldHint(visible = positionVisible)
                 return
             }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PositionSummary(
-                overview = heldOverview,
-                referenceTicker = referenceTicker,
-                visible = positionVisible,
-            )
-            PositionsList(
-                overview = heldOverview,
-                referenceTicker = referenceTicker,
-                visible = lotsVisible,
-            )
-        }
-        if (isReloading) {
-            ReloadingOverlay()
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PositionSummary(
+            overview = heldOverview,
+            visible = positionVisible,
+        )
+        PositionsList(
+            overview = heldOverview,
+            visible = lotsVisible,
+        )
     }
 }
 
@@ -479,7 +468,6 @@ private fun NotHeldHint(visible: Boolean) {
 @Composable
 private fun PositionSummary(
     overview: AssetOverviewState,
-    referenceTicker: String,
     visible: Boolean,
 ) {
     val motionScheme = MaterialTheme.motionScheme
@@ -504,7 +492,7 @@ private fun PositionSummary(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = Money.format(overview.value, referenceTicker),
+                text = Money.format(overview.value, overview.valueTicker),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -514,11 +502,11 @@ private fun PositionSummary(
                     listOf(
                         MetricItem(
                             label = "Cost Basis",
-                            value = Money.format(overview.costBasis, referenceTicker),
+                            value = Money.format(overview.costBasis, overview.valueTicker),
                         ),
                         MetricItem(
                             label = "Unrealized P&L",
-                            value = Money.format(overview.unrealizedGains, referenceTicker, signed = true),
+                            value = Money.format(overview.unrealizedGains, overview.valueTicker, signed = true),
                             valueColor = pnlColor,
                         ),
                         MetricItem(
@@ -543,7 +531,6 @@ private fun rememberFormattedUnits(units: Double): String =
 @Composable
 private fun PositionsList(
     overview: AssetOverviewState,
-    referenceTicker: String,
     visible: Boolean,
 ) {
     val motionScheme = MaterialTheme.motionScheme
@@ -562,24 +549,11 @@ private fun PositionsList(
             overview.lots.forEach { lot ->
                 LotCard(
                     lot = lot,
-                    baseTicker = referenceTicker,
+                    baseTicker = overview.valueTicker,
                     showAccount = true,
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ReloadingOverlay() {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        LoadingIndicator(modifier = Modifier.size(24.dp))
     }
 }
 

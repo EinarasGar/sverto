@@ -37,6 +37,8 @@ pub fn extract_assets(body: &str) -> Result<Vec<AssetItem>, String> {
             id: row.asset.asset_id.0,
             name: row.asset.asset.name.into_inner(),
             ticker: row.asset.asset.ticker.into_inner(),
+            exchange: row.exchange,
+            currency: row.currency,
         })
         .collect())
 }
@@ -47,18 +49,6 @@ pub fn extract_asset_base_pair(body: &str) -> Result<(i32, String), String> {
         .base_asset
         .map(|b| (b.asset_id.0, b.ticker))
         .ok_or_else(|| "asset has no base pair".to_string())
-}
-
-/// Global asset tickers embed the exchange as a dot suffix (EODHD style: `AAPL.NASDAQ`,
-/// `0P0001OMXU.AS`). Split at the LAST dot so the UI can show the bare symbol and demote
-/// the exchange to metadata. Currency/crypto tickers have no dot and pass through.
-pub fn split_ticker_exchange(ticker: &str) -> (String, Option<String>) {
-    match ticker.rsplit_once('.') {
-        Some((symbol, exchange)) if !symbol.is_empty() && !exchange.is_empty() => {
-            (symbol.to_string(), Some(exchange.to_string()))
-        }
-        _ => (ticker.to_string(), None),
-    }
 }
 
 fn to_summaries(
@@ -75,6 +65,8 @@ fn to_summaries(
         .map(|row| AssetSummary {
             id: row.asset.asset_id.0,
             ticker: row.asset.asset.ticker.into_inner(),
+            exchange: row.exchange,
+            currency: row.currency,
             name: row.asset.asset.name.into_inner(),
             asset_type: type_names
                 .get(&row.asset.asset.asset_type.0)
@@ -92,7 +84,7 @@ pub fn extract_asset_search_page(body: &str) -> Result<AssetSearchPage, String> 
     })
 }
 
-pub fn extract_asset_detail(body: &str, user_asset: bool) -> Result<AssetDetail, String> {
+pub fn extract_asset_detail(body: &str) -> Result<AssetDetail, String> {
     let resp: GetAssetResponseViewModel = serde_json::from_str(body).map_err(|e| e.to_string())?;
     let pairs = resp
         .metadata
@@ -105,16 +97,9 @@ pub fn extract_asset_detail(body: &str, user_asset: bool) -> Result<AssetDetail,
             converted: false,
         })
         .collect();
-    let ticker = resp.asset.ticker.into_inner();
-    let (display_symbol, exchange) = if user_asset {
-        (ticker.clone(), None)
-    } else {
-        split_ticker_exchange(&ticker)
-    };
     Ok(AssetDetail {
-        ticker,
-        display_symbol,
-        exchange,
+        ticker: resp.asset.ticker.into_inner(),
+        exchange: resp.metadata.exchange,
         name: resp.asset.name.into_inner(),
         asset_type: resp.asset.asset_type.name,
         base_pair_id: resp.metadata.base_asset.map(|b| b.asset_id.0),
@@ -277,43 +262,13 @@ mod tests {
                 { "asset_id": 6, "ticker": "EUR", "name": "Euro" }
             ]
         }"#;
-        let d = extract_asset_detail(body, false).unwrap();
+        let d = extract_asset_detail(body).unwrap();
         assert_eq!(d.ticker, "BTC");
         assert_eq!(d.name, "Bitcoin");
         assert_eq!(d.asset_type, "Crypto");
         assert_eq!(d.base_pair_id, Some(5));
         assert_eq!(d.pairs.len(), 2);
         assert_eq!(d.pairs[1].ticker, "EUR");
-        assert_eq!(d.display_symbol, "BTC");
-        assert_eq!(d.exchange, None);
-    }
-
-    #[test]
-    fn global_asset_detail_splits_exchange() {
-        let body = r#"{
-            "ticker": "AAPL.NASDAQ",
-            "name": "Apple Inc",
-            "asset_type": { "name": "Stocks", "id": 2 },
-            "base_asset": { "asset_id": 5, "ticker": "USD", "name": "US Dollar" },
-            "pairs": [ { "asset_id": 5, "ticker": "USD", "name": "US Dollar" } ]
-        }"#;
-        let d = extract_asset_detail(body, false).unwrap();
-        assert_eq!(d.ticker, "AAPL.NASDAQ");
-        assert_eq!(d.display_symbol, "AAPL");
-        assert_eq!(d.exchange, Some("NASDAQ".to_string()));
-    }
-
-    #[test]
-    fn user_asset_detail_never_splits_ticker() {
-        let body = r#"{
-            "ticker": "MY.FUND",
-            "name": "My Fund",
-            "asset_type": { "name": "ETFs", "id": 5 },
-            "base_asset": null,
-            "pairs": []
-        }"#;
-        let d = extract_asset_detail(body, true).unwrap();
-        assert_eq!(d.display_symbol, "MY.FUND");
         assert_eq!(d.exchange, None);
     }
 
@@ -393,37 +348,6 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(v["rates"][0]["date"], 1686523200);
         assert_eq!(v["rates"][0]["rate"].as_f64().unwrap(), 150.25);
-    }
-
-    #[test]
-    fn splits_exchange_suffixed_ticker() {
-        assert_eq!(
-            split_ticker_exchange("AAPL.NASDAQ"),
-            ("AAPL".to_string(), Some("NASDAQ".to_string()))
-        );
-    }
-
-    #[test]
-    fn splits_at_last_dot_only() {
-        assert_eq!(
-            split_ticker_exchange("0P0001OMXU.AS"),
-            ("0P0001OMXU".to_string(), Some("AS".to_string()))
-        );
-    }
-
-    #[test]
-    fn leaves_plain_tickers_alone() {
-        assert_eq!(split_ticker_exchange("USD"), ("USD".to_string(), None));
-        assert_eq!(split_ticker_exchange("BTC"), ("BTC".to_string(), None));
-    }
-
-    #[test]
-    fn leaves_degenerate_dots_alone() {
-        assert_eq!(split_ticker_exchange("AAPL."), ("AAPL.".to_string(), None));
-        assert_eq!(
-            split_ticker_exchange(".NASDAQ"),
-            (".NASDAQ".to_string(), None)
-        );
     }
 
     #[test]

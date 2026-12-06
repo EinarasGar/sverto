@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 
-import type { AssetRef } from "@/lib/domain/refs"
+import type { AssetListing, AssetRef } from "@/lib/domain/refs"
 import { useAssetSearch } from "@/features/assets/api"
 
 import { ASSET_EMPTY, ASSET_PLACEHOLDER } from "./copy"
@@ -26,7 +26,7 @@ export function AssetSearchField({
   const search = useAssetSearch()
 
   const byId = useMemo(() => {
-    const assets = new Map<number, AssetRef>()
+    const assets = new Map<number, AssetRef & Partial<AssetListing>>()
     for (const asset of known) assets.set(asset.assetId, asset)
     for (const asset of search.assets) assets.set(asset.assetId, asset)
     return assets

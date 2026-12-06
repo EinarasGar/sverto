@@ -1,4 +1,10 @@
-export type { AssetDetail, AssetQuote, AssetTypeRef, RatePoint } from "./types"
+export type {
+  AssetDetail,
+  AssetQuote,
+  AssetSearchHit,
+  AssetTypeRef,
+  RatePoint,
+} from "./types"
 export {
   fromUnixSeconds,
   toAssetDetail,

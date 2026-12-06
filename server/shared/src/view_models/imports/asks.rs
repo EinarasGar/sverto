@@ -11,6 +11,8 @@ use uuid::Uuid;
 pub struct AssetCandidate {
     pub id: i32,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub currency: Option<String>,
     pub name: String,
 }
 
@@ -97,6 +99,8 @@ impl From<AssetCandidateDto> for AssetCandidate {
         Self {
             id: value.id,
             ticker: value.ticker,
+            exchange: value.exchange,
+            currency: value.currency,
             name: value.name,
         }
     }

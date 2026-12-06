@@ -31,7 +31,6 @@ data class AssetOverviewUiState(
     val selectedPeriod: TimePeriod = TimePeriod.MONTH,
     val chartByPeriod: Map<TimePeriod, List<ChartPoint>> = emptyMap(),
     val isUserAsset: Boolean = false,
-    val isReloading: Boolean = false,
     val isHeld: Boolean? = null,
     val chosenSeries: HoldingSeries = HoldingSeries.VALUE,
     val valueByPeriod: Map<TimePeriod, List<ChartPoint>> = emptyMap(),
@@ -75,22 +74,17 @@ class AssetOverviewViewModel(
     override fun onAssetOverviewChanged(s: AssetOverviewState) {
         if (s.assetId != 0 && s.assetId != assetId) return
         viewModelScope.launch {
-            val wasReloading = _state.value.isReloading
-            // The store resets to an empty loading state on every pair switch; holding is only known once loaded.
             val settled = s.assetId == assetId && !s.isLoading && s.error == null
             _state.update {
                 it.copy(
                     overview = s,
                     isLoading = false,
-                    isReloading = false,
                     isHeld = if (settled) s.units != 0.0 else it.isHeld,
                 )
             }
             loadSelectedSeries()
             if (s.error != null) {
                 _errors.emit(s.error!!)
-            } else if (wasReloading) {
-                _state.value = _state.value.copy(isReloading = false)
             }
         }
     }
@@ -121,6 +115,7 @@ class AssetOverviewViewModel(
                 _state.value =
                     _state.value.copy(isLoading = false, detail = detail, selectedPairId = defaultPair)
                 if (defaultPair != null) selectPair(defaultPair)
+                store.loadAssetOverview(assetId)
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -137,14 +132,10 @@ class AssetOverviewViewModel(
                 pairInfo = null,
                 chartByPeriod = emptyMap(),
                 valueByPeriod = emptyMap(),
-                isReloading = true,
             )
         }
         loadPairInfo(referenceId)
         loadSelectedSeries()
-        viewModelScope.launch(Dispatchers.IO) {
-            store.loadAssetOverview(assetId, referenceId)
-        }
     }
 
     fun selectPeriod(period: TimePeriod) {
@@ -206,7 +197,7 @@ class AssetOverviewViewModel(
                         val detail = _state.value.detail
                         val pair = detail?.pairs?.firstOrNull { it.assetId == referenceId }
                         AssetPairDetail(
-                            mainTicker = detail?.displaySymbol ?: "",
+                            mainTicker = detail?.ticker ?: "",
                             mainName = detail?.name ?: "",
                             refTicker = pair?.ticker ?: "",
                             refName = pair?.name ?: "",
@@ -269,6 +260,7 @@ class AssetOverviewViewModel(
         _saved.emit(Unit)
         _state.value = _state.value.copy(chartByPeriod = emptyMap())
         selectPair(referenceId)
+        store.refreshAssetOverview()
     }
 
     fun addPair(referenceId: Int) =

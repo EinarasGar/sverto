@@ -19,6 +19,8 @@ pub struct AccountCandidateDto {
 pub struct AssetCandidateDto {
     pub id: i32,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub currency: Option<String>,
     pub name: String,
 }
 

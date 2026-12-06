@@ -1209,6 +1209,18 @@ export type AssetBalanceTransferTransactionWithEntryIdsTypeEnum = typeof AssetBa
  */
 export interface AssetCandidate {
     /**
+     * Currency the asset is priced in. Absent for currencies.
+     * @type {string}
+     * @memberof AssetCandidate
+     */
+    'currency'?: string | null;
+    /**
+     * Exchange the listing trades on. Absent for currencies, crypto and the user\'s own assets.
+     * @type {string}
+     * @memberof AssetCandidate
+     */
+    'exchange'?: string | null;
+    /**
      * 
      * @type {number}
      * @memberof AssetCandidate
@@ -3078,10 +3090,10 @@ export interface AssetsPage {
     'lookup_tables': AssetLookupTables;
     /**
      * One page of results
-     * @type {Array<AssetAssetRequiredAssetTypeIdWithId>}
+     * @type {Array<GetAssetsLineResponse>}
      * @memberof AssetsPage
      */
-    'results': Array<AssetAssetRequiredAssetTypeIdWithId>;
+    'results': Array<GetAssetsLineResponse>;
     /**
      * The total number of results available
      * @type {number}
@@ -5587,11 +5599,60 @@ export interface GetAssetResponse {
      */
     'base_asset'?: AssetPairInfo | null;
     /**
+     * Exchange the listing trades on. Absent for currencies, crypto and the user\'s own assets.
+     * @type {string}
+     * @memberof GetAssetResponse
+     */
+    'exchange'?: string | null;
+    /**
      * Available pairs with resolved ticker and name info.
      * @type {Array<AssetPairInfo>}
      * @memberof GetAssetResponse
      */
     'pairs': Array<AssetPairInfo>;
+}
+/**
+ * 
+ * @export
+ * @interface GetAssetsLineResponse
+ */
+export interface GetAssetsLineResponse {
+    /**
+     * 
+     * @type {number}
+     * @memberof GetAssetsLineResponse
+     */
+    'asset_type': number;
+    /**
+     * Full name of the asset
+     * @type {string}
+     * @memberof GetAssetsLineResponse
+     */
+    'name': string;
+    /**
+     * Short letter abbreviation of the asset
+     * @type {string}
+     * @memberof GetAssetsLineResponse
+     */
+    'ticker': string;
+    /**
+     * 
+     * @type {number}
+     * @memberof GetAssetsLineResponse
+     */
+    'asset_id': number;
+    /**
+     * Currency the asset is priced in. Absent for currencies.
+     * @type {string}
+     * @memberof GetAssetsLineResponse
+     */
+    'currency'?: string | null;
+    /**
+     * Exchange the listing trades on. Absent for currencies, crypto and the user\'s own assets.
+     * @type {string}
+     * @memberof GetAssetsLineResponse
+     */
+    'exchange'?: string | null;
 }
 /**
  * 
@@ -5928,10 +5989,10 @@ export interface GetUserAssetsResponse {
     'lookup_tables': AssetLookupTables;
     /**
      * 
-     * @type {Array<AssetAssetRequiredAssetTypeIdWithId>}
+     * @type {Array<GetAssetsLineResponse>}
      * @memberof GetUserAssetsResponse
      */
-    'results': Array<AssetAssetRequiredAssetTypeIdWithId>;
+    'results': Array<GetAssetsLineResponse>;
 }
 /**
  * 

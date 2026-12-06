@@ -101,7 +101,7 @@ private struct AssetOverviewContent: View {
                         AssetInfoCard(info: info)
                     }
                     if let overview = model.overview {
-                        AssetPositionSection(overview: overview, referenceTicker: model.referenceTicker, isReloading: model.isReloading)
+                        AssetPositionSection(overview: overview)
                     }
                     Button {
                         let title = [model.title, model.subtitle].first { !$0.isEmpty } ?? "Transactions"

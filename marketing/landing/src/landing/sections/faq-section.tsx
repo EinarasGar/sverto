@@ -35,7 +35,7 @@ const QUESTIONS = [
   {
     question: "What does Sverto cost?",
     answer:
-      "The hosted version is free during launch. An optional paid subscription is planned to cover market data, AI and servers, and no price has been set. Self-hosting is free: the code is the same, and you supply your own price feed and AI key.",
+      "The hosted version is free during launch. An optional paid subscription is planned to cover market data, AI and servers, and no price has been set. Self-hosting is free: the code is the same, and you set up and manage its integrations yourself, such your own AI key.",
   },
   {
     question: "What happens to my records if Sverto shuts down?",

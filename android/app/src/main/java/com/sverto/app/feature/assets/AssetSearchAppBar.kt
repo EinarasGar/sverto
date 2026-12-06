@@ -203,7 +203,7 @@ internal fun AssetRow(
         ticker = asset.ticker,
         name = asset.name,
         supportingText =
-            if (asset.assetType.isBlank()) asset.name else "${asset.name} · ${asset.assetType}",
+            listingLine(asset.exchange, asset.currency, asset.name, asset.assetType),
         onClick = onClick,
     )
 }

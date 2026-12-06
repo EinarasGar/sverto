@@ -1,3 +1,5 @@
+#[cfg(feature = "backend")]
+use business::dtos::assets::asset_dto::AssetDto;
 use serde::{Deserialize, Serialize};
 
 use super::base_models::asset::IdentifiableAssetViewModel;
@@ -36,4 +38,23 @@ impl Default for GetAssetsRequestParams {
 pub struct GetAssetsLineResponseViewModel {
     #[serde(flatten)]
     pub asset: IdentifiableAssetViewModel,
+
+    /// Exchange the listing trades on. Absent for currencies, crypto and the user's own assets.
+    #[schema(example = "LSE")]
+    pub exchange: Option<String>,
+
+    /// Currency the asset is priced in. Absent for currencies.
+    #[schema(example = "GBP")]
+    pub currency: Option<String>,
+}
+
+#[cfg(feature = "backend")]
+impl From<AssetDto> for GetAssetsLineResponseViewModel {
+    fn from(value: AssetDto) -> Self {
+        Self {
+            exchange: value.exchange.clone(),
+            currency: value.currency.clone(),
+            asset: value.into(),
+        }
+    }
 }

@@ -372,7 +372,7 @@ worker-run: ## Start background worker (kills existing worker first). Shares thi
 .PHONY: market-data-run
 market-data-run: ## Start market data API (kills existing process on MARKET_DATA_PORT first)
 	-@lsof -ti :$(MARKET_DATA_PORT) | xargs kill -9 2>/dev/null || true
-	cd market-data-api && cargo run
+	cd server && cargo run -p market-data
 
 .PHONY: web-run
 web-run: ## Start Vite dev server (kills existing process on VITE_PORT first)

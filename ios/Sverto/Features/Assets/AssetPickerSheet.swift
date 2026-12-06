@@ -58,7 +58,7 @@ struct AssetPickerSheet: View {
                     onSelect(asset)
                     dismiss()
                 } label: {
-                    AssetListRow(ticker: asset.ticker, name: asset.name, supportingText: asset.name)
+                    AssetListRow(ticker: asset.ticker, name: asset.name, supportingText: AssetFormat.listing(asset.exchange, asset.currency, asset.name))
                 }
             }
             .listStyle(.insetGrouped)

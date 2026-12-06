@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 #[mockall_double::double]
 use dal::database_context::MyraDb;
 use dal::enums::asset_types::DatabaseAssetTypes;
-use dal::market_data_client::{AssetClass, MarketDataClient, PairRequest};
+use dal::market_data_client::{MarketDataClient, PairBaseType, PairRequest};
 use dal::{
     models::asset_models::{
         AssetPair, AssetPairRate, AssetPairRateDate, AssetPairRateOption, AssetRate,
@@ -347,11 +347,15 @@ impl AssetRatesService {
                 market_data::FetchPlan::Since(ts) => Some(ts),
             };
 
-        let request = PairRequest {
-            base: info.ticker1.clone(),
-            base_type: market_data_class(info.asset_type1)?,
-            quote: info.ticker2.clone(),
-            quote_type: market_data_class(info.asset_type2)?,
+        let Some(request) = market_pair(
+            info.symbol1.as_deref(),
+            &info.ticker1,
+            info.asset_type1,
+            &info.ticker2,
+            info.asset_type2,
+        )?
+        else {
+            return Ok(());
         };
 
         let entries = MarketDataClient::new()
@@ -361,7 +365,7 @@ impl AssetRatesService {
 
         let Some(entry) = entries
             .into_iter()
-            .find(|e| e.base == info.ticker1 && e.quote == info.ticker2)
+            .find(|e| e.base == request.base && e.quote == request.quote)
         else {
             return Ok(());
         };
@@ -528,10 +532,28 @@ impl AssetRatesService {
     }
 }
 
-pub fn market_data_class(asset_type: i32) -> Result<AssetClass, DynamicEnumError> {
-    Ok(match AssetTypes::try_from_dynamic_enum(asset_type)? {
-        DatabaseAssetTypes::Currency => AssetClass::Currency,
-        DatabaseAssetTypes::Crypto => AssetClass::Crypto,
-        _ => AssetClass::Other,
-    })
+// Market data prices only pairs quoted in a currency, and an instrument only through the symbol
+// its listing was stored with.
+pub fn market_pair(
+    symbol: Option<&str>,
+    ticker: &str,
+    asset_type: i32,
+    quote_ticker: &str,
+    quote_asset_type: i32,
+) -> Result<Option<PairRequest>, DynamicEnumError> {
+    if AssetTypes::try_from_dynamic_enum(quote_asset_type)? != DatabaseAssetTypes::Currency {
+        return Ok(None);
+    }
+    let (base, base_type) = match AssetTypes::try_from_dynamic_enum(asset_type)? {
+        DatabaseAssetTypes::Currency => (ticker, PairBaseType::Currency),
+        _ => match symbol {
+            Some(symbol) => (symbol, PairBaseType::Instrument),
+            None => return Ok(None),
+        },
+    };
+    Ok(Some(PairRequest {
+        base: base.to_string(),
+        base_type,
+        quote: quote_ticker.to_string(),
+    }))
 }

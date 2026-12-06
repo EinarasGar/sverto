@@ -248,6 +248,8 @@ pub fn session_detail(
                         .map(|c| ImportAssetCandidate {
                             id: c.id,
                             ticker: c.ticker,
+                            exchange: c.exchange,
+                            currency: c.currency,
                             name: c.name,
                         })
                         .collect(),

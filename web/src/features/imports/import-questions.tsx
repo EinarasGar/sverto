@@ -21,6 +21,7 @@ import {
 import { AccountEditor, useAccountEditor } from "@/features/accounts"
 import { useAccounts } from "@/features/accounts/api"
 import { useAssetSearch } from "@/features/assets/api"
+import { listingDetail } from "@/lib/domain/refs"
 
 import type { ImportSessionParams } from "./api"
 import { useAnswerAsks, useImportPending } from "./api"
@@ -284,17 +285,20 @@ function AssetQuestion({
     ...ask.candidates.map((candidate) => ({
       value: String(candidate.id),
       label: candidate.ticker,
-      subLabel: candidate.name,
+      subLabel: listingDetail(candidate.name, candidate) ?? candidate.name,
       group: "Suggested",
     })),
     ...search.assets
       .filter((asset) => !candidateIds.has(String(asset.assetId)))
-      .map((asset) => ({
-        value: String(asset.assetId),
-        label: asset.ticker ?? String(asset.assetId),
-        ...(asset.name === null ? {} : { subLabel: asset.name }),
-        group: "Search results",
-      })),
+      .map((asset) => {
+        const subLabel = listingDetail(asset.name, asset)
+        return {
+          value: String(asset.assetId),
+          label: asset.ticker ?? String(asset.assetId),
+          ...(subLabel === undefined ? {} : { subLabel }),
+          group: "Search results",
+        }
+      }),
   ]
 
   return (

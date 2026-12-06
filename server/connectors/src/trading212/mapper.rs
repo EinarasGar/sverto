@@ -1,4 +1,6 @@
-use crate::models::{MappedTransaction, ProviderTransaction, SkippedTransaction};
+use crate::models::{
+    MappedTransaction, ProviderInstrument, ProviderTransaction, SkippedTransaction,
+};
 use serde_json::Value;
 
 fn skipped(external_id: impl Into<String>, reason: impl Into<String>) -> MappedTransaction {
@@ -6,6 +8,54 @@ fn skipped(external_id: impl Into<String>, reason: impl Into<String>) -> MappedT
         external_id: external_id.into(),
         reason: reason.into(),
     })
+}
+
+// Trading 212 tickers name the listing: AAPL_US_EQ trades in the US, VWCEd_EQ on Xetra,
+// VUAGl_EQ in London. The exchange names are the ones in Sverto's listed tickers.
+fn instrument(ticker: &str, details: Option<&Value>) -> ProviderInstrument {
+    let listing = ticker.strip_suffix("_EQ").unwrap_or(ticker);
+    let (symbol, exchanges): (&str, &[&str]) = match listing.strip_suffix("_US") {
+        Some(symbol) => (
+            symbol,
+            &["NASDAQ", "NYSE", "NYSEARCA", "NYSEAMERICAN", "CBOE", "OTC"],
+        ),
+        None => match listing.char_indices().last() {
+            Some((at, venue)) if venue.is_ascii_lowercase() => (
+                &listing[..at],
+                match venue {
+                    'l' => &["LSE"],
+                    'd' => &["XETRA"],
+                    'a' => &["AMS"],
+                    'p' => &["PAR"],
+                    'm' => &["MIL"],
+                    'e' => &["BME"],
+                    's' => &["SIX"],
+                    'b' => &["BRU"],
+                    _ => &[],
+                },
+            ),
+            _ => (listing, &[]),
+        },
+    };
+    let detail = |field: &str| {
+        details
+            .and_then(|details| details.get(field))
+            .and_then(|value| value.as_str())
+            .map(str::to_string)
+    };
+    ProviderInstrument {
+        isin: detail("isin"),
+        // London listings report their prices in pence.
+        currency: detail("currency").map(|currency| match currency.as_str() {
+            "GBX" | "GBp" => "GBP".to_string(),
+            _ => currency,
+        }),
+        symbol: symbol.to_string(),
+        exchanges: exchanges
+            .iter()
+            .map(|exchange| exchange.to_string())
+            .collect(),
+    }
 }
 
 fn parse_rfc3339(s: &str) -> Option<time::OffsetDateTime> {
@@ -28,19 +78,11 @@ pub fn map_transaction(raw: &Value) -> MappedTransaction {
         );
     };
 
-    let cash_types = [
-        "deposit",
-        "withdrawal",
-        "withdraw",
-        "interest",
-        "interest_on_free_cash",
-        "lending_interest",
-        "account_fee",
-        "fee",
-    ];
-    if !cash_types.contains(&tx_type.to_lowercase().as_str()) {
-        return skipped(external_id, "needs asset mapping — not imported");
-    }
+    let is_transfer = match tx_type.to_lowercase().as_str() {
+        "deposit" | "withdrawal" | "withdraw" | "transfer" => true,
+        "interest" | "interest_on_free_cash" | "lending_interest" | "account_fee" | "fee" => false,
+        _ => return skipped(external_id, "needs asset mapping — not imported"),
+    };
 
     let Some(amount) = raw.get("amount").and_then(crate::util::parse_decimal) else {
         return skipped(external_id, "missing or unparseable amount");
@@ -75,6 +117,8 @@ pub fn map_transaction(raw: &Value) -> MappedTransaction {
         quantity: None,
         counterparty_iban: None,
         counterparty_name: None,
+        instrument: None,
+        is_transfer,
     })
 }
 
@@ -159,11 +203,13 @@ pub fn map_order(raw: &Value) -> MappedTransaction {
         amount,
         currency,
         date,
+        instrument: Some(instrument(&ticker, order.get("instrument"))),
         description: format!("{side} {quantity} {ticker}"),
         asset_identifier: Some(ticker),
         quantity: Some(quantity),
         counterparty_iban: None,
         counterparty_name: None,
+        is_transfer: false,
     })
 }
 
@@ -208,10 +254,12 @@ pub fn map_dividend(raw: &Value) -> MappedTransaction {
         amount,
         currency,
         date,
+        instrument: Some(instrument(&ticker, raw.get("instrument"))),
         description: format!("Dividend {ticker}"),
         asset_identifier: Some(ticker),
         quantity: None,
         counterparty_iban: None,
         counterparty_name: None,
+        is_transfer: false,
     })
 }

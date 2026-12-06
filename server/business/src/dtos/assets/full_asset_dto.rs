@@ -18,6 +18,8 @@ impl From<AssetWithMetadata> for FullAssetDto {
                 },
                 name: p.asset_name,
                 ticker: p.ticker,
+                exchange: p.exchange,
+                currency: p.base_ticker,
                 id: AssetIdDto(p.id),
             },
             base_asset_id: p.base_pair_id.map(AssetIdDto),

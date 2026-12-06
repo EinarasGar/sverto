@@ -20,7 +20,7 @@ struct PropertyDetailViewModelTests {
     @Test func valuationsUseThePropertysOwnCurrencyNotTheBase() async {
         let store = PropertyDetailStore(noHandle: .init())
         store.detail = detail(share: 1, value: 300_000, loanBalance: 0)
-        store.currencies = [AssetItem(id: 45, name: "Euro", ticker: "EUR")]
+        store.currencies = [AssetItem(id: 45, name: "Euro", ticker: "EUR", exchange: nil, currency: nil)]
         let model = PropertyDetailViewModel(store: store, propertyId: "property-1")
 
         await model.appear()
@@ -41,7 +41,7 @@ struct PropertyDetailViewModelTests {
         #expect(model.currencyError == "offline")
         #expect(model.valueChart == store.valueChart)
 
-        store.currencies = [AssetItem(id: 45, name: "Euro", ticker: "EUR")]
+        store.currencies = [AssetItem(id: 45, name: "Euro", ticker: "EUR", exchange: nil, currency: nil)]
         await model.retryCurrency()
 
         #expect(model.currencyTicker == "EUR")
@@ -150,7 +150,7 @@ nonisolated private final class PropertyDetailStore: AppStore, @unchecked Sendab
     private var calls: [String] = []
     private var requests: [ChartRequest] = []
     private var shouldFailUnlink = false
-    private var availableCurrencies: [AssetItem]? = [AssetItem(id: 45, name: "British Pound", ticker: "GBP")]
+    private var availableCurrencies: [AssetItem]? = [AssetItem(id: 45, name: "British Pound", ticker: "GBP", exchange: nil, currency: nil)]
 
     var detail: PropertyDetail? {
         get { lock.withLock { current } }

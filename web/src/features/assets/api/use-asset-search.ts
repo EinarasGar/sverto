@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 
-import type { AssetRef } from "@/lib/domain/refs"
-
 import { assetSearchInfiniteQueryOptions, toAssetSearchResult } from "./queries"
+import type { AssetSearchHit } from "./types"
 
 export const ASSET_SEARCH_DEBOUNCE_MS = 275
 
@@ -25,7 +24,7 @@ export function useDebouncedValue<T>(value: T, delay: number): T {
 export interface AssetSearchState {
   readonly query: string
   readonly setQuery: (query: string) => void
-  readonly assets: readonly AssetRef[]
+  readonly assets: readonly AssetSearchHit[]
   readonly total: number | null
   readonly pending: boolean
   readonly hasMore: boolean

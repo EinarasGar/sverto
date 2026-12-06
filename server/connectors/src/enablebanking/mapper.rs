@@ -50,6 +50,8 @@ pub fn map_transaction(tx: &Value) -> MappedTransaction {
         quantity: None,
         counterparty_iban: counterparty_iban(tx),
         counterparty_name: counterparty_name(tx, amount),
+        instrument: None,
+        is_transfer: false,
     })
 }
 

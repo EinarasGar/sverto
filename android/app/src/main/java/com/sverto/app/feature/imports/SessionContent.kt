@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sverto.app.core.ui.RowDivider
+import com.sverto.app.feature.assets.listingLine
 import com.sverto.app.feature.imports.review.AccountQuestionCard
 import com.sverto.app.feature.imports.review.AssetQuestionCard
 import com.sverto.app.feature.imports.review.BalanceCheckCard
@@ -271,11 +272,11 @@ private fun AssetQuestion(
 ) {
     val chosen = state.assetChoices[ask.askKey]
     val options =
-        ask.candidates.map { QuestionOption(it.id.toString(), it.ticker, it.name) } +
+        ask.candidates.map { it.toOption() } +
             listOfNotNull(
                 chosen
                     ?.takeIf { pick -> ask.candidates.none { it.id == pick.id } }
-                    ?.let { QuestionOption(it.id.toString(), it.ticker, it.name) },
+                    ?.toOption(),
             )
     val selected = chosen?.id ?: ask.candidates.firstOrNull()?.id
     AssetQuestionCard(
@@ -295,6 +296,8 @@ private fun AssetQuestion(
         modifier = modifier,
     )
 }
+
+private fun ImportAssetCandidate.toOption() = QuestionOption(id.toString(), ticker, listingLine(exchange, currency, name))
 
 @Composable
 private fun AccountQuestion(

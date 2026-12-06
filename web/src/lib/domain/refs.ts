@@ -153,6 +153,23 @@ export function readableAssetLabel(asset: AssetRef): string {
   return assetLabel(asset)
 }
 
+export interface AssetListing {
+  readonly exchange: string | null
+  readonly currency: string | null
+}
+
+// Listings of one fund share a name (VWRA and VWRP), so the exchange and currency tell
+// them apart. They go first so a long name, not them, is what gets cut off.
+export function listingDetail(
+  name: string | null,
+  listing: Partial<AssetListing>
+): string | undefined {
+  const parts = [listing.exchange, listing.currency, name].filter(
+    (part): part is string => part !== null && part !== undefined && part !== ""
+  )
+  return parts.length === 0 ? undefined : parts.join(" · ")
+}
+
 export function assetDisplayName(asset: AssetRef): string {
   const label = assetLabel(asset)
   if (asset.name === null || asset.name === "" || asset.name === label)

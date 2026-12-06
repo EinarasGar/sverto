@@ -6,6 +6,8 @@ pub struct AssetWithMetadata {
     pub asset_name: String,
     pub asset_type: i32,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub base_ticker: Option<String>,
     pub user_id: Option<Uuid>,
     pub base_pair_id: Option<i32>,
     pub asset_type_name: String,
@@ -18,6 +20,8 @@ pub struct Asset {
     pub asset_name: String,
     pub asset_type: i32,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub base_ticker: Option<String>,
     pub user_id: Option<Uuid>,
     pub asset_type_name: String,
 }
@@ -37,8 +41,32 @@ pub struct VisibleAsset {
     pub id: i32,
     pub asset_name: String,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub base_ticker: Option<String>,
     pub asset_type: i32,
     pub held: bool,
+}
+
+pub struct InsertListedAsset {
+    pub symbol: String,
+    pub ticker: String,
+    pub exchange: Option<String>,
+    pub asset_name: String,
+    pub asset_type: i32,
+    pub isin: Option<String>,
+    pub currency_ticker: String,
+}
+
+pub struct ListingVolume {
+    pub symbol: String,
+    pub volume: Decimal,
+}
+
+#[derive(sqlx::FromRow, Debug)]
+pub struct ListedAssetModel {
+    pub id: i32,
+    pub asset_name: String,
+    pub ticker: String,
 }
 
 pub struct InsertAsset {
@@ -119,6 +147,7 @@ pub struct AssetRate {
 #[derive(sqlx::FromRow, Debug, Clone)]
 pub struct PairSymbolInfo {
     pub pair_id: i32,
+    pub symbol1: Option<String>,
     pub ticker1: String,
     pub ticker2: String,
     pub asset_type1: i32,
@@ -140,6 +169,7 @@ pub struct AssetTypeModel {
 #[derive(Clone, sqlx::FromRow, Debug)]
 pub struct HeldAssetPairDetailModel {
     pub pair_id: i32,
+    pub asset_symbol: Option<String>,
     pub asset_ticker: String,
     pub base_ticker: String,
     pub asset_type: i32,
@@ -150,6 +180,8 @@ pub struct HeldAssetPairDetailModel {
 pub struct AssetRefModel {
     pub id: i32,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub base_ticker: Option<String>,
     pub asset_name: String,
     pub isin: Option<String>,
     pub asset_type: i32,

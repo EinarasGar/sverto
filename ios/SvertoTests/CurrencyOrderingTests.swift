@@ -3,7 +3,7 @@ import Testing
 @testable import Sverto
 
 private func currency(_ id: Int32, _ ticker: String) -> AssetItem {
-    AssetItem(id: id, name: "\(ticker) name", ticker: ticker)
+    AssetItem(id: id, name: "\(ticker) name", ticker: ticker, exchange: nil, currency: nil)
 }
 
 private func tickers(_ items: [AssetItem], deviceCurrencyCode: String?) -> [String] {

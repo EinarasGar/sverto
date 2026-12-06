@@ -225,7 +225,7 @@ private struct ImportSessionContent: View {
             }
         case let .assetSearch(ask):
             AssetPickerSheet(title: "Which asset is “\(ask.raw)”?") { asset in
-                model.chooseAsset(askKey: ask.askKey, asset: ImportAssetCandidate(id: asset.id, ticker: asset.ticker, name: asset.name))
+                model.chooseAsset(askKey: ask.askKey, asset: ImportAssetCandidate(id: asset.id, ticker: asset.ticker, exchange: asset.exchange, currency: asset.currency, name: asset.name))
             }
         case let .row(id):
             if let row = model.readyItems?.rows.first(where: { $0.id == id }) {

@@ -19,7 +19,7 @@ pub const INSTRUCTIONS: &str = r#"Sverto is a personal finance ledger: accounts,
 - Tools take ids, not names. Resolve accounts with list_accounts, categories with search_categories, and assets and currencies with search_assets before calling a tool that needs them.
 - Negative quantities are money going out, positive quantities are money coming in. Every amount comes with its unit (a currency code or an asset ticker); never assume a currency.
 - The user's default currency is resolved server-side. Pass reference_asset_id, quote_asset_id or currency_asset_id only to report or record in a different currency.
-- Asset tickers are exchange-qualified (AMZN.NASDAQ, VWCE.DE). Search with what the user said and pick the listing that fits; ask when several listings are plausible.
+- A listed asset is one listing: its ticker, exchange and currency come back from search_assets (VWRP on LSE in GBP and VWRA on LSE in USD are the same fund, two assets). Search with what the user said and pick the listing that fits; ask when several listings are plausible.
 - Balances and net worth: get_holdings. Change over time: get_net_worth_history. Gains, cost basis, dividends and fees: get_portfolio_overview, whose figures are lifetime, not year-to-date.
 - Finding transactions: query_transactions. Totals by category, month or account: aggregate_transactions. One transaction's legs and fees: get_transaction_detail. Calculations over many rows: run_script with datasets.
 - Write tools change the ledger as soon as they are called; Sverto does not ask the user to confirm, and delete_transaction cannot be undone.

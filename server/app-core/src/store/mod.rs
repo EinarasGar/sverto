@@ -819,13 +819,12 @@ impl AppStore {
         self.asset_overview.lock().unwrap().clear_observer();
     }
 
-    pub async fn load_asset_overview(&self, asset_id: i32, reference_asset_id: i32) {
+    pub async fn load_asset_overview(&self, asset_id: i32) {
         let token = self.get_auth_token().await;
         asset_overview::load_asset_overview(
             &self.infra,
             &self.asset_overview,
             asset_id,
-            reference_asset_id,
             token.as_deref(),
         )
         .await;

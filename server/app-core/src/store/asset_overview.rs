@@ -1,11 +1,8 @@
 use std::sync::Mutex;
 
 use super::infra::SharedInfra;
-use super::{CHART_LABELS, CHART_RANGES};
 use crate::api::asset_overview::extract_asset_overview;
-use crate::api::asset_rates::extract_asset_rates;
-use crate::api::assets::extract_asset_base_pair;
-use crate::models::{AssetOverviewState, ChartPeriodData};
+use crate::models::AssetOverviewState;
 
 #[uniffi::export(callback_interface)]
 pub trait AssetOverviewObserver: Send + Sync {
@@ -16,7 +13,6 @@ pub struct AssetOverviewModule {
     state: AssetOverviewState,
     observer: Option<Box<dyn AssetOverviewObserver>>,
     asset_id: i32,
-    reference_asset_id: i32,
     request_generation: u64,
 }
 
@@ -32,7 +28,6 @@ impl AssetOverviewModule {
             state: AssetOverviewState::default(),
             observer: None,
             asset_id: 0,
-            reference_asset_id: 0,
             request_generation: 0,
         }
     }
@@ -50,7 +45,6 @@ impl AssetOverviewModule {
         self.request_generation = self.request_generation.wrapping_add(1);
         self.state = AssetOverviewState::default();
         self.asset_id = 0;
-        self.reference_asset_id = 0;
         self.notify();
     }
 
@@ -65,7 +59,6 @@ pub async fn load_asset_overview(
     infra: &SharedInfra,
     module: &Mutex<AssetOverviewModule>,
     asset_id: i32,
-    reference_asset_id: i32,
     auth_token: Option<&str>,
 ) {
     let user_id = match infra.user_id() {
@@ -76,11 +69,10 @@ pub async fn load_asset_overview(
     let request_generation = {
         let mut m = module.lock().unwrap();
         m.request_generation = m.request_generation.wrapping_add(1);
-        if m.asset_id != asset_id || m.reference_asset_id != reference_asset_id {
+        if m.asset_id != asset_id {
             m.state = AssetOverviewState::default();
         }
         m.asset_id = asset_id;
-        m.reference_asset_id = reference_asset_id;
         m.state.is_loading = true;
         m.state.error = None;
         m.state.asset_id = asset_id;
@@ -88,30 +80,8 @@ pub async fn load_asset_overview(
         m.request_generation
     };
 
-    let overview_path =
-        format!("/api/users/{user_id}/portfolio/assets/{asset_id}/overview?default_asset_id={reference_asset_id}");
-    let asset_meta_path = format!("/api/assets/{asset_id}");
-    let rate_paths: Vec<String> = CHART_RANGES
-        .iter()
-        .map(|range| format!("/api/assets/{asset_id}/{reference_asset_id}/rates?range={range}"))
-        .collect();
-
-    let (overview_result, asset_meta_result, rate_results) = tokio::join!(
-        infra.get(&overview_path, auth_token),
-        infra.get(&asset_meta_path, auth_token),
-        futures_util::future::join_all(rate_paths.iter().map(|path| infra.get(path, auth_token))),
-    );
-
-    let base_pair = asset_meta_result
-        .as_ref()
-        .ok()
-        .and_then(|r| extract_asset_base_pair(&r.body).ok());
-    let reference_ticker = match base_pair {
-        Some((_, ticker)) => Some(ticker),
-        None => infra
-            .default_asset_id()
-            .and_then(|_| infra.default_asset_ticker()),
-    };
+    let overview_path = format!("/api/users/{user_id}/portfolio/assets/{asset_id}/overview");
+    let overview_result = infra.get(&overview_path, auth_token).await;
 
     let mut m = module.lock().unwrap();
     if m.request_generation != request_generation {
@@ -119,42 +89,25 @@ pub async fn load_asset_overview(
     }
     let mut error: Option<String> = None;
 
-    if let Ok(resp) = overview_result {
-        match extract_asset_overview(&resp.body) {
-            Ok(data) => {
-                m.state.ticker = data.ticker;
-                m.state.name = data.name;
-                m.state.units = data.units;
-                m.state.value = data.value;
-                m.state.cost_basis = data.cost_basis;
-                m.state.unrealized_gains = data.unrealized_gains;
-                m.state.total_fees = data.total_fees;
-                m.state.current_price = data.current_price;
-                m.state.lots = data.lots;
-            }
-            Err(e) => error = Some(e),
+    match overview_result
+        .map_err(|e| e.to_string())
+        .and_then(|resp| extract_asset_overview(&resp.body))
+    {
+        Ok(data) => {
+            m.state.ticker = data.ticker;
+            m.state.name = data.name;
+            m.state.units = data.units;
+            m.state.value = data.value;
+            m.state.cost_basis = data.cost_basis;
+            m.state.unrealized_gains = data.unrealized_gains;
+            m.state.total_fees = data.total_fees;
+            m.state.current_price = data.current_price;
+            m.state.lots = data.lots;
         }
-    } else if let Err(e) = overview_result {
-        error = Some(e.to_string());
+        Err(e) => error = Some(e),
     }
 
-    // Process rate chart data
-    let mut chart_data: Vec<ChartPeriodData> = Vec::new();
-    for (i, result) in rate_results.into_iter().enumerate() {
-        if let Ok(resp) = result {
-            if let Ok(points) = extract_asset_rates(&resp.body) {
-                chart_data.push(ChartPeriodData {
-                    period: CHART_LABELS[i].to_string(),
-                    points,
-                });
-            }
-        }
-    }
-    if !chart_data.is_empty() {
-        m.state.chart_data = chart_data;
-    }
-
-    m.state.price_ticker = reference_ticker.unwrap_or_else(|| m.state.ticker.clone());
+    m.state.value_ticker = infra.default_asset_ticker().unwrap_or_default();
     m.state.error = error;
     m.state.is_loading = false;
     m.notify();
@@ -165,10 +118,7 @@ pub async fn refresh_asset_overview(
     module: &Mutex<AssetOverviewModule>,
     auth_token: Option<&str>,
 ) {
-    let (asset_id, reference_asset_id) = {
-        let m = module.lock().unwrap();
-        (m.asset_id, m.reference_asset_id)
-    };
+    let asset_id = module.lock().unwrap().asset_id;
 
     if asset_id == 0 {
         return;
@@ -185,5 +135,5 @@ pub async fn refresh_asset_overview(
     ));
     infra.evict_memory_cache_prefix(&format!("/api/assets/{}/", asset_id));
 
-    load_asset_overview(infra, module, asset_id, reference_asset_id, auth_token).await;
+    load_asset_overview(infra, module, asset_id, auth_token).await;
 }

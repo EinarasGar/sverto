@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 
-import type { AssetRef } from "@/lib/domain/refs"
-import { assetDisplayName, assetLabel } from "@/lib/domain/refs"
+import type { AssetListing, AssetRef } from "@/lib/domain/refs"
+import { assetDisplayName, assetLabel, listingDetail } from "@/lib/domain/refs"
 import type { UserId } from "@/lib/query"
 import { useAccountsSuspense } from "@/features/accounts/api"
 import { useCategoryCatalogue } from "@/features/categories/api"
@@ -21,13 +21,16 @@ export interface EditorReferences {
   readonly suggestedCurrency: (accountId: string | null) => number | null
 }
 
-export function assetOption(asset: AssetRef): FieldOption {
+export function assetOption(
+  asset: AssetRef & Partial<AssetListing>
+): FieldOption {
   const label = assetLabel(asset)
   const name = assetDisplayName(asset)
+  const subLabel = listingDetail(name === label ? null : name, asset)
   return {
     value: String(asset.assetId),
     label,
-    ...(name === label ? {} : { subLabel: name }),
+    ...(subLabel === undefined ? {} : { subLabel }),
   }
 }
 

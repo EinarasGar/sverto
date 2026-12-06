@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.sverto.app.SvertoApp
+import com.sverto.app.feature.assets.listingLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -171,7 +172,7 @@ fun AssetPickerSheet(
                             AssetListRow(
                                 ticker = asset.ticker,
                                 name = asset.name,
-                                supportingText = asset.name,
+                                supportingText = listingLine(asset.exchange, asset.currency, asset.name),
                                 onClick = { onSelect(asset) },
                             )
                         }

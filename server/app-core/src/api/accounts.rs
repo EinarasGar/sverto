@@ -31,6 +31,8 @@ pub fn extract_accounts(body: &str) -> Result<Vec<AccountListItem>, String> {
                     id: a.asset_id.0,
                     name: a.asset.name.as_str().to_owned(),
                     ticker: a.asset.ticker.as_str().to_owned(),
+                    exchange: None,
+                    currency: None,
                 },
             )
         })

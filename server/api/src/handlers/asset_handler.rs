@@ -93,7 +93,7 @@ pub async fn search_assets(
     let asset_view_models: Vec<GetAssetsLineResponseViewModel> = page
         .results
         .into_iter()
-        .map(|x| GetAssetsLineResponseViewModel { asset: x.into() })
+        .map(GetAssetsLineResponseViewModel::from)
         .collect();
 
     let ret = AssetsPage {
@@ -187,11 +187,12 @@ pub(crate) async fn fetch_asset_response(
             });
 
     Ok(GetAssetResponseViewModel {
-        asset: asset_dto.asset.into(),
         metadata: AssetMetadataViewModel {
             base_asset: base_asset_info,
             pairs: pair_infos,
+            exchange: asset_dto.asset.exchange.clone(),
         },
+        asset: asset_dto.asset.into(),
     })
 }
 

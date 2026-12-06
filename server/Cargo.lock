@@ -5841,6 +5841,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "market-data"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "dotenvy",
+ "futures",
+ "observability",
+ "reqwest-middleware",
+ "rust_decimal",
+ "serde",
+ "time",
+ "tokio",
+ "tower-http 0.7.0",
+ "tracing",
+]
+
+[[package]]
 name = "matchers"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7914,6 +7932,7 @@ dependencies = [
  "rustls-platform-verifier",
  "serde",
  "serde_json",
+ "serde_urlencoded",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",

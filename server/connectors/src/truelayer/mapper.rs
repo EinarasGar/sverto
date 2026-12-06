@@ -125,5 +125,7 @@ pub fn map_transaction(tx: &Value) -> MappedTransaction {
         quantity: None,
         counterparty_iban: None,
         counterparty_name: None,
+        instrument: None,
+        is_transfer: false,
     })
 }

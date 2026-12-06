@@ -14,7 +14,6 @@ final class AssetOverviewViewModel {
     private(set) var chartErrors: [HoldingChartSeries: [ChartPeriod: String]] = [:]
     private(set) var isHeld = false
     private(set) var isUserAsset = false
-    private(set) var isReloading = false
     private(set) var lastError: AssetErrorEvent?
 
     private let store: AppStore
@@ -32,11 +31,11 @@ final class AssetOverviewViewModel {
 
     var selectedPair: AssetPairRef? { pair(selectedPairId) }
 
-    var title: String { detail?.displaySymbol ?? overview?.ticker ?? "" }
+    var title: String { detail?.ticker ?? overview?.ticker ?? "" }
 
     var subtitle: String { detail?.name ?? overview?.name ?? "" }
 
-    var referenceTicker: String { selectedPair?.ticker ?? overview?.priceTicker ?? "" }
+    var referenceTicker: String { selectedPair?.ticker ?? "" }
 
     var chartSeries: HoldingChartSeries { isHeld ? chosenSeries : .price }
 
@@ -83,14 +82,10 @@ final class AssetOverviewViewModel {
         pairInfo = nil
         chartByPeriod = [:]
         chartErrors = [:]
-        isReloading = true
         Task { await loadPairInfo(referenceId) }
         if isHoldingKnown {
             loadChartIfMissing()
         }
-        let store = self.store
-        let assetId = self.assetId
-        Task { await store.loadAssetOverview(assetId: assetId, referenceAssetId: referenceId) }
     }
 
     func selectPeriod(_ period: ChartPeriod) {
@@ -112,6 +107,7 @@ final class AssetOverviewViewModel {
         try await store.addUserAssetRate(assetId: targetAssetId, referenceId: referenceId, date: date, rate: rate)
         guard assetId == targetAssetId, selectedPairId == referenceId else { return }
         selectPair(referenceId)
+        await store.refreshAssetOverview()
     }
 
     func addPair(_ referenceId: Int32) async {
@@ -146,7 +142,6 @@ final class AssetOverviewViewModel {
         isHoldingKnown = false
         chosenSeries = .value
         isUserAsset = userAsset
-        isReloading = false
         do {
             let loaded = try await store.getAssetDetail(assetId: assetId, userAsset: userAsset)
             let baseCurrencyId = store.getDefaultAssetId()
@@ -159,6 +154,7 @@ final class AssetOverviewViewModel {
             if let defaultPair {
                 selectPair(defaultPair)
             }
+            await store.loadAssetOverview(assetId: assetId)
         } catch {
             isLoading = false
             report(error)
@@ -170,7 +166,6 @@ final class AssetOverviewViewModel {
         overview = state
         isLoading = false
         if !state.isLoading {
-            isReloading = false
             let wasKnown = isHoldingKnown
             let previousSeries = chartSeries
             isHoldingKnown = true
@@ -191,7 +186,7 @@ final class AssetOverviewViewModel {
             if let converted = pair(referenceId), converted.converted {
                 let rate = try await store.getAssetPairConverted(assetId: assetId, referenceId: referenceId, userAsset: isUserAsset)
                 info = AssetPairDetail(
-                    mainTicker: detail?.displaySymbol ?? "",
+                    mainTicker: detail?.ticker ?? "",
                     mainName: detail?.name ?? "",
                     refTicker: converted.ticker,
                     refName: converted.name,

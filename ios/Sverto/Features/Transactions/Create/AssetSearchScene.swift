@@ -65,7 +65,11 @@ struct AssetSearchScene: View {
                             onSelect(asset)
                             dismiss()
                         } label: {
-                            CurrencyRow(asset: asset, isSelected: false)
+                            AssetListRow(
+                                ticker: asset.ticker,
+                                name: asset.name,
+                                supportingText: AssetFormat.listing(asset.exchange, asset.currency, asset.name)
+                            )
                         }
                     }
                     .listStyle(.insetGrouped)

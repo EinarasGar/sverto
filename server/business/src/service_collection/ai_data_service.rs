@@ -270,6 +270,9 @@ impl AiDataService {
         params: AssetSearchParams,
     ) -> Result<AssetSearchResult> {
         let asset_type = params.asset_type.map(asset_type_id).transpose()?;
+        self.assets_service
+            .find_listings(user_id, &params.query, asset_type)
+            .await?;
         let matches = self
             .assets_service
             .search_visible_assets(user_id, params.query, asset_type, params.max_matches)
@@ -1251,6 +1254,8 @@ fn to_asset_result(asset: AssetSearchResultDto) -> Result<AssetResult> {
         id: asset.asset_id,
         asset_name: asset.name,
         ticker: asset.ticker,
+        exchange: asset.exchange,
+        currency: asset.currency,
         asset_type,
         held: asset.held,
     })

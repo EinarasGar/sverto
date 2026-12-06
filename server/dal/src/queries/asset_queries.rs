@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use sea_query::{
     extension::postgres::{PgBinOper, PgExpr, PgFunc},
-    Alias, Asterisk, BinOper, CommonTableExpression, Cond, Expr, ExprTrait, Func, OnConflict,
+    Alias, Asterisk, CommonTableExpression, Cond, Expr, ExprTrait, Func, NullOrdering, OnConflict,
     Order, PostgresQueryBuilder, Query, QueryStatementBuilder, SimpleExpr, Value, WindowStatement,
     WithClause,
 };
@@ -22,7 +22,10 @@ use crate::{
         entries_idens::EntryIden,
         ArrayFunc, CustomFunc, Unnest,
     },
-    models::asset_models::{AssetPair, AssetPairDate, AssetPairRateInsert, InsertAsset},
+    models::asset_models::{
+        AssetPair, AssetPairDate, AssetPairRateInsert, InsertAsset, InsertListedAsset,
+        ListingVolume,
+    },
     query_params::{
         get_asset_refs_params::{GetAssetRefsParams, GetAssetRefsSearchType},
         get_assets_params::{GetAssetsParams, GetAssetsParamsSeachType},
@@ -32,6 +35,38 @@ use crate::{
 };
 
 use super::DbQueryWithValues;
+
+// Among equally good matches the busiest listing comes first: VWRP on the LSE before its
+// thinly traded Aquis line.
+fn listing_volume() -> Expr {
+    Expr::cust(
+        "(SELECT m.volume FROM asset_pairs p \
+         JOIN asset_pairs_shared_metadata m ON m.pair_id = p.id \
+         WHERE p.pair1 = assets.id AND p.pair2 = assets.base_pair_id)",
+    )
+}
+
+// A currency has no base pair, and comes before a listing that shares its code (US Dollar
+// before ProShares Ultra Semiconductors, ticker USD).
+fn currency_first() -> Expr {
+    Expr::col((AssetsIden::Table, AssetsIden::BasePairId)).is_null()
+}
+
+fn with_base_ticker(query: &mut sea_query::SelectStatement) {
+    let base_asset = Alias::new("base_asset");
+    query
+        .expr_as(
+            Expr::col((base_asset.clone(), AssetsIden::Ticker)),
+            Alias::new("base_ticker"),
+        )
+        .join_as(
+            sea_query::JoinType::LeftJoin,
+            AssetsIden::Table,
+            base_asset.clone(),
+            Expr::col((base_asset, AssetsIden::Id))
+                .equals((AssetsIden::Table, AssetsIden::BasePairId)),
+        );
+}
 
 #[macros::named_query]
 pub fn search_visible_assets(params: SearchVisibleAssetsParams) -> DbQueryWithValues {
@@ -43,6 +78,7 @@ pub fn search_visible_assets(params: SearchVisibleAssetsParams) -> DbQueryWithVa
         .column((AssetsIden::Table, AssetsIden::Id))
         .column((AssetsIden::Table, AssetsIden::AssetName))
         .column((AssetsIden::Table, AssetsIden::Ticker))
+        .column((AssetsIden::Table, AssetsIden::Exchange))
         .column((AssetsIden::Table, AssetsIden::AssetType))
         .expr_as(held.clone(), Alias::new("held"))
         .from(AssetsIden::Table)
@@ -76,6 +112,7 @@ pub fn search_visible_assets(params: SearchVisibleAssetsParams) -> DbQueryWithVa
                 .or(Expr::col((AssetsIden::Table, AssetsIden::UserId)).eq(params.user_id)),
         )
         .and_where(is_property_asset().not());
+    with_base_ticker(&mut query);
 
     if let Some(asset_type) = params.asset_type {
         query.and_where(Expr::col((AssetsIden::Table, AssetsIden::AssetType)).eq(asset_type));
@@ -83,6 +120,7 @@ pub fn search_visible_assets(params: SearchVisibleAssetsParams) -> DbQueryWithVa
 
     match params.search_type {
         SearchVisibleAssetsType::ByText(text) => {
+            let isin = text.trim().to_uppercase();
             let text = text.to_lowercase();
             let words: Vec<&str> = text
                 .split_whitespace()
@@ -111,10 +149,7 @@ pub fn search_visible_assets(params: SearchVisibleAssetsParams) -> DbQueryWithVa
                     "LOWER(assets.ticker) = $1",
                     [text.clone()],
                 ))
-                .add(
-                    Expr::col((AssetsIden::Table, AssetsIden::Ticker))
-                        .ilike(format!("{}.%", escape_like(&text))),
-                );
+                .add(Expr::col((AssetsIden::Table, AssetsIden::Isin)).eq(isin));
             // A word under three characters gives the trigram indexes nothing to search with and
             // turns the query into a full scan, so short words only count towards the ranking.
             for (word, word_match) in words.iter().zip(&word_matches) {
@@ -137,20 +172,15 @@ pub fn search_visible_assets(params: SearchVisibleAssetsParams) -> DbQueryWithVa
                     ),
                     Order::Desc,
                 )
-                .order_by_expr(
-                    Expr::cust_with_values(
-                        "LOWER(SPLIT_PART(assets.ticker, '.', 1)) = $1",
-                        [text],
-                    ),
-                    Order::Desc,
-                )
                 // Holding an asset weighs as much as matching one more word: it lifts the Euro
                 // for "Euro currency" without lifting it above Euro Stoxx funds for "Euro Stoxx 50".
                 .order_by_expr(matched_words, Order::Desc)
                 .order_by_expr(held, Order::Desc)
+                .order_by_expr(currency_first(), Order::Desc)
+                .order_by_expr_with_nulls(listing_volume(), Order::Desc, NullOrdering::Last)
                 .order_by_expr(
                     Expr::cust_with_values(
-                        "LOWER(SPLIT_PART(assets.ticker, '.', 1)) = ANY($1) OR LOWER(assets.asset_name) = ANY($1)",
+                        "LOWER(assets.ticker) = ANY($1) OR LOWER(assets.asset_name) = ANY($1)",
                         [Value::from(words)],
                     ),
                     Order::Desc,
@@ -201,6 +231,7 @@ pub fn get_users_assets(user_id: Uuid) -> DbQueryWithValues {
         .column((AssetsIden::Table, AssetsIden::AssetName))
         .column((AssetsIden::Table, AssetsIden::AssetType))
         .column((AssetsIden::Table, AssetsIden::Ticker))
+        .column((AssetsIden::Table, AssetsIden::Exchange))
         .column((AssetsIden::Table, AssetsIden::UserId))
         .expr_as(
             Expr::col((AssetTypesIden::Table, AssetTypesIden::AssetTypeName)),
@@ -214,6 +245,7 @@ pub fn get_users_assets(user_id: Uuid) -> DbQueryWithValues {
         )
         .and_where(Expr::col((AssetsIden::Table, AssetsIden::UserId)).eq(user_id))
         .and_where(is_property_asset().not())
+        .apply(with_base_ticker)
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -225,6 +257,7 @@ pub fn get_asset_with_metadata(params: GetAssetsParams) -> DbQueryWithValues {
         .column((AssetsIden::Table, AssetsIden::AssetName))
         .column((AssetsIden::Table, AssetsIden::AssetType))
         .column((AssetsIden::Table, AssetsIden::Ticker))
+        .column((AssetsIden::Table, AssetsIden::Exchange))
         .column((AssetsIden::Table, AssetsIden::UserId))
         .column((AssetTypesIden::Table, AssetTypesIden::AssetTypeName))
         .conditions(
@@ -267,6 +300,7 @@ pub fn get_asset_with_metadata(params: GetAssetsParams) -> DbQueryWithValues {
             Expr::col((AssetsIden::Table, AssetsIden::AssetType))
                 .equals((AssetTypesIden::Table, AssetTypesIden::Id)),
         )
+        .apply(with_base_ticker)
         .to_owned();
 
     match params.search_type {
@@ -296,7 +330,14 @@ pub fn get_asset_with_metadata(params: GetAssetsParams) -> DbQueryWithValues {
                     .or(Expr::col((AssetsIden::Table, AssetsIden::Ticker))
                         .ilike(format!("{}%", query)))
                     .or(Expr::col((AssetsIden::Table, AssetsIden::AssetName))
-                        .ilike(format!("{}%", query))),
+                        .ilike(format!("{}%", query)))
+                    .or(Expr::col((AssetsIden::Table, AssetsIden::Isin)).eq(query.to_uppercase()))
+                    // Words further into the name ("All World" for "Vanguard FTSE All-World").
+                    // Under three characters the trigram index has nothing to search with.
+                    .or(Expr::cust_with_values(
+                        "char_length($1) >= 3 AND $1 <% assets.asset_name",
+                        [query.clone()],
+                    )),
             );
 
             get_assets_builder
@@ -312,6 +353,8 @@ pub fn get_asset_with_metadata(params: GetAssetsParams) -> DbQueryWithValues {
                     ),
                     Order::Asc,
                 )
+                .order_by_expr(currency_first(), Order::Desc)
+                .order_by_expr_with_nulls(listing_volume(), Order::Desc, NullOrdering::Last)
                 .order_by_expr(
                     Expr::cust_with_values(
                         "GREATEST(similarity(assets.asset_name, $1), similarity(assets.ticker, $1))",
@@ -427,6 +470,7 @@ pub fn get_asset(id: i32) -> DbQueryWithValues {
         .column((AssetsIden::Table, AssetsIden::AssetName))
         .column((AssetsIden::Table, AssetsIden::AssetType))
         .column((AssetsIden::Table, AssetsIden::Ticker))
+        .column((AssetsIden::Table, AssetsIden::Exchange))
         .column((AssetsIden::Table, AssetsIden::UserId))
         .column((AssetTypesIden::Table, AssetTypesIden::AssetTypeName))
         .from(AssetsIden::Table)
@@ -436,6 +480,7 @@ pub fn get_asset(id: i32) -> DbQueryWithValues {
                 .equals((AssetTypesIden::Table, AssetTypesIden::Id)),
         )
         .and_where(Expr::col((AssetsIden::Table, AssetsIden::Id)).eq(id))
+        .apply(with_base_ticker)
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -460,6 +505,10 @@ pub fn get_pair_market_symbol_info(pair1: i32, pair2: i32) -> DbQueryWithValues 
         .expr_as(
             Expr::col((AssetPairsIden::Table, AssetPairsIden::Id)),
             Alias::new("pair_id"),
+        )
+        .expr_as(
+            Expr::col((AssetsIden::Table, AssetsIden::Symbol)),
+            Alias::new("symbol1"),
         )
         .expr_as(
             Expr::col((AssetsIden::Table, AssetsIden::Ticker)),
@@ -541,6 +590,218 @@ pub fn insert_asset(asset: InsertAsset) -> DbQueryWithValues {
             asset.user_id.into(),
         ])
         .returning_col(AssetsIden::Id)
+        .build_sqlx(PostgresQueryBuilder)
+        .into()
+}
+
+#[macros::named_query]
+pub fn insert_listed_assets(
+    listings: Vec<InsertListedAsset>,
+    currency_type: i32,
+) -> DbQueryWithValues {
+    let input = Alias::new("input");
+    let stored = Alias::new("stored");
+    let paired = Alias::new("paired");
+    let currency = Alias::new("currency");
+    let currency_ticker = Alias::new("currency_ticker");
+    let excluded = Alias::new("excluded");
+
+    let mut symbols = Vec::with_capacity(listings.len());
+    let mut tickers = Vec::with_capacity(listings.len());
+    let mut exchanges: Vec<String> = Vec::with_capacity(listings.len());
+    let mut names = Vec::with_capacity(listings.len());
+    let mut asset_types = Vec::with_capacity(listings.len());
+    let mut isins = Vec::with_capacity(listings.len());
+    let mut currencies = Vec::with_capacity(listings.len());
+    for listing in listings {
+        symbols.push(listing.symbol);
+        tickers.push(listing.ticker);
+        exchanges.push(listing.exchange.unwrap_or_default());
+        names.push(listing.asset_name);
+        asset_types.push(listing.asset_type);
+        isins.push(listing.isin.unwrap_or_default());
+        currencies.push(listing.currency_ticker);
+    }
+
+    let input_query = Query::select()
+        .expr_as(
+            Func::cust(Unnest).arg(Expr::val(symbols)),
+            AssetsIden::Symbol,
+        )
+        .expr_as(
+            Func::cust(Unnest).arg(Expr::val(tickers)),
+            AssetsIden::Ticker,
+        )
+        .expr_as(
+            Expr::cust_with_values("NULLIF(UNNEST($1), '')", [exchanges]),
+            AssetsIden::Exchange,
+        )
+        .expr_as(
+            Func::cust(Unnest).arg(Expr::val(names)),
+            AssetsIden::AssetName,
+        )
+        .expr_as(
+            Func::cust(Unnest).arg(Expr::val(asset_types)),
+            AssetsIden::AssetType,
+        )
+        // The array binding takes no NULL elements, so a missing ISIN or exchange travels as ''.
+        .expr_as(
+            Expr::cust_with_values("NULLIF(UNNEST($1), '')", [isins]),
+            AssetsIden::Isin,
+        )
+        .expr_as(
+            Func::cust(Unnest).arg(Expr::val(currencies)),
+            currency_ticker.clone(),
+        )
+        .to_owned();
+
+    // An earlier non-ISIN search stores a listing without its ISIN; a later ISIN search fills it in.
+    let stored_query = Query::insert()
+        .into_table(AssetsIden::Table)
+        .columns([
+            AssetsIden::AssetType,
+            AssetsIden::AssetName,
+            AssetsIden::Ticker,
+            AssetsIden::Exchange,
+            AssetsIden::Isin,
+            AssetsIden::Symbol,
+            AssetsIden::BasePairId,
+        ])
+        .select_from(
+            Query::select()
+                .column((input.clone(), AssetsIden::AssetType))
+                .column((input.clone(), AssetsIden::AssetName))
+                .column((input.clone(), AssetsIden::Ticker))
+                .column((input.clone(), AssetsIden::Exchange))
+                .column((input.clone(), AssetsIden::Isin))
+                .column((input.clone(), AssetsIden::Symbol))
+                .column((currency.clone(), AssetsIden::Id))
+                .from(input.clone())
+                .join_as(
+                    sea_query::JoinType::InnerJoin,
+                    AssetsIden::Table,
+                    currency.clone(),
+                    Expr::col((currency.clone(), AssetsIden::Ticker))
+                        .equals((input.clone(), currency_ticker))
+                        .and(Expr::col((currency.clone(), AssetsIden::AssetType)).eq(currency_type))
+                        .and(Expr::col((currency.clone(), AssetsIden::UserId)).is_null()),
+                )
+                .to_owned(),
+        )
+        .expect("the select yields one value per inserted column")
+        .on_conflict(
+            OnConflict::column(AssetsIden::Symbol)
+                .update_column(AssetsIden::Isin)
+                .action_and_where(
+                    Expr::col((AssetsIden::Table, AssetsIden::Isin))
+                        .is_null()
+                        .and(Expr::col((excluded, AssetsIden::Isin)).is_not_null()),
+                )
+                .to_owned(),
+        )
+        .returning(Query::returning().columns([
+            AssetsIden::Id,
+            AssetsIden::AssetName,
+            AssetsIden::Ticker,
+            AssetsIden::BasePairId,
+        ]))
+        .to_owned();
+
+    let paired_query = Query::insert()
+        .into_table(AssetPairsIden::Table)
+        .columns([AssetPairsIden::Pair1, AssetPairsIden::Pair2])
+        .select_from(
+            Query::select()
+                .column((stored.clone(), AssetsIden::Id))
+                .column((stored.clone(), AssetsIden::BasePairId))
+                .from(stored.clone())
+                .to_owned(),
+        )
+        .expect("the select yields one value per inserted column")
+        .on_conflict(
+            OnConflict::columns([AssetPairsIden::Pair1, AssetPairsIden::Pair2])
+                .do_nothing()
+                .to_owned(),
+        )
+        .to_owned();
+
+    let cte = |query: sea_query::SubQueryStatement, name: Alias| {
+        CommonTableExpression::new()
+            .query(query)
+            .table_name(name)
+            .to_owned()
+    };
+
+    Query::select()
+        .column((stored.clone(), AssetsIden::Id))
+        .column((stored.clone(), AssetsIden::AssetName))
+        .column((stored.clone(), AssetsIden::Ticker))
+        .from(stored.clone())
+        .to_owned()
+        .with(
+            WithClause::new()
+                .cte(cte(input_query.into(), input))
+                .cte(cte(stored_query.into(), stored))
+                .cte(cte(paired_query.into(), paired))
+                .to_owned(),
+        )
+        .build_sqlx(PostgresQueryBuilder)
+        .into()
+}
+
+// The volume is kept on the pair a listing is priced through: its own base pair.
+#[macros::named_query]
+pub fn upsert_listing_volumes(volumes: Vec<ListingVolume>) -> DbQueryWithValues {
+    let (symbols, volumes): (Vec<String>, Vec<rust_decimal::Decimal>) = volumes
+        .into_iter()
+        .map(|listing| (listing.symbol, listing.volume))
+        .unzip();
+    let input = Alias::new("input");
+    Query::insert()
+        .into_table(AssetPairSharedMetadataIden::Table)
+        .columns([
+            AssetPairSharedMetadataIden::Id,
+            AssetPairSharedMetadataIden::Volume,
+        ])
+        .select_from(
+            Query::select()
+                .column((AssetPairsIden::Table, AssetPairsIden::Id))
+                .column((input.clone(), AssetPairSharedMetadataIden::Volume))
+                .from_subquery(
+                    Query::select()
+                        .expr_as(
+                            Func::cust(Unnest).arg(Expr::val(symbols)),
+                            AssetsIden::Symbol,
+                        )
+                        .expr_as(
+                            Func::cust(Unnest).arg(Expr::val(volumes)),
+                            AssetPairSharedMetadataIden::Volume,
+                        )
+                        .take(),
+                    input.clone(),
+                )
+                .inner_join(
+                    AssetsIden::Table,
+                    Expr::col((AssetsIden::Table, AssetsIden::Symbol))
+                        .equals((input, AssetsIden::Symbol)),
+                )
+                .inner_join(
+                    AssetPairsIden::Table,
+                    Expr::col((AssetPairsIden::Table, AssetPairsIden::Pair1))
+                        .equals((AssetsIden::Table, AssetsIden::Id))
+                        .and(
+                            Expr::col((AssetPairsIden::Table, AssetPairsIden::Pair2))
+                                .equals((AssetsIden::Table, AssetsIden::BasePairId)),
+                        ),
+                )
+                .to_owned(),
+        )
+        .expect("the select yields one value per inserted column")
+        .on_conflict(
+            OnConflict::column(AssetPairSharedMetadataIden::Id)
+                .update_column(AssetPairSharedMetadataIden::Volume)
+                .to_owned(),
+        )
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -870,11 +1131,14 @@ pub fn get_pair_prices_by_dates(pair_dates: Vec<AssetPairDate>) -> DbQueryWithVa
         .from(AssetPairsIden::Table)
         .to_owned();
 
+    // A currency with no stored pair to the reference (EUR to BOB) has no base pair to fall back
+    // on either; it still answers for the pair asked about, with no rate.
     let paior_ids_dates_query = Query::select()
         .expr_as(
             Func::coalesce([
                 Expr::col((AssetsAliasIden::PairsSubquery, AssetPairsIden::Pair1)),
                 Expr::col((AssetsAliasIden::BasePairsSubquery, AssetPairsIden::Pair1)),
+                Expr::col((AssetsAliasIden::PairsDatesList, AssetPairsIden::Pair1)),
             ]),
             AssetPairsIden::Pair1,
         )
@@ -882,6 +1146,7 @@ pub fn get_pair_prices_by_dates(pair_dates: Vec<AssetPairDate>) -> DbQueryWithVa
             Func::coalesce([
                 Expr::col((AssetsAliasIden::PairsSubquery, AssetPairsIden::Pair2)),
                 Expr::col((AssetsAliasIden::BasePairsSubquery, AssetPairsIden::Pair2)),
+                Expr::col((AssetsAliasIden::PairsDatesList, AssetPairsIden::Pair2)),
             ]),
             AssetPairsIden::Pair2,
         )
@@ -1588,6 +1853,10 @@ pub fn get_held_asset_pair_details(has_rates: bool) -> DbQueryWithValues {
             Alias::new("pair_id"),
         )
         .expr_as(
+            Expr::col((AssetsIden::Table, AssetsIden::Symbol)),
+            Alias::new("asset_symbol"),
+        )
+        .expr_as(
             Expr::col((AssetsIden::Table, AssetsIden::Ticker)),
             Alias::new("asset_ticker"),
         )
@@ -1666,6 +1935,10 @@ pub fn get_currency_cross_pairs(
             Alias::new("pair_id"),
         )
         .expr_as(
+            Expr::col((AssetsIden::Table, AssetsIden::Symbol)),
+            Alias::new("asset_symbol"),
+        )
+        .expr_as(
             Expr::col((AssetsIden::Table, AssetsIden::Ticker)),
             Alias::new("asset_ticker"),
         )
@@ -1707,12 +1980,6 @@ pub fn get_currency_cross_pairs(
         .into()
 }
 
-fn like_literal(text: &str) -> String {
-    text.replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
-}
-
 #[macros::named_query]
 pub fn get_asset_refs(params: GetAssetRefsParams) -> DbQueryWithValues {
     let matches_ref = match params.search_type {
@@ -1720,10 +1987,6 @@ pub fn get_asset_refs(params: GetAssetRefsParams) -> DbQueryWithValues {
             Expr::col((AssetsIden::Table, AssetsIden::Ticker)).eq(PgFunc::any(Expr::val(tickers)))
         }
         GetAssetRefsSearchType::ByTickersSymbolsIsinsOrIds { refs, ids } => {
-            let listings_of_symbol: Vec<String> = refs
-                .iter()
-                .map(|asset_ref| format!("{}.%", like_literal(asset_ref)))
-                .collect();
             let tickers: Vec<String> = refs
                 .iter()
                 .map(|asset_ref| asset_ref.to_lowercase())
@@ -1737,21 +2000,24 @@ pub fn get_asset_refs(params: GetAssetRefsParams) -> DbQueryWithValues {
                 AssetsIden::Ticker,
             ))))
             .eq(PgFunc::any(Expr::val(tickers)))
-            .or(Expr::col((AssetsIden::Table, AssetsIden::Ticker))
-                .binary(PgBinOper::ILike, PgFunc::any(Expr::val(listings_of_symbol))))
             .or(Expr::col((AssetsIden::Table, AssetsIden::Isin)).eq(PgFunc::any(Expr::val(isins))))
             .or(Expr::col((AssetsIden::Table, AssetsIden::Id)).eq(PgFunc::any(Expr::val(ids))))
+        }
+        GetAssetRefsSearchType::ByNames(names) => {
+            Expr::col((AssetsIden::Table, AssetsIden::AssetName)).eq(PgFunc::any(Expr::val(names)))
         }
     };
     let mut query = Query::select();
     query
         .column((AssetsIden::Table, AssetsIden::Id))
         .column((AssetsIden::Table, AssetsIden::Ticker))
+        .column((AssetsIden::Table, AssetsIden::Exchange))
         .column((AssetsIden::Table, AssetsIden::AssetName))
         .column((AssetsIden::Table, AssetsIden::Isin))
         .column((AssetsIden::Table, AssetsIden::AssetType))
         .column((AssetsIden::Table, AssetsIden::BasePairId))
         .from(AssetsIden::Table)
+        .apply(with_base_ticker)
         .and_where(matches_ref)
         .and_where(
             Expr::col((AssetsIden::Table, AssetsIden::UserId))
@@ -1767,13 +2033,8 @@ pub fn get_asset_refs(params: GetAssetRefsParams) -> DbQueryWithValues {
 
 #[macros::named_query]
 pub fn get_exchange_currencies(exchanges: Vec<String>) -> DbQueryWithValues {
-    let listed_on: Vec<String> = exchanges
-        .iter()
-        .map(|exchange| format!("%.{}", like_literal(exchange)))
-        .collect();
-    let exchange = Expr::cust("substring(\"ticker\" from '[^.]*$')");
     Query::select()
-        .expr_as(exchange.clone(), Alias::new("exchange"))
+        .column(AssetsIden::Exchange)
         .column(AssetsIden::BasePairId)
         .expr_as(
             Func::count(Expr::col(AssetsIden::Id)),
@@ -1782,10 +2043,11 @@ pub fn get_exchange_currencies(exchanges: Vec<String>) -> DbQueryWithValues {
         .from(AssetsIden::Table)
         .and_where(Expr::col(AssetsIden::UserId).is_null())
         .and_where(Expr::col(AssetsIden::BasePairId).is_not_null())
-        .and_where(
-            Expr::col(AssetsIden::Ticker).binary(BinOper::Like, PgFunc::any(Expr::val(listed_on))),
-        )
-        .add_group_by([exchange, Expr::col(AssetsIden::BasePairId).into()])
+        .and_where(Expr::col(AssetsIden::Exchange).eq(PgFunc::any(Expr::val(exchanges))))
+        .add_group_by([
+            Expr::col(AssetsIden::Exchange).into(),
+            Expr::col(AssetsIden::BasePairId).into(),
+        ])
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }

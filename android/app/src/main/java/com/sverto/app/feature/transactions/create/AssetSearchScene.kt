@@ -53,6 +53,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sverto.app.feature.assets.listingLine
 import uniffi.sverto_core.AssetItem
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
@@ -234,7 +235,7 @@ private fun AssetResultRow(
         },
         supportingContent = {
             Text(
-                text = asset.name,
+                text = listingLine(asset.exchange, asset.currency, asset.name),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

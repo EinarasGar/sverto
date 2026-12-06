@@ -27,6 +27,8 @@ pub enum AssetsIden {
     UserId,
     Embedding,
     Isin,
+    Symbol,
+    Exchange,
 }
 
 #[allow(dead_code)]
@@ -110,6 +112,8 @@ impl Iden for AssetsIden {
             Self::UserId => "user_id",
             Self::Embedding => "embedding",
             Self::Isin => "isin",
+            Self::Symbol => "symbol",
+            Self::Exchange => "exchange",
         }
     }
 }

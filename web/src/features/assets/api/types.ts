@@ -3,9 +3,10 @@ import type {
   AssetRate,
   AssetType,
   GetAssetResponse,
+  GetAssetsLineResponse,
 } from "@/api"
-import type { AssetRef } from "@/lib/domain/refs"
-import { toAssetPairRef } from "@/lib/domain/refs"
+import type { AssetListing, AssetRef } from "@/lib/domain/refs"
+import { toAssetPairRef, toAssetRef } from "@/lib/domain/refs"
 import type { AssetId } from "@/lib/query"
 
 export interface AssetTypeRef {
@@ -16,6 +17,7 @@ export interface AssetTypeRef {
 export interface AssetDetail {
   readonly assetId: AssetId
   readonly ticker: string
+  readonly exchange: string | null
   readonly name: string
   readonly assetType: AssetTypeRef
   readonly baseAsset: AssetRef | null
@@ -43,10 +45,21 @@ export function toAssetDetail(
   return {
     assetId,
     ticker: raw.ticker,
+    exchange: raw.exchange ?? null,
     name: raw.name,
     assetType: toAssetTypeRef(raw.asset_type),
     baseAsset: raw.base_asset ? toAssetPairRef(raw.base_asset) : null,
     pairs: raw.pairs.map(toAssetPairRef),
+  }
+}
+
+export type AssetSearchHit = AssetRef & AssetListing
+
+export function toAssetSearchHit(row: GetAssetsLineResponse): AssetSearchHit {
+  return {
+    ...toAssetRef(row),
+    exchange: row.exchange ?? null,
+    currency: row.currency ?? null,
   }
 }
 

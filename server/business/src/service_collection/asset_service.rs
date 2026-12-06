@@ -2,10 +2,12 @@ use std::collections::{HashMap, HashSet};
 
 use dal::{
     enums::asset_types::DatabaseAssetTypes,
+    market_data_client::{InstrumentEntry, InstrumentKind, MarketDataClient},
     models::{
         asset_models::{
             Asset, AssetBasePair, AssetId, AssetPair, AssetPairId, AssetPairSharedMetadata,
-            AssetPairUserMetadata, AssetRaw, AssetRefModel, AssetWithMetadata, VisibleAsset,
+            AssetPairUserMetadata, AssetRaw, AssetRefModel, AssetWithMetadata, InsertListedAsset,
+            ListedAssetModel, ListingVolume, VisibleAsset,
         },
         base::{Count, Exsists, TotalCount},
     },
@@ -87,7 +89,10 @@ impl AssetsService {
         asset_type: Option<i32>,
     ) -> anyhow::Result<PageOfResultsDto<asset_dto::AssetDto>> {
         let params = match query {
-            Some(query) => GetAssetsParams::by_query(query, paging.start, paging.count),
+            Some(query) => {
+                self.find_listings(user_id, &query, asset_type).await?;
+                GetAssetsParams::by_query(query, paging.start, paging.count)
+            }
             None => GetAssetsParams::all(paging.start, paging.count),
         };
         let query = asset_queries::get_asset_with_metadata(
@@ -111,6 +116,101 @@ impl AssetsService {
                 total_results: 0,
             })
         }
+    }
+
+    // A market data failure is only logged: callers go on to search the stored assets.
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn find_listings(
+        &self,
+        user_id: Uuid,
+        query: &str,
+        asset_type: Option<i32>,
+    ) -> anyhow::Result<()> {
+        let currency_type = AssetTypes::try_into_dynamic_enum(DatabaseAssetTypes::Currency)?;
+        if query.trim().chars().count() < 2 || asset_type == Some(currency_type) {
+            return Ok(());
+        }
+        match MarketDataClient::new().search(query).await {
+            Ok(instruments) => self.store_listings(user_id, instruments).await,
+            Err(error) => {
+                tracing::warn!(
+                    error = %error,
+                    error.type = "market_data_search",
+                    "market data search failed, searching stored assets only"
+                );
+                Ok(())
+            }
+        }
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn find_listings_or_fail(&self, user_id: Uuid, query: &str) -> anyhow::Result<()> {
+        let instruments = MarketDataClient::new()
+            .search(query)
+            .await
+            .map_err(|error| anyhow::anyhow!("market data search failed: {error}"))?;
+        self.store_listings(user_id, instruments).await
+    }
+
+    async fn store_listings(
+        &self,
+        user_id: Uuid,
+        mut instruments: Vec<InstrumentEntry>,
+    ) -> anyhow::Result<()> {
+        let mut seen = HashSet::new();
+        instruments.retain(|instrument| seen.insert(instrument.symbol.clone()));
+        if instruments.is_empty() {
+            return Ok(());
+        }
+        let currency_type = AssetTypes::try_into_dynamic_enum(DatabaseAssetTypes::Currency)?;
+        let volumes: Vec<ListingVolume> = instruments
+            .iter()
+            .filter_map(|instrument| {
+                Some(ListingVolume {
+                    symbol: instrument.symbol.clone(),
+                    volume: instrument.volume?.into(),
+                })
+            })
+            .collect();
+        let listings = instruments
+            .into_iter()
+            .map(|instrument| {
+                let asset_type = match instrument.kind {
+                    InstrumentKind::Stock => DatabaseAssetTypes::Stock,
+                    InstrumentKind::Etf => DatabaseAssetTypes::Etf,
+                    InstrumentKind::Fund => DatabaseAssetTypes::MutualFund,
+                    InstrumentKind::Crypto => DatabaseAssetTypes::Crypto,
+                };
+                Ok(InsertListedAsset {
+                    symbol: instrument.symbol,
+                    ticker: instrument.ticker,
+                    exchange: instrument.exchange,
+                    asset_name: instrument.name,
+                    asset_type: AssetTypes::try_into_dynamic_enum(asset_type)?,
+                    isin: instrument.isin,
+                    currency_ticker: instrument.currency,
+                })
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let stored = self
+            .db
+            .fetch_all::<ListedAssetModel>(asset_queries::insert_listed_assets(
+                listings,
+                currency_type,
+            ))
+            .await?;
+        if !volumes.is_empty() {
+            self.db
+                .execute(asset_queries::upsert_listing_volumes(volumes))
+                .await?;
+        }
+        for asset in stored {
+            let embed_text = format!("Asset: {} | Ticker: {}", asset.asset_name, asset.ticker);
+            self.embedding_service
+                .enqueue_embed_asset(user_id, asset.id, embed_text)
+                .await?;
+        }
+        Ok(())
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id, asset_id))]
@@ -154,20 +254,31 @@ impl AssetsService {
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
-    pub async fn resolve_tickers(
+    pub async fn find_asset_refs(
         &self,
         user_id: Uuid,
-        tickers: HashSet<String>,
-    ) -> anyhow::Result<HashMap<String, i32>> {
-        if tickers.is_empty() {
-            return Ok(HashMap::new());
+        refs: Vec<String>,
+    ) -> anyhow::Result<Vec<AssetRefModel>> {
+        if refs.is_empty() {
+            return Ok(vec![]);
         }
-        let query = asset_queries::get_asset_refs(GetAssetRefsParams::by_tickers(
-            user_id,
-            tickers.into_iter().collect(),
-        ));
-        let rows = self.db.fetch_all::<AssetRefModel>(query).await?;
-        Ok(rows.into_iter().map(|row| (row.ticker, row.id)).collect())
+        let query = asset_queries::get_asset_refs(
+            GetAssetRefsParams::by_tickers_symbols_isins_or_ids(user_id, refs, vec![]),
+        );
+        Ok(self.db.fetch_all::<AssetRefModel>(query).await?)
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn find_assets_named(
+        &self,
+        user_id: Uuid,
+        names: Vec<String>,
+    ) -> anyhow::Result<Vec<AssetRefModel>> {
+        if names.is_empty() {
+            return Ok(vec![]);
+        }
+        let query = asset_queries::get_asset_refs(GetAssetRefsParams::by_names(user_id, names));
+        Ok(self.db.fetch_all::<AssetRefModel>(query).await?)
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]

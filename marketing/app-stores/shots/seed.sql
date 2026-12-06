@@ -2,10 +2,10 @@
 SELECT setseed(0.42);
 CREATE TEMP TABLE _spec(ticker1 text, ticker2 text, p_start numeric, p_end numeric, vol numeric);
 INSERT INTO _spec VALUES
-  ('VWRP.LSE','GBP', 96, 134, 0.14),
-  ('AAPL.NASDAQ','USD', 174, 236, 0.25),
-  ('BTC','USD', 58000, 91500, 0.55),
-  ('ETH','USD', 3150, 3020, 0.65),
+  ('VWRP.L','GBP', 96, 134, 0.14),
+  ('AAPL','USD', 174, 236, 0.25),
+  ('BTC-USD','USD', 58000, 91500, 0.55),
+  ('ETH-USD','USD', 3150, 3020, 0.65),
   ('USD','GBP', 0.79, 0.762, 0.06),
   ('EUR','GBP', 0.84, 0.871, 0.05);
 DO $$
@@ -14,7 +14,7 @@ BEGIN
   days := (date_trunc('day', now())::date - date '2024-11-01');
   FOR s IN SELECT * FROM _spec LOOP
     SELECT p.id INTO pid FROM asset_pairs p JOIN assets a1 ON a1.id=p.pair1 JOIN assets a2 ON a2.id=p.pair2
-      WHERE a1.ticker=s.ticker1 AND a2.ticker=s.ticker2 AND a1.user_id IS NULL;
+      WHERE COALESCE(a1.symbol, a1.ticker)=s.ticker1 AND a2.ticker=s.ticker2 AND a1.user_id IS NULL;
     IF pid IS NULL THEN RAISE EXCEPTION 'no pair % -> %', s.ticker1, s.ticker2; END IF;
     ws := ARRAY[0]; w := 0;
     FOR d IN 1..days LOOP

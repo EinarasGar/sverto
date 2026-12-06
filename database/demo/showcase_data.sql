@@ -22,14 +22,16 @@ BEGIN
 END $fn$;
 
 -- base_pair_id stores the denominating-currency asset id; valuation reads the (asset -> currency) pair.
-CREATE OR REPLACE FUNCTION _seed_asset(p_type int, p_name text, p_ticker text, p_isin text, p_ccy int, p_user uuid) RETURNS int
+CREATE OR REPLACE FUNCTION _seed_asset(p_type int, p_name text, p_ticker text, p_exchange text, p_isin text, p_symbol text, p_ccy int, p_user uuid) RETURNS int
 LANGUAGE plpgsql AS $fn$
 DECLARE aid int;
 BEGIN
-    SELECT id INTO aid FROM assets WHERE ticker = p_ticker;
+    SELECT id INTO aid FROM assets
+        WHERE (p_symbol IS NOT NULL AND symbol = p_symbol)
+           OR (p_symbol IS NULL AND ticker = p_ticker AND user_id = p_user);
     IF aid IS NULL THEN
-        INSERT INTO assets (asset_type, asset_name, ticker, isin, base_pair_id, user_id)
-        VALUES (p_type, p_name, p_ticker, p_isin, p_ccy, p_user)
+        INSERT INTO assets (asset_type, asset_name, ticker, exchange, isin, symbol, base_pair_id, user_id)
+        VALUES (p_type, p_name, p_ticker, p_exchange, p_isin, p_symbol, p_ccy, p_user)
         RETURNING id INTO aid;
     ELSE
         UPDATE assets SET base_pair_id = COALESCE(base_pair_id, p_ccy) WHERE id = aid;
@@ -389,12 +391,12 @@ BEGIN
           AND NOT EXISTS (SELECT 1 FROM asset_pairs_user_metadata um WHERE um.pair_id = p.id);
 
     -- Assets (listed upserted as shared; flat + pension fund as custom user assets).
-    vwrp := _seed_asset(5, 'Vanguard FTSE All-World UCITS ETF (Acc)', 'VWRP.LSE', 'IE00BK5BQT80', gbp, NULL);
-    aapl := _seed_asset(2, 'Apple Inc.', 'AAPL.NASDAQ', 'US0378331005', usd, NULL);
-    btc  := _seed_asset(7, 'Bitcoin', 'BTC', NULL, usd, NULL);
-    eth  := _seed_asset(7, 'Ethereum', 'ETH', NULL, usd, NULL);
-    flat := _seed_asset(8, 'Flat 12, Wren House E17', 'FLAT.LON', NULL, gbp, v_user);
-    avgg := _seed_asset(4, 'Aviva Global Growth Pension Fund', 'AVGG.PN', NULL, gbp, v_user);
+    vwrp := _seed_asset(5, 'Vanguard FTSE All-World UCITS ETF USD Accumulation', 'VWRP', 'LSE', 'IE00BK5BQT80', 'VWRP.L', gbp, NULL);
+    aapl := _seed_asset(2, 'Apple Inc.', 'AAPL', 'NASDAQ', 'US0378331005', 'AAPL', usd, NULL);
+    btc  := _seed_asset(7, 'Bitcoin', 'BTC', NULL, NULL, 'BTC-USD', usd, NULL);
+    eth  := _seed_asset(7, 'Ethereum', 'ETH', NULL, NULL, 'ETH-USD', usd, NULL);
+    flat := _seed_asset(8, 'Flat 12, Wren House E17', 'FLAT.LON', NULL, NULL, NULL, gbp, v_user);
+    avgg := _seed_asset(4, 'Aviva Global Growth Pension Fund', 'AVGG.PN', NULL, NULL, NULL, gbp, v_user);
 
     pr_flat := _seed_pair_id(flat, gbp);
     pr_avgg := _seed_pair_id(avgg, gbp);
@@ -1210,7 +1212,7 @@ DROP FUNCTION _assetdiv(uuid, uuid, int, numeric, timestamptz, text);
 DROP FUNCTION _acctfee(uuid, uuid, int, numeric, timestamptz, text);
 DROP FUNCTION _seed_gbm(int, int, numeric, numeric, numeric, numeric, numeric);
 DROP FUNCTION _seed_flat_rates(int, numeric[], int);
-DROP FUNCTION _seed_asset(int, text, text, text, int, uuid);
+DROP FUNCTION _seed_asset(int, text, text, text, text, text, int, uuid);
 DROP FUNCTION _seed_pair_id(int, int);
 DROP FUNCTION _rate_on(int, timestamptz, numeric);
 DROP FUNCTION _rnd(numeric, numeric);

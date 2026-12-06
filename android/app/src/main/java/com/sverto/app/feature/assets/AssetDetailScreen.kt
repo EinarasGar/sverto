@@ -89,7 +89,7 @@ fun AssetDetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             MediumFlexibleTopAppBar(
-                title = { Text(state.detail?.displaySymbol ?: "") },
+                title = { Text(state.detail?.ticker ?: "") },
                 subtitle = {
                     val d = state.detail
                     if (d != null) {
@@ -169,7 +169,7 @@ fun AssetDetailScreen(
                             val selected = pairs.firstOrNull { it.assetId == state.selectedPairId }
                             if (detail != null && selected != null) {
                                 PairAnchor(
-                                    label = "${detail.displaySymbol}/${selected.ticker}",
+                                    label = "${detail.ticker}/${selected.ticker}",
                                     switchable = pairs.size > 1,
                                     onClick = { showPairPicker = true },
                                 )

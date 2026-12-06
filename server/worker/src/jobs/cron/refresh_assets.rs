@@ -19,11 +19,12 @@ impl CronJob for RefreshAssetsJob {
     async fn tick(providers: &ServiceProviders) -> anyhow::Result<()> {
         let rates_svc = AssetRatesService::new(providers);
 
-        let (pairs, requests) = collect_market_pairs(&rates_svc, true).await?;
+        let pairs = collect_market_pairs(&rates_svc, true).await?;
 
         if pairs.is_empty() {
             return Ok(());
         }
+        let requests: Vec<_> = pairs.iter().map(|(_, request)| request.clone()).collect();
 
         let response = MarketDataClient::new()
             .get_latest(&requests)
@@ -35,16 +36,16 @@ impl CronJob for RefreshAssetsJob {
 
         let mut inserts: Vec<AssetPairRateInsertDto> = Vec::new();
 
-        for pair in &pairs {
+        for (pair_id, request) in &pairs {
             let Some(entry) = response
                 .iter()
-                .find(|e| e.base == pair.asset_ticker && e.quote == pair.base_ticker)
+                .find(|e| e.base == request.base && e.quote == request.quote)
             else {
                 continue;
             };
 
             inserts.push(AssetPairRateInsertDto {
-                pair_id: pair.pair_id,
+                pair_id: *pair_id,
                 rate: entry.rate,
                 date: recorded_at,
             });

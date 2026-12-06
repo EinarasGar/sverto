@@ -284,6 +284,8 @@ pub struct AssetItem {
     pub id: i32,
     pub name: String,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub currency: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -291,6 +293,8 @@ pub struct AssetSummary {
     pub id: i32,
     pub name: String,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub currency: Option<String>,
     pub asset_type: String,
 }
 #[derive(Debug, Clone, uniffi::Record)]
@@ -308,7 +312,6 @@ pub struct AssetPairRef {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AssetDetail {
     pub ticker: String,
-    pub display_symbol: String,
     pub exchange: Option<String>,
     pub name: String,
     pub asset_type: String,
@@ -625,9 +628,8 @@ pub struct AssetOverviewState {
     pub unrealized_gains: f64,
     pub total_fees: f64,
     pub current_price: f64,
-    pub chart_data: Vec<ChartPeriodData>,
     pub lots: Vec<LotItem>,
-    pub price_ticker: String,
+    pub value_ticker: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -1079,6 +1081,8 @@ pub struct ImportAccountCandidate {
 pub struct ImportAssetCandidate {
     pub id: i32,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub currency: Option<String>,
     pub name: String,
 }
 

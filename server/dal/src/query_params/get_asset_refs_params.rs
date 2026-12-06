@@ -9,6 +9,7 @@ pub struct GetAssetRefsParams {
 pub enum GetAssetRefsSearchType {
     ByTickers(Vec<String>),
     ByTickersSymbolsIsinsOrIds { refs: Vec<String>, ids: Vec<i32> },
+    ByNames(Vec<String>),
 }
 
 impl GetAssetRefsParams {
@@ -28,6 +29,14 @@ impl GetAssetRefsParams {
         Self {
             user_id,
             search_type: GetAssetRefsSearchType::ByTickersSymbolsIsinsOrIds { refs, ids },
+            asset_type: None,
+        }
+    }
+
+    pub fn by_names(user_id: Uuid, names: Vec<String>) -> Self {
+        Self {
+            user_id,
+            search_type: GetAssetRefsSearchType::ByNames(names),
             asset_type: None,
         }
     }

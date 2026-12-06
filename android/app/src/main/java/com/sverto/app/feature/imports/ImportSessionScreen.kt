@@ -317,7 +317,10 @@ fun ImportSessionScreen(
         AssetPickerSheet(
             title = "Which asset is “${ask.raw}”?",
             onSelect = { asset ->
-                viewModel.chooseAsset(ask.askKey, ImportAssetCandidate(asset.id, asset.ticker, asset.name))
+                viewModel.chooseAsset(
+                    ask.askKey,
+                    ImportAssetCandidate(asset.id, asset.ticker, asset.exchange, asset.currency, asset.name),
+                )
                 searchingAsset = null
             },
             onDismiss = { searchingAsset = null },

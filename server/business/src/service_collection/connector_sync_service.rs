@@ -1,6 +1,7 @@
 #[mockall_double::double]
 use dal::database_context::MyraDb;
 use dal::job_queue::JobQueueHandle;
+use dal::models::asset_models::AssetRefModel;
 use dal::models::connector_models::{
     ActiveStoredBindingRow, ConnectorBindingRow, ConnectorRawPageRow, ConnectorTransactionRow,
     ProviderAccountRefRow, UpdateProviderAccountSyncResultModel,
@@ -15,6 +16,7 @@ use dal::secrets::SecretProvider;
 
 use connectors::client_supplied::{ClientSuppliedConnector, ClientSuppliedStream};
 use connectors::models::sync::RawPage;
+use connectors::models::ProviderInstrument;
 use connectors::port::{Connector, ConnectorStore, SyncParams, SyncRunOutcome};
 use connectors::provider::CredentialSource;
 
@@ -31,6 +33,7 @@ use crate::providers::connector_store::BusinessConnectorStore;
 
 use crate::entities::connectors::bank_ingestion::{synced_visibility, BankIngestion};
 use crate::entities::connectors::connector_transaction_batch::ConnectorTransactionBatch;
+use crate::entities::connectors::instrument_listing::{isin_listing_name, pick_listing};
 use crate::entities::connectors::provider_transaction_import::{
     ProviderTransactionImport, TransactionImportOutcome,
 };
@@ -40,7 +43,7 @@ use super::bank_ingestion_service::BankIngestionService;
 use super::connector_service::ConnectorService;
 use super::ledger_matching_service::LedgerMatchingService;
 use super::ServiceProviders;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -651,20 +654,29 @@ impl ConnectorSyncService {
             })
             .collect();
 
-        let mut needed_tickers: HashSet<String> = HashSet::new();
+        let mut needed_currencies: HashSet<String> = HashSet::new();
+        let mut instruments: HashSet<ProviderInstrument> = HashSet::new();
         for import in &imports {
-            needed_tickers.insert(import.currency().to_string());
-            needed_tickers.extend(import.instrument_ticker_candidates());
+            needed_currencies.insert(import.currency().to_string());
+            if let Some(instrument) = import.instrument() {
+                needed_currencies.extend(instrument.currency.clone());
+                instruments.insert(instrument.clone());
+            }
         }
-        let resolved = self.assets.resolve_tickers(user_id, needed_tickers).await?;
+        let currencies = self
+            .assets
+            .resolve_currency_tickers(user_id, needed_currencies)
+            .await?;
+        let listings = self
+            .find_instrument_listings(user_id, instruments, &currencies)
+            .await?;
 
         let mut ingestion = BankIngestion::default();
         for import in imports {
-            let cash_asset_id = resolved.get(import.currency()).copied();
+            let cash_asset_id = currencies.get(import.currency()).copied();
             let instrument_asset_id = import
-                .instrument_ticker_candidates()
-                .iter()
-                .find_map(|candidate| resolved.get(candidate).copied());
+                .instrument()
+                .and_then(|instrument| listings.get(instrument).copied());
 
             match import.try_into_transaction(user_id, cash_asset_id, instrument_asset_id)? {
                 TransactionImportOutcome::Ready(entity) => {
@@ -731,4 +743,124 @@ impl ConnectorSyncService {
         );
         Ok(report)
     }
+
+    // A failed search fails the sync: an instrument left unmatched would drop its trades for good,
+    // since the projection moves past their pages.
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id, instruments = instruments.len()))]
+    async fn find_instrument_listings(
+        &self,
+        user_id: Uuid,
+        instruments: HashSet<ProviderInstrument>,
+        currencies: &HashMap<String, i32>,
+    ) -> anyhow::Result<HashMap<ProviderInstrument, i32>> {
+        let (mut unmatched, unpriced): (Vec<ProviderInstrument>, Vec<ProviderInstrument>) =
+            instruments.into_iter().partition(|instrument| {
+                instrument
+                    .currency
+                    .as_ref()
+                    .is_some_and(|currency| currencies.contains_key(currency))
+            });
+        let refs: Vec<String> = unmatched
+            .iter()
+            .flat_map(|instrument| {
+                instrument
+                    .isin
+                    .iter()
+                    .cloned()
+                    .chain([instrument.symbol.clone()])
+            })
+            .collect();
+        let searches: [fn(&ProviderInstrument, &[AssetRefModel]) -> Option<String>; 3] = [
+            |instrument, _| instrument.isin.clone(),
+            |instrument, _| Some(instrument.symbol.clone()),
+            |instrument, candidates| isin_listing_name(instrument, candidates).map(str::to_string),
+        ];
+
+        let mut listings = HashMap::new();
+        let mut candidates = self.listing_candidates(user_id, &refs).await?;
+        keep_unpicked(
+            &mut unmatched,
+            &mut listings,
+            &candidates,
+            currencies,
+            false,
+        );
+        for (index, search) in searches.iter().enumerate() {
+            if unmatched.is_empty() {
+                break;
+            }
+            let queries: BTreeSet<String> = unmatched
+                .iter()
+                .filter_map(|instrument| search(instrument, &candidates))
+                .collect();
+            for query in queries {
+                self.assets.find_listings_or_fail(user_id, &query).await?;
+            }
+            candidates = self.listing_candidates(user_id, &refs).await?;
+            let last_search = index == searches.len() - 1;
+            keep_unpicked(
+                &mut unmatched,
+                &mut listings,
+                &candidates,
+                currencies,
+                last_search,
+            );
+        }
+        for instrument in unmatched.iter().chain(&unpriced) {
+            tracing::info!(
+                symbol = %instrument.symbol,
+                isin = ?instrument.isin,
+                currency = ?instrument.currency,
+                "no listing found for provider instrument"
+            );
+        }
+        Ok(listings)
+    }
+
+    async fn listing_candidates(
+        &self,
+        user_id: Uuid,
+        refs: &[String],
+    ) -> anyhow::Result<Vec<AssetRefModel>> {
+        let mut candidates = self.assets.find_asset_refs(user_id, refs.to_vec()).await?;
+        let isin_names: BTreeSet<String> = candidates
+            .iter()
+            .filter(|candidate| candidate.isin.is_some())
+            .map(|candidate| candidate.asset_name.clone())
+            .collect();
+        candidates.extend(
+            self.assets
+                .find_assets_named(user_id, isin_names.into_iter().collect())
+                .await?,
+        );
+        candidates.sort_by_key(|candidate| candidate.id);
+        candidates.dedup_by_key(|candidate| candidate.id);
+        Ok(candidates)
+    }
+}
+
+fn keep_unpicked(
+    unmatched: &mut Vec<ProviderInstrument>,
+    listings: &mut HashMap<ProviderInstrument, i32>,
+    candidates: &[AssetRefModel],
+    currencies: &HashMap<String, i32>,
+    accept_other_exchanges: bool,
+) {
+    unmatched.retain(|instrument| {
+        let pick = instrument
+            .currency
+            .as_ref()
+            .and_then(|currency| currencies.get(currency))
+            .and_then(|&currency_id| pick_listing(instrument, currency_id, candidates))
+            // A listing on another exchange is kept only once the searches for the provider's own
+            // listing have come back without it.
+            .filter(|pick| pick.on_provider_exchange || accept_other_exchanges);
+        match pick {
+            Some(pick) => {
+                listings.insert(instrument.clone(), pick.asset_id);
+                false
+            }
+            None => true,
+        }
+    });
 }

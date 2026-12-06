@@ -105,7 +105,7 @@ class AssetDetailViewModel(
                         val detail = _state.value.detail
                         val pair = detail?.pairs?.firstOrNull { it.assetId == referenceId }
                         AssetPairDetail(
-                            mainTicker = detail?.displaySymbol ?: "",
+                            mainTicker = detail?.ticker ?: "",
                             mainName = detail?.name ?: "",
                             refTicker = pair?.ticker ?: "",
                             refName = pair?.name ?: "",

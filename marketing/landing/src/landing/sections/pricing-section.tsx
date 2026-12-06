@@ -17,7 +17,7 @@ const FARES = [
   {
     row: "Market data and Myra",
     hosted: "Included, with fair-use limits on AI",
-    own: "Your own price feed, instrument catalogue and AI API key",
+    own: "You set up and manage the integrations yourself",
   },
 ]
 

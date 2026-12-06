@@ -27,6 +27,10 @@ pub struct AssetResult {
     pub id: i32,
     pub asset_name: String,
     pub ticker: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exchange: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
     pub asset_type: AssetType,
     pub held: bool,
 }

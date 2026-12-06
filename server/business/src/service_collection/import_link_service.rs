@@ -42,6 +42,42 @@ impl ImportLinkService {
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(session_id = %session_id))]
+    pub async fn find_asset_listings(&self, session_id: Uuid, user_id: Uuid) -> anyhow::Result<()> {
+        let mut linking = SessionLinking::new();
+        linking.add_asset_refs(
+            self.db
+                .fetch_all(import_queries::get_session_asset_refs(session_id, user_id))
+                .await?,
+        );
+        linking.add_asset_answers(
+            self.db
+                .fetch_all(import_queries::get_asset_mappings(session_id, user_id))
+                .await?,
+        );
+        let search_terms = linking.asset_search_terms();
+        if search_terms.is_empty() {
+            return Ok(());
+        }
+        linking.add_asset_matches(
+            self.db
+                .fetch_all(asset_queries::get_asset_refs(
+                    GetAssetRefsParams::by_tickers_symbols_isins_or_ids(
+                        user_id,
+                        search_terms,
+                        linking.answered_asset_ids(),
+                    ),
+                ))
+                .await?,
+        );
+        for query in linking.listing_searches() {
+            self.assets_service
+                .find_listings(user_id, &query, None)
+                .await?;
+        }
+        Ok(())
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(session_id = %session_id))]
     pub async fn links(&self, session_id: Uuid, user_id: Uuid) -> anyhow::Result<SessionLinks> {
         let mut linking = SessionLinking::new();
         linking.add_accounts(

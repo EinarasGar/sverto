@@ -21,9 +21,16 @@ import {
   withNormalizedErrors,
 } from "@/lib/query"
 
-import type { AssetDetail, AssetQuote, AssetTypeRef, RatePoint } from "./types"
+import type {
+  AssetDetail,
+  AssetQuote,
+  AssetSearchHit,
+  AssetTypeRef,
+  RatePoint,
+} from "./types"
 import {
   toAssetDetail,
+  toAssetSearchHit,
   toAssetQuote,
   toAssetTypeRef,
   toRatePoints,
@@ -74,7 +81,7 @@ export function assetSearchInfiniteQueryOptions(input: AssetSearchInput = {}) {
 }
 
 export interface AssetSearchResult {
-  readonly assets: readonly AssetRef[]
+  readonly assets: readonly AssetSearchHit[]
   readonly totalResults: number | undefined
 }
 
@@ -82,7 +89,7 @@ export function toAssetSearchResult(
   data: InfiniteData<AssetsPage> | undefined
 ): AssetSearchResult {
   return {
-    assets: flattenPages(data).map(toAssetRef),
+    assets: flattenPages(data).map(toAssetSearchHit),
     totalResults: totalResultsOf(data),
   }
 }

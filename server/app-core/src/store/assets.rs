@@ -53,8 +53,7 @@ pub async fn get_asset_detail(
     if resp.status >= 400 {
         return Err(server_error(resp.status, &resp.body));
     }
-    let mut detail =
-        extract_asset_detail(&resp.body, user_asset).map_err(|e| ApiError::Parse { reason: e })?;
+    let mut detail = extract_asset_detail(&resp.body).map_err(|e| ApiError::Parse { reason: e })?;
 
     if let (Some(base_id), Some(base_ticker)) =
         (infra.default_asset_id(), infra.default_asset_ticker())

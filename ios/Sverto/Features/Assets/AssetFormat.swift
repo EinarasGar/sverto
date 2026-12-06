@@ -9,6 +9,10 @@ enum AssetFormat {
         DateText.mediumDate(epochSeconds: seconds)
     }
 
+    nonisolated static func listing(_ parts: String?...) -> String {
+        parts.compactMap { $0 }.filter { !$0.isBlank }.joined(separator: " · ")
+    }
+
     nonisolated static func units(_ value: Double) -> String {
         QuantityText.format(value, locale: DateText.androidParityLocale)
     }

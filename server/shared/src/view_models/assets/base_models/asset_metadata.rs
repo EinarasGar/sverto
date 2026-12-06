@@ -17,4 +17,7 @@ pub struct AssetMetadataViewModel {
 
     /// Available pairs with resolved ticker and name info.
     pub pairs: Vec<AssetPairInfoViewModel>,
+
+    /// Exchange the listing trades on. Absent for currencies, crypto and the user's own assets.
+    pub exchange: Option<String>,
 }

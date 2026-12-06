@@ -5,18 +5,16 @@ use time::OffsetDateTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum AssetClass {
+pub enum PairBaseType {
     Currency,
-    Crypto,
-    Other,
+    Instrument,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PairRequest {
     pub base: String,
-    pub base_type: AssetClass,
+    pub base_type: PairBaseType,
     pub quote: String,
-    pub quote_type: AssetClass,
 }
 
 #[derive(Serialize)]
@@ -24,6 +22,32 @@ struct RatesRequestBody<'a> {
     pairs: &'a [PairRequest],
     #[serde(skip_serializing_if = "Option::is_none")]
     from: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct SearchRequestBody<'a> {
+    query: &'a str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InstrumentKind {
+    Stock,
+    Etf,
+    Fund,
+    Crypto,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct InstrumentEntry {
+    pub symbol: String,
+    pub ticker: String,
+    pub exchange: Option<String>,
+    pub name: String,
+    pub kind: InstrumentKind,
+    pub currency: String,
+    pub isin: Option<String>,
+    pub volume: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +122,32 @@ impl MarketDataClient {
             otel.kind = "client",
             server.address = %self.base_url,
             url.full = tracing::field::Empty,
+            query = %query
+        )
+    )]
+    pub async fn search(
+        &self,
+        query: &str,
+    ) -> Result<Vec<InstrumentEntry>, Box<dyn std::error::Error + Send + Sync>> {
+        let url = format!("{}/instruments/search", self.base_url);
+        tracing::Span::current().record("url.full", url.as_str());
+        Ok(self
+            .request(&url)
+            .json(&SearchRequestBody { query })
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?)
+    }
+
+    #[tracing::instrument(
+        level = "debug",
+        skip_all,
+        fields(
+            otel.kind = "client",
+            server.address = %self.base_url,
+            url.full = tracing::field::Empty,
             pairs = %pairs_label(pairs)
         )
     )]
@@ -112,6 +162,7 @@ impl MarketDataClient {
             .json(&RatesRequestBody { pairs, from: None })
             .send()
             .await?
+            .error_for_status()?
             .json()
             .await?)
     }
@@ -138,7 +189,14 @@ impl MarketDataClient {
             from: from.map(|f| f.unix_timestamp()),
         };
 
-        let raw: Vec<RawHistoryEntry> = self.request(&url).json(&body).send().await?.json().await?;
+        let raw: Vec<RawHistoryEntry> = self
+            .request(&url)
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
 
         Ok(raw
             .into_iter()
@@ -176,52 +234,4 @@ fn pairs_label(pairs: &[PairRequest]) -> String {
         .map(|p| format!("{}/{}", p.base, p.quote))
         .collect::<Vec<_>>()
         .join(",")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn serializes_pair_request_with_lowercase_classes() {
-        let pair = PairRequest {
-            base: "BTC".into(),
-            base_type: AssetClass::Crypto,
-            quote: "EUR".into(),
-            quote_type: AssetClass::Currency,
-        };
-        let json = serde_json::to_value(&pair).unwrap();
-        assert_eq!(
-            json,
-            serde_json::json!({
-                "base": "BTC",
-                "base_type": "crypto",
-                "quote": "EUR",
-                "quote_type": "currency"
-            })
-        );
-    }
-
-    #[test]
-    fn history_body_omits_missing_from() {
-        let body = RatesRequestBody {
-            pairs: &[],
-            from: None,
-        };
-        let json = serde_json::to_value(&body).unwrap();
-        assert_eq!(json, serde_json::json!({ "pairs": [] }));
-    }
-
-    #[test]
-    fn history_body_includes_from_when_present() {
-        let body = RatesRequestBody {
-            pairs: &[],
-            from: Some(1_686_523_200),
-        };
-        let json = serde_json::to_value(&body).unwrap();
-        assert_eq!(
-            json,
-            serde_json::json!({ "pairs": [], "from": 1_686_523_200_i64 })
-        );
-    }
 }

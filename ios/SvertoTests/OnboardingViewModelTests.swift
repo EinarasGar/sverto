@@ -5,8 +5,8 @@ import Testing
 
 @MainActor
 struct OnboardingViewModelTests {
-    private let pound = AssetItem(id: 1, name: "British Pound", ticker: "GBP")
-    private let dollar = AssetItem(id: 2, name: "US Dollar", ticker: "USD")
+    private let pound = AssetItem(id: 1, name: "British Pound", ticker: "GBP", exchange: nil, currency: nil)
+    private let dollar = AssetItem(id: 2, name: "US Dollar", ticker: "USD", exchange: nil, currency: nil)
 
     @Test func failedLoadIsDistinctFromAnEmptyCurrencyResponse() async {
         let store = OnboardingCurrencyStore(noHandle: .init())

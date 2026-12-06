@@ -189,7 +189,7 @@ struct SessionBlockView: View {
     private func assetQuestion(_ ask: AssetAsk) -> some View {
         let chosen = model.assetChoices[ask.askKey]
         let extra = chosen.flatMap { pick in ask.candidates.contains { $0.id == pick.id } ? nil : pick }
-        let options = (ask.candidates + (extra.map { [$0] } ?? [])).map { QuestionOption(id: String($0.id), title: $0.ticker, subtitle: $0.name) }
+        let options = (ask.candidates + (extra.map { [$0] } ?? [])).map { QuestionOption(id: String($0.id), title: $0.ticker, subtitle: AssetFormat.listing($0.exchange, $0.currency, $0.name)) }
         let selected = chosen?.id ?? ask.candidates.first?.id
         return AssetQuestionCard(
             raw: ask.raw,

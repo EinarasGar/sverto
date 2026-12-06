@@ -123,7 +123,7 @@ nonisolated private final class AddPropertyStore: AppStore, @unchecked Sendable 
     override func getDefaultAssetId() -> Int32? { 45 }
 
     override func getAllCurrencies() async throws -> [AssetItem] {
-        [AssetItem(id: 1, name: "US Dollar", ticker: "USD"), AssetItem(id: 45, name: "British Pound", ticker: "GBP")]
+        [AssetItem(id: 1, name: "US Dollar", ticker: "USD", exchange: nil, currency: nil), AssetItem(id: 45, name: "British Pound", ticker: "GBP", exchange: nil, currency: nil)]
     }
 
     override func getLoanCandidates() async throws -> [AccountListItem] {

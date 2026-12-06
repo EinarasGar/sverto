@@ -1,10 +1,11 @@
-use connectors::models::transaction::ProviderTransaction;
+use connectors::models::{ProviderInstrument, ProviderTransaction};
 use uuid::Uuid;
 
 use crate::dtos::entry_dto::EntryDto;
 use crate::dtos::transaction_dto::{
     AssetPurchaseMetadataDto, AssetSaleMetadataDto, CashDividendMetadataDto,
-    RegularTransactionMetadataDto, TransactionDto, TransactionTypeDto, TransactionVisibilityDto,
+    CashTransferInMetadataDto, CashTransferOutMetadataDto, RegularTransactionMetadataDto,
+    TransactionDto, TransactionTypeDto, TransactionVisibilityDto,
 };
 use crate::dtos::validation_error_dto::BusinessValidationErrorDto;
 use crate::entities::connectors::bank_ingestion::BankRow;
@@ -13,8 +14,6 @@ use crate::entities::transactions::transaction::Transaction;
 use crate::entities::transactions::transaction_types::create_transaction_from_dto;
 
 pub(crate) const IMPORT_CATEGORY_ID: i32 = 76;
-
-const TICKER_ALIASES: &[(&str, &str)] = &[("FB_US_EQ", "META.NASDAQ"), ("JAYl_EQ", "S5WA.F")];
 
 pub(crate) enum TransactionImportOutcome {
     Ready(Transaction),
@@ -56,35 +55,8 @@ impl ProviderTransactionImport {
         &self.transaction.currency
     }
 
-    pub fn instrument_ticker_candidates(&self) -> Vec<String> {
-        let Some(provider_ticker) = self.transaction.asset_identifier.as_deref() else {
-            return vec![];
-        };
-
-        if let Some((_, alias)) = TICKER_ALIASES
-            .iter()
-            .find(|(from, _)| *from == provider_ticker)
-        {
-            return vec![(*alias).to_string()];
-        }
-
-        let stripped = provider_ticker
-            .strip_suffix("_EQ")
-            .unwrap_or(provider_ticker);
-
-        if let Some(base) = stripped.strip_suffix("_US") {
-            return vec![format!("{base}.NASDAQ"), format!("{base}.NYSE")];
-        }
-        if let Some(base) = stripped.strip_suffix('l') {
-            if !base.is_empty()
-                && base
-                    .chars()
-                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '.')
-            {
-                return vec![format!("{base}.LSE")];
-            }
-        }
-        vec![stripped.to_string()]
+    pub fn instrument(&self) -> Option<&ProviderInstrument> {
+        self.transaction.instrument.as_ref()
     }
 
     pub fn bank_row(&self, cash_asset_id: i32) -> Option<BankRow> {
@@ -173,6 +145,20 @@ impl ProviderTransactionImport {
                 })
             }
             (Some(_), None) => return Err("quantity without instrument identifier"),
+            (None, None) if tx.is_transfer => {
+                let entry = EntryDto::new(cash_asset_id, self.account_id, tx.amount);
+                if tx.amount.is_sign_negative() {
+                    TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
+                        entry,
+                        counterparty: None,
+                    })
+                } else {
+                    TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
+                        entry,
+                        counterparty: None,
+                    })
+                }
+            }
             (None, None) => TransactionTypeDto::Regular(RegularTransactionMetadataDto {
                 description: Some(tx.description.clone()),
                 entry: EntryDto::new(cash_asset_id, self.account_id, tx.amount),
@@ -212,6 +198,8 @@ mod tests {
                 quantity: None,
                 counterparty_iban: None,
                 counterparty_name: None,
+                instrument: None,
+                is_transfer: false,
             },
             Uuid::nil(),
             TransactionVisibilityDto::Default,

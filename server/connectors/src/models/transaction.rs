@@ -15,6 +15,18 @@ pub struct ProviderTransaction {
     pub counterparty_iban: Option<String>,
     #[serde(default)]
     pub counterparty_name: Option<String>,
+    #[serde(default)]
+    pub instrument: Option<ProviderInstrument>,
+    #[serde(default)]
+    pub is_transfer: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ProviderInstrument {
+    pub isin: Option<String>,
+    pub currency: Option<String>,
+    pub symbol: String,
+    pub exchanges: Vec<String>,
 }
 
 impl ProviderTransaction {

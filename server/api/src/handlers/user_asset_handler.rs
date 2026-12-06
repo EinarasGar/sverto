@@ -611,7 +611,7 @@ pub async fn get_user_assets(
 
     let asset_view_models: Vec<GetAssetsLineResponseViewModel> = assets
         .into_iter()
-        .map(|x| GetAssetsLineResponseViewModel { asset: x.into() })
+        .map(GetAssetsLineResponseViewModel::from)
         .collect();
 
     let ret = GetUserAssetsResponseViewModel {

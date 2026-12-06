@@ -6,6 +6,8 @@ pub struct AssetDto {
     pub asset_type: AssetTypeDto,
     pub name: String,
     pub ticker: String,
+    pub exchange: Option<String>,
+    pub currency: Option<String>,
     pub id: AssetIdDto,
 }
 
@@ -18,6 +20,8 @@ impl From<Asset> for AssetDto {
             },
             name: p.asset_name,
             ticker: p.ticker,
+            exchange: p.exchange,
+            currency: p.base_ticker,
             id: AssetIdDto(p.id),
         }
     }

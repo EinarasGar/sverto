@@ -16,6 +16,7 @@ use business::providers::user_conversation_provider::UserConversationProvider;
 use business::providers::user_rate_limiter::UserRateLimiter;
 use business::rate_limiting::rate_limiter::RateLimiter;
 use business::service_collection::file_service::FileService;
+use business::service_collection::import_link_service::ImportLinkService;
 use business::service_collection::import_parse_service::ImportParseService;
 use business::service_collection::user_service::UsersService;
 use business::service_collection::ServiceProviders;
@@ -163,7 +164,16 @@ impl WorkerJob for ImportParseJob {
             ExtractionOutcome::Accepted(accepted) => {
                 service
                     .save(self.session_id, self.file_id, self.user_id, &accepted)
+                    .await?;
+                // A failure here must not retry the job: the file is saved and reading it again
+                // costs a full extraction. Unfound instruments are asked about instead.
+                if let Err(error) = ImportLinkService::new(providers)
+                    .find_asset_listings(self.session_id, self.user_id)
                     .await
+                {
+                    tracing::warn!(error = %error, "finding the statement's instruments failed");
+                }
+                Ok(())
             }
             ExtractionOutcome::NotAccepted(_)
                 if refused_on_the_balance_alone.load(Ordering::Relaxed) =>

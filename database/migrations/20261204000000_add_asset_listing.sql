@@ -1,0 +1,4 @@
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS symbol TEXT NULL;
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS exchange TEXT NULL;
+DROP INDEX IF EXISTS unique_asset_ticker;
+CREATE UNIQUE INDEX IF NOT EXISTS unique_asset_symbol ON assets(symbol);

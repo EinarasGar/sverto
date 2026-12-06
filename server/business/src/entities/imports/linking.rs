@@ -144,6 +144,8 @@ impl SessionLinking {
             .map(|asset| AssetCandidateDto {
                 id: asset.asset_id,
                 ticker: asset.ticker,
+                exchange: asset.exchange,
+                currency: asset.currency,
                 name: asset.name,
             })
             .collect();
@@ -212,10 +214,11 @@ impl SessionLinking {
         for asset_ref in self.unmapped_assets() {
             if let AssetLink::Ask(candidates) = self.link_asset(&asset_ref) {
                 if candidates.len() > 1 {
-                    exchanges.extend(candidates.iter().filter_map(|candidate| {
-                        let (_, exchange) = candidate.ticker.rsplit_once('.')?;
-                        Some(exchange.to_string())
-                    }));
+                    exchanges.extend(
+                        candidates
+                            .iter()
+                            .filter_map(|candidate| candidate.exchange.clone()),
+                    );
                 }
             }
         }
@@ -240,6 +243,18 @@ impl SessionLinking {
             .filter(|asset_ref| {
                 matches!(self.link_asset(asset_ref), AssetLink::Ask(candidates) if candidates.is_empty())
             })
+            .collect()
+    }
+
+    pub fn listing_searches(&self) -> Vec<String> {
+        self.assets_needing_suggestions()
+            .into_iter()
+            .map(|asset_ref| match printed_isin(&asset_ref) {
+                Some(isin) => isin.to_string(),
+                None => asset_ref,
+            })
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .collect()
     }
 
@@ -428,16 +443,16 @@ impl SessionLinking {
             |asset: &AssetRefModel| asset.base_pair_id.is_some_and(|id| paid_in.contains(&id));
         let quoted_in_home_currency = |asset: &AssetRefModel| {
             let home = asset
-                .ticker
-                .rsplit_once('.')
-                .and_then(|(_, exchange)| self.exchange_currencies.get(exchange));
+                .exchange
+                .as_deref()
+                .and_then(|exchange| self.exchange_currencies.get(exchange));
             home.is_some() && home == asset.base_pair_id.as_ref()
         };
 
         let exact: Vec<&AssetRefModel> = self
             .asset_matches
             .iter()
-            .filter(|asset| asset.ticker.eq_ignore_ascii_case(asset_ref))
+            .filter(|asset| listed_as(asset, asset_ref))
             .collect();
         let printed_isin = printed_isin(asset_ref);
         let isin = printed_isin.unwrap_or(asset_ref);
@@ -584,6 +599,8 @@ impl SessionLinking {
                 .map(|asset| AssetCandidateDto {
                     id: asset.id,
                     ticker: asset.ticker.clone(),
+                    exchange: asset.exchange.clone(),
+                    currency: asset.base_ticker.clone(),
                     name: asset.asset_name.clone(),
                 })
                 .collect(),
@@ -613,7 +630,7 @@ impl SessionLinking {
         self.asset_matches.iter().filter(move |asset| match answer {
             Some(answer) => answer.asset_id == Some(asset.id),
             None => {
-                asset.ticker.eq_ignore_ascii_case(asset_ref)
+                listed_as(asset, asset_ref)
                     || symbol_is(asset, asset_ref)
                     || carries_isin(asset, isin)
             }
@@ -785,11 +802,18 @@ pub fn asset_ask_key(asset_ref: &str) -> String {
     format!("asset_mapping:{asset_ref}")
 }
 
+// A statement may print a listing the way Sverto names it, ticker and exchange together.
+fn listed_as(asset: &AssetRefModel, asset_ref: &str) -> bool {
+    match asset.exchange.as_deref() {
+        Some(exchange) => asset_ref.rsplit_once('.').is_some_and(|(ticker, on)| {
+            ticker.eq_ignore_ascii_case(&asset.ticker) && on.eq_ignore_ascii_case(exchange)
+        }),
+        None => asset.ticker.eq_ignore_ascii_case(asset_ref),
+    }
+}
+
 fn symbol_is(asset: &AssetRefModel, symbol: &str) -> bool {
-    asset
-        .ticker
-        .rsplit_once('.')
-        .is_some_and(|(listed, _)| listed.eq_ignore_ascii_case(symbol))
+    asset.exchange.is_some() && asset.ticker.eq_ignore_ascii_case(symbol)
 }
 
 fn carries_isin(asset: &AssetRefModel, isin: &str) -> bool {
@@ -999,9 +1023,15 @@ mod tests {
     }
 
     fn asset(id: i32, ticker: &str, isin: Option<&str>) -> AssetRefModel {
+        let (symbol, exchange) = match ticker.rsplit_once('.') {
+            Some((symbol, exchange)) => (symbol, Some(exchange.to_string())),
+            None => (ticker, None),
+        };
         AssetRefModel {
             id,
-            ticker: ticker.to_string(),
+            ticker: symbol.to_string(),
+            exchange,
+            base_ticker: None,
             asset_name: format!("{ticker} name"),
             isin: isin.map(str::to_string),
             asset_type: STOCK,
@@ -1057,13 +1087,19 @@ mod tests {
         asks(links)
             .into_iter()
             .filter_map(|ask| match ask {
-                ImportAskDto::AssetMapping(ask) => Some((
-                    ask.raw,
-                    ask.candidates.into_iter().map(|c| c.ticker).collect(),
-                )),
+                ImportAskDto::AssetMapping(ask) => {
+                    Some((ask.raw, ask.candidates.iter().map(listed_ticker).collect()))
+                }
                 _ => None,
             })
             .collect()
+    }
+
+    fn listed_ticker(candidate: &AssetCandidateDto) -> String {
+        match &candidate.exchange {
+            Some(exchange) => format!("{}.{exchange}", candidate.ticker),
+            None => candidate.ticker.clone(),
+        }
     }
 
     fn question(asset_ref: &str, tickers: &[&str]) -> (String, Vec<String>) {
@@ -1083,9 +1119,7 @@ mod tests {
 
     fn asked_tickers(links: &SessionLinks) -> Vec<String> {
         match asks(links).as_slice() {
-            [ImportAskDto::AssetMapping(ask)] => {
-                ask.candidates.iter().map(|c| c.ticker.clone()).collect()
-            }
+            [ImportAskDto::AssetMapping(ask)] => ask.candidates.iter().map(listed_ticker).collect(),
             _ => panic!("expected one asset question"),
         }
     }
@@ -1095,6 +1129,8 @@ mod tests {
             asset_id: id,
             name: format!("{ticker} name"),
             ticker: ticker.to_string(),
+            exchange: None,
+            currency: None,
             asset_type: AssetTypes::try_into_dynamic_enum(DatabaseAssetTypes::Etf).unwrap(),
             held: false,
         }

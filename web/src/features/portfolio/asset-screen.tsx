@@ -421,7 +421,11 @@ function PositionScreen({
   const typeName =
     assetTypes?.find((type) => type.id === asset?.assetTypeId)?.name ?? null
   const name = asset?.name ?? null
-  const subtitle = [name === title ? null : name, typeName]
+  const subtitle = [
+    name === title ? null : name,
+    catalogue.data?.exchange ?? null,
+    typeName,
+  ]
     .filter((part) => part !== null)
     .join(" · ")
 
