@@ -206,7 +206,7 @@ pub(crate) fn create_router(state: AppState) -> Router {
                         .get::<axum::extract::MatchedPath>()
                         .map(axum::extract::MatchedPath::as_str)
                         .unwrap_or_else(|| request.uri().path());
-                    tracing::info_span!(
+                    let span = tracing::info_span!(
                         "http_request",
                         otel.name = %format!("{} {}", request.method(), route),
                         otel.kind = "server",
@@ -215,7 +215,9 @@ pub(crate) fn create_router(state: AppState) -> Router {
                         http.route = route,
                         url.path = request.uri().path(),
                         http.response.status_code = tracing::field::Empty,
-                    )
+                    );
+                    observability::continue_remote_trace(&span, request.headers());
+                    span
                 })
                 .on_response(
                     |response: &axum::http::Response<_>,

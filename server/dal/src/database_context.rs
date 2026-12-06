@@ -69,7 +69,7 @@ impl MyraDb {
         Ok(())
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
     pub async fn fetch_all<T>(&self, query: DbQueryWithValues) -> Result<Vec<T>, sqlx::Error>
     where
         for<'r> T: FromRow<'r, PgRow> + Send + Unpin,
@@ -100,7 +100,7 @@ impl MyraDb {
         Ok(rows)
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
     pub async fn fetch_all_scalar<T>(&self, query: DbQueryWithValues) -> Result<Vec<T>, sqlx::Error>
     where
         for<'r> T: Send + Unpin + sqlx::Decode<'r, Postgres> + sqlx::Type<Postgres>,
@@ -131,7 +131,7 @@ impl MyraDb {
         Ok(rows)
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
     pub async fn fetch_one<T>(&self, query: DbQueryWithValues) -> Result<T, sqlx::Error>
     where
         for<'r> T: FromRow<'r, PgRow> + Send + Unpin,
@@ -162,7 +162,7 @@ impl MyraDb {
         Ok(row)
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
     pub async fn fetch_one_scalar<T>(&self, query: DbQueryWithValues) -> Result<T, sqlx::Error>
     where
         for<'r> T: Send + Unpin + sqlx::Decode<'r, Postgres> + sqlx::Type<Postgres>,
@@ -193,7 +193,7 @@ impl MyraDb {
         Ok(row)
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
     pub async fn fetch_optional<T>(
         &self,
         query: DbQueryWithValues,
@@ -227,7 +227,7 @@ impl MyraDb {
         Ok(result)
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
     pub async fn execute(&self, query: DbQueryWithValues) -> Result<(), sqlx::Error> {
         let span = tracing::Span::current();
         span.record("db.response.returned_rows", 0);
@@ -262,7 +262,7 @@ impl MyraDb {
         Ok(rows)
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.name = %query.display_name(), otel.kind = "client", db.system.name = "postgresql", db.query.text = tracing::field::Empty, db.response.returned_rows = tracing::field::Empty))]
     pub async fn execute_with_rows_affected(
         &self,
         query: DbQueryWithValues,

@@ -20,7 +20,7 @@ pub struct AccountTypes;
 
 #[async_trait]
 impl Loader for AccountTypes {
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.kind = "client"))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.kind = "client"))]
     async fn load(&self) -> Result<(), LoaderError> {
         let Ok(connection) = MyraDbConnection::new().await else {
             return Err(LoaderError::DatabaseConnectionError);

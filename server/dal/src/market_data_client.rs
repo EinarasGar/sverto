@@ -116,7 +116,7 @@ impl MarketDataClient {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(
             otel.kind = "client",
@@ -142,7 +142,7 @@ impl MarketDataClient {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(
             otel.kind = "client",
@@ -168,7 +168,7 @@ impl MarketDataClient {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(
             otel.kind = "client",

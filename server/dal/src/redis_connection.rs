@@ -92,7 +92,7 @@ impl RedisConnection {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]
@@ -133,7 +133,7 @@ impl RedisConnection {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]
@@ -174,7 +174,7 @@ impl RedisConnection {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]
@@ -215,7 +215,7 @@ impl RedisConnection {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]
@@ -229,7 +229,7 @@ impl RedisConnection {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]
@@ -244,7 +244,7 @@ impl RedisConnection {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]
@@ -258,7 +258,7 @@ impl RedisConnection {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]
@@ -275,7 +275,7 @@ impl RedisConnection {
     /// true if the key was set (lock acquired), false if it already existed (another holder).
     /// Degrades to `true` (proceed) when Redis is unavailable, so callers never block on it.
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]
@@ -313,7 +313,7 @@ impl RedisConnection {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]
@@ -338,7 +338,7 @@ impl RedisConnection {
     }
 
     #[tracing::instrument(
-        level = "debug",
+        level = "info",
         skip_all,
         fields(otel.kind = "client", db.system.name = "redis")
     )]

@@ -89,7 +89,6 @@ help: ## Show this help message
 
 # Setup
 auth ?= noauth
-telemetry ?= local
 secrets ?= db
 LANDING_SITE_URL ?= https://sverto.com
 LANDING_APP_URL ?= https://app.sverto.com
@@ -98,7 +97,7 @@ LANDING_APP_URL ?= https://app.sverto.com
 # by giving it the next free SS. Stays clear of macOS-reserved 5000/7000 and the
 # ephemeral range (49152+).
 .PHONY: setup-env
-setup-env: ## Create .env file (worktree-aware). Use auth=noauth|database|clerk telemetry=local|axiom secrets=db|vault
+setup-env: ## Create .env file (worktree-aware). Use auth=noauth|database|clerk secrets=db|vault
 	@if [ "$$(git rev-parse --git-common-dir 2>/dev/null)" != "$$(git rev-parse --git-dir 2>/dev/null)" ]; then \
 		WORKTREE_NAME=$$(basename $$(pwd)); \
 		HASH=$$(printf '%s' "$$WORKTREE_NAME" | cksum | awk '{print $$1}'); \
@@ -109,20 +108,6 @@ setup-env: ## Create .env file (worktree-aware). Use auth=noauth|database|clerk 
 		PREFIX="00"; \
 		AVD_NAME="myra-main"; \
 	fi; \
-	case "$(telemetry)" in \
-		local) \
-			OTLP_TRACES_ENDPOINT_VALUE="http://localhost:2$${PREFIX}04/v1/traces"; \
-			OTLP_LOGS_ENDPOINT_VALUE="http://localhost:2$${PREFIX}00/ingest/otlp/v1/logs"; \
-			;; \
-		axiom) \
-			OTLP_TRACES_ENDPOINT_VALUE="https://us-east-1.aws.edge.axiom.co/v1/traces"; \
-			OTLP_LOGS_ENDPOINT_VALUE="https://us-east-1.aws.edge.axiom.co/v1/logs"; \
-			;; \
-		*) \
-			echo "$(RED)Error: Unknown telemetry provider '$(telemetry)'. Use local or axiom.$(NC)"; \
-			exit 1; \
-			;; \
-	esac; \
 	printf '%s\n' \
 		"POSTGRES_USER=myradev" \
 		"POSTGRES_PASSWORD=devpassword" \
@@ -135,8 +120,9 @@ setup-env: ## Create .env file (worktree-aware). Use auth=noauth|database|clerk 
 		"VITE_PORT=2$${PREFIX}03" \
 		"LANDING_PORT=2$${PREFIX}11" \
 		"OTLP_PORT=2$${PREFIX}04" \
-		"OTLP_TRACES_ENDPOINT=$${OTLP_TRACES_ENDPOINT_VALUE}" \
-		"OTLP_LOGS_ENDPOINT=$${OTLP_LOGS_ENDPOINT_VALUE}" \
+		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:2$${PREFIX}04/v1/traces" \
+		"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://localhost:2$${PREFIX}00/ingest/otlp/v1/logs" \
+		"LOG_FORMAT=pretty" \
 		"JAEGER_UI_PORT=2$${PREFIX}05" \
 		"SEQ_PORT=2$${PREFIX}00" \
 		"COOKIE_SECURE=false" \
@@ -190,17 +176,6 @@ setup-env: ## Create .env file (worktree-aware). Use auth=noauth|database|clerk 
 			"ENABLEBANKING_APPLICATION_ID=$${ENABLEBANKING_APPLICATION_ID}" \
 			"ENABLEBANKING_PRIVATE_KEY=\"$${ENABLEBANKING_PRIVATE_KEY}\"" \
 			"ENABLEBANKING_REDIRECT_URI_ALLOWLIST=http://localhost:2$${PREFIX}02/connectors/enablebanking/callback,http://localhost:2$${PREFIX}03/settings/connectors/enablebanking/callback,$${ENABLEBANKING_REDIRECT_URI_ALLOWLIST}" \
-			>> .env; \
-	fi; \
-	if [ "$(telemetry)" = "axiom" ]; then \
-		if [ -z "$${AXIOM_API_TOKEN}" ]; then \
-			echo "$(RED)Error: AXIOM_API_TOKEN not found in $$SECRETS_FILE$(NC)"; \
-			exit 1; \
-		fi; \
-		printf '\n%s\n%s\n%s\n' \
-			"# Axiom telemetry" \
-			"OTLP_AUTH_TOKEN=$${AXIOM_API_TOKEN}" \
-			"AXIOM_DATASET=sverto-dev" \
 			>> .env; \
 	fi; \
 	case "$(auth)" in \
@@ -259,7 +234,7 @@ setup-env: ## Create .env file (worktree-aware). Use auth=noauth|database|clerk 
 		"IOS_SIMULATOR_NAME=$${AVD_NAME}" \
 		>> .env; \
 	printf '\n%s\n' "APP_ENV=dev" >> .env; \
-	echo "$(GREEN).env created (auth=$(auth), telemetry=$(telemetry), secrets=$(secrets)):$(NC)"; \
+	echo "$(GREEN).env created (auth=$(auth), secrets=$(secrets)):$(NC)"; \
 	cat .env
 	@echo ""
 	@echo "$(GREEN)Installing UI dependencies...$(NC)"

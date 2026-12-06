@@ -33,7 +33,7 @@ export function PrivacyPolicy() {
             information.
           </p>
           <p className="legal-date">
-            Last updated: <time dateTime="2026-11-25">25 November 2026</time> ·{" "}
+            Last updated: <time dateTime="2026-12-06">6 December 2026</time> ·{" "}
             {COMPANY.name}
           </p>
         </header>
@@ -239,16 +239,10 @@ export function PrivacyPolicy() {
                   <dt>Railway</dt>
                   <dd>
                     Application hosting, databases, caches and file storage,
-                    including account records, financial data, uploads and
-                    operational logs.
-                  </dd>
-                </div>
-                <div>
-                  <dt>Axiom</dt>
-                  <dd>
-                    Operational logs, traces, errors and performance information
-                    used to diagnose problems and maintain the service.
-                    Diagnostic records can include account or resource
+                    including account records, financial data and uploads, and
+                    the operational logs, traces, errors and performance
+                    information used to diagnose problems and maintain the
+                    service. Diagnostic records can include account or resource
                     identifiers.
                   </dd>
                 </div>
@@ -407,8 +401,7 @@ export function PrivacyPolicy() {
                 Our primary Railway application services, PostgreSQL database,
                 Redis service and uploaded-file bucket are hosted in EU West
                 (Amsterdam), and Plausible processes website visit statistics on
-                servers in Germany. Our Axiom logs and traces are stored in US
-                East, so some information is processed outside the EU.
+                servers in Germany.
               </p>
               <p>
                 Authentication, AI and other providers can process information
@@ -418,21 +411,17 @@ export function PrivacyPolicy() {
               </p>
               <p>
                 International transfer arrangements depend on the provider,
-                service and destination. Axiom’s published data-processing terms
-                include EU standard contractual clauses. Clerk’s and Google’s
-                published terms describe the EU–US Data Privacy Framework where
-                applicable and standard contractual clauses for relevant
-                transfers. These mechanisms address international transfers;
-                they do not mean processing stays within the EU. You can request
-                information about the safeguards relevant to your data at{" "}
+                service and destination. Clerk’s and Google’s published terms
+                describe the EU–US Data Privacy Framework where applicable and
+                standard contractual clauses for relevant transfers. These
+                mechanisms address international transfers; they do not mean
+                processing stays within the EU. You can request information
+                about the safeguards relevant to your data at{" "}
                 <a href="mailto:privacy@sverto.com">privacy@sverto.com</a>.
               </p>
               <p>
                 Provider terms:{" "}
-                <a href="https://axiom.co/docs/legal/data-processing">
-                  Axiom DPA
-                </a>
-                , <a href="https://clerk.com/legal/dpa">Clerk DPA</a>,{" "}
+                <a href="https://clerk.com/legal/dpa">Clerk DPA</a>,{" "}
                 <a href="https://plausible.io/dpa">Plausible DPA</a>,{" "}
                 <a href="https://business.safety.google/processorterms/">
                   Google processor terms
@@ -493,13 +482,6 @@ export function PrivacyPolicy() {
                   </dd>
                 </div>
                 <div>
-                  <dt>Axiom logs and traces</dt>
-                  <dd>
-                    Logs and traces are retained for 30 days in our Axiom
-                    dataset.
-                  </dd>
-                </div>
-                <div>
                   <dt>Website visit statistics</dt>
                   <dd>
                     Plausible deletes the daily value used to recognise repeat
@@ -510,12 +492,12 @@ export function PrivacyPolicy() {
                   </dd>
                 </div>
                 <div>
-                  <dt>Railway logs</dt>
+                  <dt>Railway logs and traces</dt>
                   <dd>
                     Our hosting plan provides access to the most recent 7 days
-                    of logs. This is an access window, not a guaranteed deletion
-                    deadline: Railway may retain older logs under its own
-                    service arrangements.
+                    of logs and traces. This is an access window, not a
+                    guaranteed deletion deadline: Railway may retain older logs
+                    under its own service arrangements.
                   </dd>
                 </div>
                 <div>

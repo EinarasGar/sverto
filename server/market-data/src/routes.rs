@@ -26,7 +26,30 @@ pub fn router(upstream: UpstreamClient, api_key: String) -> Router {
             Arc::<str>::from(api_key),
             require_api_key,
         ))
-        .layer(TraceLayer::new_for_http())
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(|request: &Request| {
+                    let span = tracing::info_span!(
+                        "http_request",
+                        otel.name = %format!("{} {}", request.method(), request.uri().path()),
+                        otel.kind = "server",
+                        otel.status_code = tracing::field::Empty,
+                        http.request.method = %request.method(),
+                        http.route = request.uri().path(),
+                        http.response.status_code = tracing::field::Empty,
+                    );
+                    observability::continue_remote_trace(&span, request.headers());
+                    span
+                })
+                .on_response(
+                    |response: &Response, _latency: std::time::Duration, span: &tracing::Span| {
+                        span.record("http.response.status_code", response.status().as_u16());
+                        if response.status().is_server_error() {
+                            span.record("otel.status_code", "ERROR");
+                        }
+                    },
+                ),
+        )
 }
 
 async fn require_api_key(

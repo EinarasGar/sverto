@@ -79,7 +79,7 @@ where
         self.run_with_hook(agent, turn, persistence, ()).await
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.kind = "client"))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.kind = "client"))]
     pub async fn run_with_hook<H: AgentHook + 'static>(
         &self,
         agent: ModelAgent,
@@ -142,7 +142,7 @@ where
         })
     }
 
-    #[tracing::instrument(level = "debug", skip_all, fields(otel.kind = "client"))]
+    #[tracing::instrument(level = "info", skip_all, fields(otel.kind = "client"))]
     pub async fn stream<A>(
         &self,
         agent: ModelAgent,

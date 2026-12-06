@@ -1,13 +1,13 @@
+use opentelemetry::propagation::Extractor;
 use opentelemetry::trace::TracerProvider;
+use opentelemetry::KeyValue;
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
-use opentelemetry_otlp::{WithExportConfig, WithHttpConfig};
 use opentelemetry_sdk::logs::{SdkLogger, SdkLoggerProvider};
 use opentelemetry_sdk::trace::SdkTracerProvider;
 use opentelemetry_sdk::Resource;
-use std::collections::HashMap;
 use std::sync::OnceLock;
 use tracing::Subscriber;
-use tracing_opentelemetry::OpenTelemetryLayer;
+use tracing_opentelemetry::{OpenTelemetryLayer, OpenTelemetrySpanExt};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::Layer;
@@ -39,6 +39,25 @@ pub fn create_http_client() -> TracedHttpClient {
         .build()
 }
 
+pub fn continue_remote_trace(span: &tracing::Span, headers: &http::HeaderMap) {
+    let parent = opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.extract(&HeaderExtractor(headers))
+    });
+    let _ = span.set_parent(parent);
+}
+
+struct HeaderExtractor<'a>(&'a http::HeaderMap);
+
+impl Extractor for HeaderExtractor<'_> {
+    fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).and_then(|value| value.to_str().ok())
+    }
+
+    fn keys(&self) -> Vec<&str> {
+        self.0.keys().map(http::HeaderName::as_str).collect()
+    }
+}
+
 pub fn shutdown_tracing() {
     if let Some(provider) = TRACER_PROVIDER.get() {
         let _ = provider.shutdown();
@@ -48,6 +67,17 @@ pub fn shutdown_tracing() {
     }
 }
 
+fn resource(service_name: &'static str) -> Resource {
+    let mut builder = Resource::builder();
+    if std::env::var_os("OTEL_SERVICE_NAME").is_none() {
+        builder = builder.with_service_name(service_name);
+    }
+    if let Ok(version) = std::env::var("OTEL_SERVICE_VERSION") {
+        builder = builder.with_attribute(KeyValue::new("service.version", version));
+    }
+    builder.build()
+}
+
 #[allow(clippy::type_complexity)]
 fn create_opentelemetry_layer<S>(
     service_name: &'static str,
@@ -55,45 +85,36 @@ fn create_opentelemetry_layer<S>(
 where
     S: Subscriber + for<'span> LookupSpan<'span> + Send + Sync + 'static,
 {
-    let otlp_endpoint =
-        std::env::var("OTLP_TRACES_ENDPOINT").or_else(|_| std::env::var("OTLP_ENDPOINT"));
-    match otlp_endpoint {
-        Ok(endpoint) => {
-            let headers = create_otlp_headers();
+    let configured = [
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+    ]
+    .iter()
+    .any(|name| std::env::var_os(name).is_some());
+    if !configured {
+        println!("No OTLP endpoint set. OpenTelemetry tracing will not be enabled.");
+        return None;
+    }
+
+    match opentelemetry_otlp::SpanExporter::builder()
+        .with_http()
+        .build()
+    {
+        Ok(exporter) => {
             println!("OTLP/HTTP trace export enabled");
-            let exporter = opentelemetry_otlp::SpanExporter::builder()
-                .with_http()
-                .with_endpoint(endpoint)
-                .with_headers(headers)
+            let tracer_provider = SdkTracerProvider::builder()
+                .with_batch_exporter(exporter)
+                .with_resource(resource(service_name))
                 .build();
 
-            match exporter {
-                Ok(exporter) => {
-                    let resource = Resource::builder().with_service_name(service_name).build();
-
-                    let tracer_provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
-                        .with_batch_exporter(exporter)
-                        .with_resource(resource)
-                        .build();
-
-                    opentelemetry::global::set_tracer_provider(tracer_provider.clone());
-                    let telemetry =
-                        OpenTelemetryLayer::new(tracer_provider.tracer(service_name)).boxed();
-                    let _ = TRACER_PROVIDER.set(tracer_provider);
-                    Some(telemetry)
-                }
-                Err(err) => {
-                    println!(
-                        "Error setting up OpenTelemetry tracing. OpenTelemetry will not be enabled. {}",
-                        err
-                    );
-                    None
-                }
-            }
+            opentelemetry::global::set_tracer_provider(tracer_provider.clone());
+            let telemetry = OpenTelemetryLayer::new(tracer_provider.tracer(service_name)).boxed();
+            let _ = TRACER_PROVIDER.set(tracer_provider);
+            Some(telemetry)
         }
         Err(err) => {
             println!(
-                "OTLP_TRACES_ENDPOINT was not set. OpenTelemetry tracing will not be enabled. {}",
+                "Error setting up OpenTelemetry tracing. OpenTelemetry will not be enabled. {}",
                 err
             );
             None
@@ -101,56 +122,48 @@ where
     }
 }
 
+// Only a logs-specific endpoint turns log export on: the general OTLP endpoint can be a
+// traces-only receiver.
 fn create_opentelemetry_log_layer(
     service_name: &'static str,
 ) -> Option<OpenTelemetryTracingBridge<SdkLoggerProvider, SdkLogger>> {
-    match std::env::var("OTLP_LOGS_ENDPOINT") {
-        Ok(endpoint) => {
-            let headers = create_otlp_headers();
+    std::env::var_os("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT")?;
+
+    match opentelemetry_otlp::LogExporter::builder()
+        .with_http()
+        .build()
+    {
+        Ok(exporter) => {
             println!("OTLP/HTTP log export enabled");
-            let exporter = opentelemetry_otlp::LogExporter::builder()
-                .with_http()
-                .with_endpoint(endpoint)
-                .with_headers(headers)
+            let logger_provider = SdkLoggerProvider::builder()
+                .with_resource(resource(service_name))
+                .with_batch_exporter(exporter)
                 .build();
-
-            match exporter {
-                Ok(exporter) => {
-                    let resource = Resource::builder().with_service_name(service_name).build();
-                    let logger_provider = SdkLoggerProvider::builder()
-                        .with_resource(resource)
-                        .with_batch_exporter(exporter)
-                        .build();
-                    let layer = OpenTelemetryTracingBridge::new(&logger_provider);
-                    let _ = LOGGER_PROVIDER.set(logger_provider);
-                    Some(layer)
-                }
-                Err(err) => {
-                    println!(
-                        "Error setting up OpenTelemetry logs. OpenTelemetry logs will not be enabled. {}",
-                        err
-                    );
-                    None
-                }
-            }
+            let layer = OpenTelemetryTracingBridge::new(&logger_provider);
+            let _ = LOGGER_PROVIDER.set(logger_provider);
+            Some(layer)
         }
-        Err(_) => None,
+        Err(err) => {
+            println!(
+                "Error setting up OpenTelemetry logs. OpenTelemetry logs will not be enabled. {}",
+                err
+            );
+            None
+        }
     }
-}
-
-fn create_otlp_headers() -> HashMap<String, String> {
-    let mut headers = HashMap::new();
-    if let Ok(token) = std::env::var("OTLP_AUTH_TOKEN") {
-        headers.insert("Authorization".to_string(), format!("Bearer {token}"));
-    }
-    if let Ok(dataset) = std::env::var("AXIOM_DATASET") {
-        headers.insert("X-Axiom-Dataset".to_string(), dataset);
-    }
-    headers
 }
 
 fn create_print_layer() -> Box<dyn Layer<Registry> + Send + Sync> {
-    tracing_subscriber::fmt::layer().pretty().boxed()
+    let format = std::env::var("LOG_FORMAT").expect("LOG_FORMAT must be set to pretty or json");
+    match format.as_str() {
+        "pretty" => tracing_subscriber::fmt::layer().pretty().boxed(),
+        "json" => tracing_subscriber::fmt::layer()
+            .json()
+            .flatten_event(true)
+            .with_span_list(false)
+            .boxed(),
+        other => panic!("LOG_FORMAT must be pretty or json, got {other}"),
+    }
 }
 
 /// Creates an env filter from `RUST_LOG`. If invalid, panics. If empty or unset,
