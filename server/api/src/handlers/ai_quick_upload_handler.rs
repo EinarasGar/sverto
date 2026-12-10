@@ -28,6 +28,7 @@ use crate::{
         AccountsServiceState, AiQuickUploadServiceState, AssetsServiceState, CategoryServiceState,
     },
     view_models::{
+        accounts::base_models::account::IdentifiableAccountViewModel,
         ai::quick_upload::{
             CompleteQuickUploadRequestViewModel, CreateQuickUploadRequestViewModel,
             GetQuickUploadMatchesResponseViewModel, IdentifiableQuickUploadResponseViewModel,
@@ -35,6 +36,8 @@ use crate::{
             QuickUploadMessageRequestViewModel, QuickUploadMessageResponseViewModel,
             QuickUploadResponseViewModel,
         },
+        assets::base_models::asset::IdentifiableAssetViewModel,
+        categories::base_models::category::IdentifiableCategoryViewModel,
         transactions::base_models::metadata_lookup::MetadataLookupTables,
     },
 };
@@ -86,12 +89,70 @@ pub async fn create_quick_upload(
 pub async fn list_quick_uploads(
     AuthenticatedUserId(user_id): AuthenticatedUserId,
     AiQuickUploadServiceState(service): AiQuickUploadServiceState,
+    AssetsServiceState(asset_service): AssetsServiceState,
+    AccountsServiceState(accounts_service): AccountsServiceState,
+    CategoryServiceState(category_service): CategoryServiceState,
 ) -> Result<Json<Vec<IdentifiableQuickUploadResponseViewModel>>, ApiError> {
     let dtos = service
         .get_quick_uploads(user_id, true)
         .await
         .map_err(ApiError::from_anyhow)?;
-    Ok(Json(dtos.into_iter().map_into().collect()))
+
+    let ids = dtos
+        .iter()
+        .map(|dto| {
+            extract_ids_from_proposal(dto.proposal_type.as_ref(), dto.proposal_data.as_ref())
+        })
+        .collect_vec();
+
+    let (assets, accounts, categories) = tokio::try_join!(
+        asset_service.get_assets(
+            ids.iter()
+                .flat_map(|(_, assets, _)| assets.clone())
+                .collect()
+        ),
+        accounts_service.get_accounts(
+            ids.iter()
+                .flat_map(|(accounts, _, _)| accounts.clone())
+                .collect()
+        ),
+        category_service.get_categories(
+            ids.iter()
+                .flat_map(|(_, _, categories)| categories.clone())
+                .collect()
+        ),
+    )?;
+    let assets: Vec<IdentifiableAssetViewModel> = assets.into_iter().map_into().collect();
+    let accounts: Vec<IdentifiableAccountViewModel> = accounts.into_iter().map_into().collect();
+    let categories: Vec<IdentifiableCategoryViewModel> =
+        categories.into_iter().map_into().collect();
+
+    let uploads = dtos
+        .into_iter()
+        .zip(ids)
+        .map(|(dto, (account_ids, asset_ids, category_ids))| {
+            let mut upload: IdentifiableQuickUploadResponseViewModel = dto.into();
+            upload.lookup_tables = QuickUploadLookupTables {
+                assets: assets
+                    .iter()
+                    .filter(|asset| asset_ids.contains(&asset.asset_id.0))
+                    .cloned()
+                    .collect(),
+                accounts: accounts
+                    .iter()
+                    .filter(|account| account_ids.contains(&account.account_id.0))
+                    .cloned()
+                    .collect(),
+                categories: categories
+                    .iter()
+                    .filter(|category| category_ids.contains(&category.id.0))
+                    .cloned()
+                    .collect(),
+            };
+            upload
+        })
+        .collect();
+    Ok(Json(uploads))
 }
 
 #[utoipa::path(

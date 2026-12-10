@@ -34,6 +34,7 @@ enum AppRoute: Hashable {
     case imports
     case importSession(id: String, pickFiles: Bool = false)
     case importItems(sessionId: String)
+    case toReview
 
     var takesFocus: Bool {
         switch self {

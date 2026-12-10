@@ -1,24 +1,7 @@
 import Foundation
 import SvertoCore
 
-nonisolated struct ProposalSummary: Hashable {
-    let description: String
-    let date: String
-    let amount: String?
-    let currency: String?
-}
-
 nonisolated enum ProposalMapper {
-    static func summary(proposalData: String?) -> ProposalSummary? {
-        guard let proposalData, let data = jsonObject(proposalData) else { return nil }
-        return ProposalSummary(
-            description: string(data["description"]) ?? "Receipt",
-            date: string(data["date"]) ?? "",
-            amount: string(data["amount"]),
-            currency: string(data["currency"])
-        )
-    }
-
     static func formState(proposalData: String, lookupTables: String, now: Date = Date()) -> TransactionFormState? {
         guard let data = jsonObject(proposalData) else { return nil }
         let lookups = jsonObject(lookupTables) ?? [:]
@@ -68,7 +51,8 @@ nonisolated enum ProposalMapper {
                 originAssetId: nil,
                 categoryId: childCategoryId,
                 description: description.isBlank ? nil : description,
-                counterparty: nil
+                counterparty: nil,
+                fees: []
             )
             return IdentifiedGroupTransaction(GroupTransactionItem(
                 input: input,

@@ -384,7 +384,7 @@ pub async fn update_individual_transaction(
 
     let list_item = to_list_item_with_id(tx_id.to_string(), &parsed.transaction, &parsed.metadata);
 
-    evict_transaction_caches(infra, &user_id);
+    mark_reviewed(infra, &[tx_id.to_string()], auth_token).await?;
     refresh_transactions(infra, module, auth_token).await;
 
     Ok(list_item)
@@ -445,6 +445,11 @@ pub async fn update_transaction_group(
         reason: "no user_id".into(),
     })?;
 
+    let existing_ids: Vec<String> = input
+        .transactions
+        .iter()
+        .filter_map(|child| child.transaction_id.clone())
+        .collect();
     let body = build_update_group_request_body(input)?;
     let path = format!("/api/users/{user_id}/transactions/groups/{group_id}");
     let resp = infra.put(&path, &body, auth_token).await?;
@@ -452,6 +457,9 @@ pub async fn update_transaction_group(
         return Err(server_error(resp.status, &resp.body));
     }
 
+    if !existing_ids.is_empty() {
+        mark_reviewed(infra, &existing_ids, auth_token).await?;
+    }
     evict_transaction_caches(infra, &user_id);
     refresh_transactions(infra, module, auth_token).await;
     Ok(())
@@ -566,29 +574,20 @@ fn visibility_str(visibility: crate::models::TransactionVisibility) -> &'static 
     }
 }
 
-pub async fn set_transaction_visibility(
+// Saving an edit in the app counts as reviewing it. The server leaves visibility alone on
+// update, so only an edit a person makes in a client does this.
+async fn mark_reviewed(
     infra: &SharedInfra,
-    tx_id: &str,
-    visibility: crate::models::TransactionVisibility,
+    tx_ids: &[String],
     auth_token: Option<&str>,
 ) -> Result<(), ApiError> {
-    let user_id = infra.user_id().ok_or_else(|| ApiError::Parse {
-        reason: "no user_id".into(),
-    })?;
-    let vis = visibility_str(visibility);
-    let body = format!("{{\"visibility\":\"{vis}\"}}");
-    let resp = infra
-        .put(
-            &format!("/api/users/{user_id}/transactions/{tx_id}/visibility"),
-            &body,
-            auth_token,
-        )
-        .await?;
-    if resp.status >= 400 {
-        return Err(server_error(resp.status, &resp.body));
-    }
-    evict_transaction_caches(infra, &user_id);
-    Ok(())
+    set_transactions_visibility(
+        infra,
+        tx_ids,
+        crate::models::TransactionVisibility::Default,
+        auth_token,
+    )
+    .await
 }
 
 pub async fn search_transactions(

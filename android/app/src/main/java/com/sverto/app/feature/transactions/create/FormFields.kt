@@ -251,6 +251,7 @@ fun DescriptionField(
                 .onFocusChanged { focused = it.isFocused },
         singleLine = false,
         minLines = 2,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         shape = MaterialTheme.shapes.large,
         colors =
             OutlinedTextFieldDefaults.colors(

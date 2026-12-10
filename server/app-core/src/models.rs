@@ -371,6 +371,23 @@ pub struct EditableTransaction {
     pub secondary_asset_id: Option<i32>,
     pub secondary_asset_display: Option<String>,
     pub secondary_amount: Option<f64>,
+    pub fees: Vec<TransactionFee>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum TransactionFeeType {
+    Transaction,
+    Exchange,
+    WithholdingTax,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TransactionFee {
+    pub entry_id: Option<i32>,
+    pub account_id: String,
+    pub asset_id: i32,
+    pub amount: f64,
+    pub fee_type: TransactionFeeType,
 }
 
 /// Flat Kotlin-friendly payload for creating an individual transaction.
@@ -394,6 +411,9 @@ pub struct CreateTransactionInput {
     pub category_id: Option<i32>,
     pub description: Option<String>,
     pub counterparty: Option<String>,
+    // The server replaces a transaction's fees with this list, so an edit has to send back the
+    // fees it loaded.
+    pub fees: Vec<TransactionFee>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -432,11 +452,21 @@ pub struct PendingUpload {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
+pub struct QuickUploadSummary {
+    pub description: Option<String>,
+    pub date: Option<String>,
+    pub total: Option<f64>,
+    pub ticker: Option<String>,
+    pub line_count: u32,
+    pub category: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct UnifiedQuickUploadItem {
     pub id: String,
     pub status: String,
     pub proposal_type: Option<String>,
-    pub proposal_data: Option<String>,
+    pub summary: Option<QuickUploadSummary>,
     pub error_message: Option<String>,
     pub thumbnail: Option<Vec<u8>>,
     pub created_at: i64,

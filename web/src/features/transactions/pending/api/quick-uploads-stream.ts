@@ -43,6 +43,11 @@ function projectStreamState(
     source_file_id: sourceFileId,
     created_at: readString(state, "created_at") ?? fallback?.created_at ?? "",
     updated_at: readString(state, "updated_at") ?? fallback?.updated_at ?? "",
+    lookup_tables: fallback?.lookup_tables ?? {
+      accounts: [],
+      assets: [],
+      categories: [],
+    },
     ...(proposalType === undefined ? {} : { proposal_type: proposalType }),
     ...(proposalData === undefined ? {} : { proposal_data: proposalData }),
   }

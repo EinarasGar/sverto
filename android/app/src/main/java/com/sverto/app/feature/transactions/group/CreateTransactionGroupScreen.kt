@@ -85,6 +85,7 @@ import com.sverto.app.feature.transactions.create.DatePickerField
 import com.sverto.app.feature.transactions.create.DescriptionField
 import com.sverto.app.feature.transactions.create.SectionCard
 import com.sverto.app.feature.transactions.create.apiTypeToConfigKey
+import com.sverto.app.feature.transactions.quickupload.DiscardReceiptAction
 import com.sverto.app.feature.transactions.quickupload.LedgerMatchCard
 import uniffi.sverto_core.TransactionListItem
 
@@ -105,6 +106,7 @@ fun CreateTransactionGroupScreen(
     editGroupId: String? = null,
     editGroup: TransactionListItem? = null,
     quickUploadId: String? = null,
+    onDiscardReceipt: ((String) -> Unit)? = null,
     fromSelection: Boolean = false,
     onCorrectionTypeChanged: ((CorrectionTypeChange) -> Unit)? = null,
     viewModel: CreateTransactionGroupViewModel = viewModel(factory = SvertoViewModelFactory),
@@ -210,6 +212,12 @@ fun CreateTransactionGroupScreen(
                             navigationIcon = {
                                 IconButton(onClick = onDiscard) {
                                     Icon(Icons.Default.Close, contentDescription = "Discard")
+                                }
+                            },
+                            actions = {
+                                val receiptId = qUploadId ?: quickUploadId
+                                if (receiptId != null && onDiscardReceipt != null) {
+                                    DiscardReceiptAction(onConfirm = { onDiscardReceipt(receiptId) })
                                 }
                             },
                             colors =
@@ -452,7 +460,7 @@ private fun GroupTransactionRow(
         },
         supportingContent = {
             Text(
-                text = "${item.typeLabel} · ${item.amountDisplay}",
+                text = "${item.typeLabel} · ${item.amountWithUnit}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

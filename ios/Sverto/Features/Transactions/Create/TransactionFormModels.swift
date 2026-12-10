@@ -30,6 +30,7 @@ nonisolated struct TransactionFormState: Hashable, CategorizedForm {
     var originAssetDisplay = ""
     var primaryEntry = EntryFormState()
     var secondaryEntry = EntryFormState()
+    var fees: [TransactionFee] = []
 }
 
 nonisolated enum SubmitState: Hashable {
@@ -59,6 +60,10 @@ nonisolated enum EditableAmount {
         let shortest = String(value)
         guard let decimal = Decimal(string: shortest, locale: Locale(identifier: "en_US_POSIX")) else { return shortest }
         return "\(decimal)"
+    }
+
+    static func string(_ value: Double, sign: AmountSign) -> String {
+        string(sign == .any ? value : abs(value))
     }
 
     static func signed(_ raw: String, sign: AmountSign) -> Double? {

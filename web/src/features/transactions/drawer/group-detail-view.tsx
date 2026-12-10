@@ -7,7 +7,7 @@ import { formatDateStamp } from "@/lib/format"
 import type { TransactionId } from "@/lib/query"
 import { Figure } from "@/components/figure"
 import type { DataTableColumn, DescriptionItem } from "@/components/primitives"
-import { DataTable, DescriptionList, Stack } from "@/components/primitives"
+import { DataTable, DescriptionList, Row, Stack } from "@/components/primitives"
 
 import type { LedgerGroupRow, LedgerTransactionRow } from "../api"
 import { nativeFigureProps } from "../api"
@@ -15,9 +15,13 @@ import { nativeFigureProps } from "../api"
 function GroupFacts({
   group,
   categoryName,
+  onMarkReviewed,
+  isMarkingReviewed,
 }: {
   group: LedgerGroupRow
   categoryName: (category: Category) => string
+  onMarkReviewed: () => void
+  isMarkingReviewed: boolean
 }) {
   const unreviewed = group.children.filter((child) => child.isUnreviewed).length
   const items: DescriptionItem[] = [
@@ -54,9 +58,18 @@ function GroupFacts({
       id: "status",
       term: "Status",
       details: (
-        <span data-slot="badge" data-variant="outline">
-          {`${String(unreviewed)} of ${String(group.childCount)} unreviewed`}
-        </span>
+        <Row gap={2} align="center" wrap>
+          <span data-slot="badge" data-variant="outline">
+            {`${String(unreviewed)} of ${String(group.childCount)} unreviewed`}
+          </span>
+          <Button
+            data-size="xs"
+            disabled={isMarkingReviewed}
+            onClick={onMarkReviewed}
+          >
+            Mark reviewed
+          </Button>
+        </Row>
       ),
     })
   }
@@ -69,12 +82,16 @@ export function GroupDetail({
   onOpenChild,
   onRemoveChild,
   isWriting,
+  onMarkReviewed,
+  isMarkingReviewed,
 }: {
   group: LedgerGroupRow
   categoryName: (category: Category) => string
   onOpenChild?: (transactionId: TransactionId) => void
   onRemoveChild?: (child: LedgerTransactionRow) => void
   isWriting: boolean
+  onMarkReviewed: () => void
+  isMarkingReviewed: boolean
 }) {
   const columns: DataTableColumn<LedgerTransactionRow>[] = [
     {
@@ -128,7 +145,12 @@ export function GroupDetail({
 
   return (
     <Stack gap={6}>
-      <GroupFacts group={group} categoryName={categoryName} />
+      <GroupFacts
+        group={group}
+        categoryName={categoryName}
+        onMarkReviewed={onMarkReviewed}
+        isMarkingReviewed={isMarkingReviewed}
+      />
       <DataTable<LedgerTransactionRow>
         caption="Transactions in this group"
         columns={columns}

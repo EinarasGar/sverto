@@ -121,6 +121,7 @@ final class CreateTransactionViewModel {
         let input = item.input
         editTransactionId = input.transactionId
         typeKey = apiTypeToConfigKey(input.typeKey)
+        let mode = config.entryMode
         formState = TransactionFormState(
             transactionId: input.transactionId,
             date: input.date,
@@ -129,20 +130,24 @@ final class CreateTransactionViewModel {
             categoryId: input.categoryId,
             categoryName: item.categoryName,
             originAssetId: input.originAssetId,
+            originAssetDisplay: item.originAssetDisplay,
             primaryEntry: EntryFormState(
                 entryId: input.primaryEntryId,
                 accountId: input.primaryAccountId,
                 accountName: item.accountName,
                 assetId: input.primaryAssetId,
                 assetDisplay: item.assetDisplay,
-                amount: EditableAmount.string(input.primaryAmount)
+                amount: EditableAmount.string(input.primaryAmount, sign: mode.primarySign)
             ),
             secondaryEntry: EntryFormState(
                 entryId: input.secondaryEntryId,
                 accountId: input.secondaryAccountId,
+                accountName: item.secondaryAccountName,
                 assetId: input.secondaryAssetId,
-                amount: input.secondaryAmount.map(EditableAmount.string) ?? ""
-            )
+                assetDisplay: item.secondaryAssetDisplay,
+                amount: input.secondaryAmount.map { EditableAmount.string($0, sign: mode.secondarySign) } ?? ""
+            ),
+            fees: input.fees
         )
         categories.suggestions.markCommitted(text: input.description ?? "")
     }
@@ -308,7 +313,10 @@ final class CreateTransactionViewModel {
                 amountDisplay: EditableAmount.string(input.primaryAmount),
                 accountName: formState.primaryEntry.accountName,
                 assetDisplay: formState.primaryEntry.assetDisplay,
-                categoryName: formState.categoryName
+                categoryName: formState.categoryName,
+                secondaryAccountName: formState.secondaryEntry.accountName,
+                secondaryAssetDisplay: formState.secondaryEntry.assetDisplay,
+                originAssetDisplay: formState.originAssetDisplay
             )
             submitState = .success
             return
@@ -402,14 +410,16 @@ final class CreateTransactionViewModel {
             originAssetId: state.originAssetId,
             categoryId: state.categoryId,
             description: state.description.isBlank ? nil : state.description,
-            counterparty: state.counterparty.isBlank ? nil : state.counterparty.trimmingCharacters(in: .whitespacesAndNewlines)
+            counterparty: state.counterparty.isBlank ? nil : state.counterparty.trimmingCharacters(in: .whitespacesAndNewlines),
+            fees: state.fees
         )
     }
 }
 
 private extension EditableTransaction {
     func formState(transactionId: String) -> TransactionFormState {
-        TransactionFormState(
+        let mode = TransactionTypeConfig.forKey(apiTypeToConfigKey(typeKey)).entryMode
+        return TransactionFormState(
             transactionId: transactionId,
             date: date,
             description: description,
@@ -424,7 +434,7 @@ private extension EditableTransaction {
                 accountName: primaryAccountName,
                 assetId: primaryAssetId,
                 assetDisplay: primaryAssetDisplay,
-                amount: EditableAmount.string(primaryAmount)
+                amount: EditableAmount.string(primaryAmount, sign: mode.primarySign)
             ),
             secondaryEntry: EntryFormState(
                 entryId: secondaryEntryId,
@@ -432,8 +442,9 @@ private extension EditableTransaction {
                 accountName: secondaryAccountName ?? "",
                 assetId: secondaryAssetId,
                 assetDisplay: secondaryAssetDisplay ?? "",
-                amount: secondaryAmount.map(EditableAmount.string) ?? ""
-            )
+                amount: secondaryAmount.map { EditableAmount.string($0, sign: mode.secondarySign) } ?? ""
+            ),
+            fees: fees
         )
     }
 }

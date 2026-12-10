@@ -21,6 +21,7 @@ function upload(
     status: "proposal_ready",
     proposal_type: "receipt",
     proposal_data: SINGLE,
+    lookup_tables: { accounts: [], assets: [], categories: [] },
     ...overrides,
   }
 }

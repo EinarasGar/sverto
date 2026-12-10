@@ -93,6 +93,13 @@ nonisolated enum EntryMode: Hashable {
         case let .dual(mode): mode.primarySign
         }
     }
+
+    var secondarySign: AmountSign {
+        switch self {
+        case .single: .any
+        case let .dual(mode): mode.secondarySign
+        }
+    }
 }
 
 nonisolated struct TransactionTypeConfig: Hashable {

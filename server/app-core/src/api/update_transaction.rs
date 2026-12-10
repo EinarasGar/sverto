@@ -21,7 +21,7 @@ use shared::view_models::transactions::transaction_types::{
 use shared::view_models::transactions::update_individual_transaction::UpdateIndividualTransactionRequestViewModel;
 use time::OffsetDateTime;
 
-use super::entry_helpers::{entry, secondary_entry};
+use super::entry_helpers::{entry, fees, secondary_entry};
 use crate::api::create_transaction::counterparty;
 use crate::error::ApiError;
 use crate::models::CreateTransactionInput;
@@ -31,7 +31,10 @@ pub fn build_update_request_body(input: CreateTransactionInput) -> Result<String
         reason: format!("invalid date: {e}"),
     })?;
 
-    let base = TransactionBaseWithIdentifiableEntries { date, fees: None };
+    let base = TransactionBaseWithIdentifiableEntries {
+        date,
+        fees: fees(&input.fees)?,
+    };
     let primary_entry = entry(
         input.primary_entry_id,
         &input.primary_account_id,

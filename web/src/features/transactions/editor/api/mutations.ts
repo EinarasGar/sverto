@@ -82,10 +82,17 @@ export function useUpdateTransaction(userId: UserId) {
       queryClient,
       mutationKey: mutationKeys.user(userId).transactions(),
       mutationFn: async (variables) => {
-        const response = await api(
-          TransactionsApiFactory
-        ).updateAnExistingTransaction(variables.transactionId, userId, {
-          transaction: variables.transaction,
+        const transactions = api(TransactionsApiFactory)
+        const response = await transactions.updateAnExistingTransaction(
+          variables.transactionId,
+          userId,
+          { transaction: variables.transaction }
+        )
+        // Saving an edit counts as reviewing it. The server leaves visibility alone on
+        // update, so only an edit a person makes in a client does this.
+        await transactions.setVisibilityForMultipleTransactions(userId, {
+          transaction_ids: [variables.transactionId],
+          visibility: "default",
         })
         return response.data
       },

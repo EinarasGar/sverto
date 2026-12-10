@@ -1,13 +1,9 @@
-Choose what counts in your net worth, and see who sent or received each transfer.
+One place for everything waiting on you, plus a round of fixes.
 
-- Filter the Portfolio: hide accounts, properties or debts, one by one or a whole group at a time. Hidden rows stay visible but dimmed, and the chart and total leave them out. The choice is saved on this device
-- Transfers in and out can name the other side: "Cash in from Jonas", "Cash out to Jonas". Start typing and Sverto suggests names you have used before
-- Statement imports and Myra fill in who sent or received the money when the statement names them
-- Background tasks such as statement imports run more reliably
-- Fixed a crash on iPad when opening a property that had a valuation added the same day
-
-Recently added, in case you missed it:
-
-- API tokens in Settings, and an MCP server so an assistant such as Claude can read and update your ledger
-- On iPad, and on iPhone Duo unfolded, your list stays on screen and the item you open appears beside it
-- Quick upload takes photos, PDFs and other files, and turns a receipt into one transaction per item
+- Receipts and bank payments that need a decision now sit together under "To review" at the top of Transactions. Tap one to decide, or swipe a bank payment to add it or match it to the transaction you already have
+- Receipts in the list show their total, how many items they hold and their main category, and every item shows its currency
+- Discard a receipt you don't need from the bottom of its form
+- Editing a transaction marks it as reviewed, and marking a group as reviewed covers every transaction in it
+- Tap your name at the top of Settings to manage your profile and sign-in
+- The Portfolio filter button shows how many filters are on, without the extra "Filtered view" label
+- Fixed grouping transactions where one side of a transaction could go missing

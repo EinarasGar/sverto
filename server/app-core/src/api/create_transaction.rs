@@ -7,6 +7,7 @@ use shared::view_models::transactions::base_models::category_id::RequiredCategor
 use shared::view_models::transactions::base_models::counterparty::Counterparty;
 use shared::view_models::transactions::base_models::description::Description;
 use shared::view_models::transactions::base_models::transaction_base::TransactionBaseWithEntries;
+use shared::view_models::transactions::base_models::transaction_fee::TransactionFee as FeeViewModel;
 use shared::view_models::transactions::transaction_types::{
     account_fees::AccountFeesInputViewModel,
     asset_balance_transfer::AssetBalanceTransferInputViewModel,
@@ -23,6 +24,7 @@ use shared::view_models::transactions::value_types::Amount;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::entry_helpers::fee_type;
 use crate::error::ApiError;
 use crate::models::CreateTransactionInput;
 
@@ -41,7 +43,20 @@ pub fn build_transaction(
         reason: format!("invalid date: {e}"),
     })?;
 
-    let base = TransactionBaseWithEntries { date, fees: None };
+    let fees = input
+        .fees
+        .iter()
+        .map(|fee| {
+            Ok(FeeViewModel {
+                entry: entry(&fee.account_id, fee.asset_id, fee.amount)?,
+                fee_type: fee_type(fee.fee_type),
+            })
+        })
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    let base = TransactionBaseWithEntries {
+        date,
+        fees: (!fees.is_empty()).then_some(fees),
+    };
 
     let primary_entry = entry(
         &input.primary_account_id,

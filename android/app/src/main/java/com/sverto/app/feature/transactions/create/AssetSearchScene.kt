@@ -1,5 +1,6 @@
 package com.sverto.app.feature.transactions.create
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -72,6 +73,7 @@ fun SharedTransitionScope.AssetSearchScene(
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    BackHandler(onBack = onBack)
 
     Column(
         modifier =

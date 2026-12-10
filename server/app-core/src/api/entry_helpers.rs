@@ -3,11 +3,15 @@ use shared::view_models::accounts::base_models::account_id::RequiredAccountId;
 use shared::view_models::assets::base_models::asset_id::RequiredAssetId;
 use shared::view_models::transactions::base_models::account_asset_entry::IdentifiableAccountAssetEntryViewModel;
 use shared::view_models::transactions::base_models::entry_id::EntryId;
+use shared::view_models::transactions::base_models::transaction_fee::{
+    IdentifiableTransactionFeeViewModel, TransactionFee as FeeViewModel,
+    TransactionFeeType as FeeTypeViewModel,
+};
 use shared::view_models::transactions::value_types::Amount;
 use uuid::Uuid;
 
 use crate::error::ApiError;
-use crate::models::CreateTransactionInput;
+use crate::models::{CreateTransactionInput, TransactionFee, TransactionFeeType};
 
 pub fn secondary_entry(
     input: &CreateTransactionInput,
@@ -25,6 +29,31 @@ pub fn secondary_entry(
         reason: "secondary_amount required for dual-entry transaction".into(),
     })?;
     entry(input.secondary_entry_id, account_id, asset_id, amount)
+}
+
+pub fn fees(
+    fees: &[TransactionFee],
+) -> Result<Option<Vec<IdentifiableTransactionFeeViewModel>>, ApiError> {
+    if fees.is_empty() {
+        return Ok(None);
+    }
+    fees.iter()
+        .map(|fee| {
+            Ok(FeeViewModel {
+                entry: entry(fee.entry_id, &fee.account_id, fee.asset_id, fee.amount)?,
+                fee_type: fee_type(fee.fee_type),
+            })
+        })
+        .collect::<Result<_, _>>()
+        .map(Some)
+}
+
+pub fn fee_type(fee_type: TransactionFeeType) -> FeeTypeViewModel {
+    match fee_type {
+        TransactionFeeType::Transaction => FeeTypeViewModel::Transaction,
+        TransactionFeeType::Exchange => FeeTypeViewModel::Exchange,
+        TransactionFeeType::WithholdingTax => FeeTypeViewModel::WithholdingTax,
+    }
 }
 
 pub fn entry(

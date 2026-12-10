@@ -22,13 +22,8 @@ private struct TransactionDetailContent: View {
     @Environment(ShellState.self) private var shell
     @Environment(TransactionsViewModel.self) private var actions
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var visibility: TransactionVisibility
+    @State private var reviewTaps = 0
     @State private var isDeleteConfirmationPresented = false
-
-    init(detail: TransactionDetailState) {
-        self.detail = detail
-        _visibility = State(initialValue: detail.transaction.visibility)
-    }
 
     private var transaction: TransactionListItem { detail.transaction }
 
@@ -54,7 +49,7 @@ private struct TransactionDetailContent: View {
         .navigationTitle(transaction.typeLabel)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(deleteDialog(.screen))
-        .sensoryFeedback(.success, trigger: visibility)
+        .sensoryFeedback(.success, trigger: reviewTaps)
     }
 
     private var quickActions: some View {
@@ -62,7 +57,7 @@ private struct TransactionDetailContent: View {
             ? AnyLayout(VStackLayout(spacing: 12))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return layout {
-            if visibility == .ghost {
+            if transaction.needsReview {
                 TransactionQuickAction(systemImage: "checkmark.circle", label: "Reviewed", action: markReviewed)
             }
             TransactionQuickAction(systemImage: "pencil", label: "Edit", isPrimary: true, action: edit)
@@ -136,9 +131,10 @@ private struct TransactionDetailContent: View {
     }
 
     private func markReviewed() {
-        visibility = .default
-        let id = transaction.id
-        Task { await actions.markReviewed(id: id) }
+        reviewTaps += 1
+        let ids = transaction.reviewIds
+        shell.markReviewedInCache(ids)
+        Task { await actions.markReviewed(ids: ids) }
     }
 
     private func edit() {

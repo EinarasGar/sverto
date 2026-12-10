@@ -20,10 +20,7 @@ import {
   type HoldingsSortKey,
 } from "./holdings-view"
 import { AwaitFilterRows, NetWorthHero } from "./net-worth-hero"
-import {
-  PortfolioFilterButton,
-  PortfolioFilterChips,
-} from "./portfolio-filter-controls"
+import { PortfolioFilterButton } from "./portfolio-filter-controls"
 import { useHoldingsSummary } from "./use-holdings-summary"
 import { usePortfolioFilter } from "./use-portfolio-filter"
 
@@ -112,7 +109,6 @@ export function PortfolioScreen() {
           filter={{
             excludeAccountIds,
             actions: <PortfolioFilterButton {...filterProps} />,
-            chips: <PortfolioFilterChips {...filterProps} />,
           }}
         />
         <PanelBoundary

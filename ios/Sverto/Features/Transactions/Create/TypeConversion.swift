@@ -8,7 +8,7 @@ nonisolated enum TypeConversion {
         let (primarySource, secondarySource) = assignSlots(sources, from: from.entryMode, to: to.entryMode)
 
         let targetPrimarySign = to.entryMode.primarySign
-        let targetSecondarySign: AmountSign = if case let .dual(mode) = to.entryMode { mode.secondarySign } else { .any }
+        let targetSecondarySign = to.entryMode.secondarySign
 
         var primaryEntry = primarySource?.entryFormState(sign: targetPrimarySign) ?? EntryFormState()
         if primaryEntry.amount.isEmpty { primaryEntry.amount = targetPrimarySign.blankAmount }
@@ -24,7 +24,7 @@ nonisolated enum TypeConversion {
                 primaryEntry.assetDisplay = filled.assetDisplay
             }
             if mode.sharedAmount, primaryEntry.amount.isBlank, let amount = filled.signedAmount {
-                primaryEntry.amount = amountText(amount, sign: targetPrimarySign)
+                primaryEntry.amount = EditableAmount.string(amount, sign: targetPrimarySign)
             }
         }
 
@@ -61,7 +61,7 @@ nonisolated enum TypeConversion {
                 accountName: accountName,
                 assetId: assetId,
                 assetDisplay: assetDisplay,
-                amount: signedAmount.map { amountText($0, sign: sign) } ?? ""
+                amount: signedAmount.map { EditableAmount.string($0, sign: sign) } ?? ""
             )
         }
     }
@@ -122,9 +122,5 @@ nonisolated enum TypeConversion {
         if source.matches(target.primarySign) { return (source, nil) }
         if source.matches(target.secondarySign) { return (nil, source) }
         return (source, nil)
-    }
-
-    private static func amountText(_ value: Double, sign: AmountSign) -> String {
-        EditableAmount.string(sign == .any ? value : abs(value))
     }
 }

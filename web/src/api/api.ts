@@ -1209,13 +1209,13 @@ export type AssetBalanceTransferTransactionWithEntryIdsTypeEnum = typeof AssetBa
  */
 export interface AssetCandidate {
     /**
-     * Currency the asset is priced in. Absent for currencies.
+     * 
      * @type {string}
      * @memberof AssetCandidate
      */
     'currency'?: string | null;
     /**
-     * Exchange the listing trades on. Absent for currencies, crypto and the user\'s own assets.
+     * 
      * @type {string}
      * @memberof AssetCandidate
      */
@@ -6520,6 +6520,12 @@ export interface IdentifiableQuickUploadResponse {
      * @memberof IdentifiableQuickUploadResponse
      */
     'id': string;
+    /**
+     * 
+     * @type {QuickUploadLookupTables}
+     * @memberof IdentifiableQuickUploadResponse
+     */
+    'lookup_tables': QuickUploadLookupTables;
     /**
      * 
      * @type {any}

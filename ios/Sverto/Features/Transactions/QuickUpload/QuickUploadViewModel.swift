@@ -69,9 +69,8 @@ final class QuickUploadViewModel {
                         return QuickUploadUiItem(
                             id: item.id,
                             status: item.status,
-                            thumbnail: item.thumbnail,
                             proposalType: item.proposalType,
-                            proposalSummary: item.proposalSummary,
+                            summary: item.summary,
                             errorMessage: error.friendlyMessage,
                             createdAt: item.createdAt
                         )
@@ -97,9 +96,8 @@ private extension QuickUploadUiItem {
         self.init(
             id: item.id,
             status: QuickUploadStatus(serverStatus: item.status),
-            thumbnail: item.thumbnail,
             proposalType: item.proposalType.flatMap(ProposalType.init(rawValue:)),
-            proposalSummary: ProposalMapper.summary(proposalData: item.proposalData),
+            summary: item.summary,
             errorMessage: item.errorMessage,
             createdAt: item.createdAt
         )

@@ -6,25 +6,11 @@ import com.sverto.app.feature.transactions.group.GroupFormState
 import com.sverto.app.feature.transactions.group.GroupTransactionItem
 import org.json.JSONObject
 import uniffi.sverto_core.CreateTransactionInput
-import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-@Suppress("NewApi")
-fun parseProposalSummary(proposalData: String?): ProposalSummary? {
-    if (proposalData == null) return null
-    return try {
-        val json = JSONObject(proposalData)
-        ProposalSummary(
-            description = json.optString("description", "Receipt"),
-            date = json.optString("date", ""),
-            amount = if (json.has("amount")) json.optString("amount") else null,
-            currency = if (json.has("currency")) json.optString("currency") else null,
-        )
-    } catch (_: Exception) {
-        null
-    }
-}
+// optString turns a JSON null into the text "null".
+private fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key)
 
 @Suppress("NewApi")
 fun proposalToFormState(
@@ -35,7 +21,7 @@ fun proposalToFormState(
     val lookups = JSONObject(lookupTables)
 
     val date =
-        data.optString("date", "").let { dateStr ->
+        data.text("date").let { dateStr ->
             if (dateStr.isNotEmpty()) {
                 try {
                     LocalDate.parse(dateStr).atStartOfDay().toEpochSecond(ZoneOffset.UTC)
@@ -47,17 +33,17 @@ fun proposalToFormState(
             }
         }
 
-    val accountId = data.optString("account_id", "")
+    val accountId = data.text("account_id")
     val accountName = findAccountName(accountId, lookups)
     val assetId = if (data.has("asset_id")) data.optInt("asset_id", 0) else 0
     val assetDisplay = findAssetDisplay(assetId, lookups)
-    val categoryId = if (data.has("category_id")) data.optInt("category_id") else null
+    val categoryId = if (data.isNull("category_id")) null else data.optInt("category_id")
     val categoryName = findCategoryName(categoryId, lookups)
-    val amount = data.optString("amount", "")
+    val amount = data.text("amount")
 
     return TransactionFormState(
         date = date,
-        description = data.optString("description", ""),
+        description = data.text("description"),
         categoryId = categoryId,
         categoryName = categoryName,
         primaryEntry =
@@ -135,7 +121,7 @@ fun proposalToGroupFormState(
     val lookups = JSONObject(lookupTables)
 
     val date =
-        data.optString("date", "").let { dateStr ->
+        data.text("date").let { dateStr ->
             if (dateStr.isNotEmpty()) {
                 try {
                     LocalDate.parse(dateStr).atStartOfDay().toEpochSecond(ZoneOffset.UTC)
@@ -147,7 +133,7 @@ fun proposalToGroupFormState(
             }
         }
 
-    val categoryId = if (data.has("category_id")) data.optInt("category_id") else null
+    val categoryId = if (data.isNull("category_id")) null else data.optInt("category_id")
     val categoryName = findCategoryName(categoryId, lookups)
 
     val txArray = data.optJSONArray("transactions")
@@ -155,11 +141,11 @@ fun proposalToGroupFormState(
     if (txArray != null) {
         for (i in 0 until txArray.length()) {
             val tx = txArray.getJSONObject(i)
-            val accountId = tx.optString("account_id", "")
+            val accountId = tx.text("account_id")
             val assetId = if (tx.has("asset_id")) tx.optInt("asset_id", 0) else 0
-            val txCategoryId = if (tx.has("category_id")) tx.optInt("category_id") else null
-            val amount = tx.optString("amount", "0")
-            val description = tx.optString("description", "")
+            val txCategoryId = if (tx.isNull("category_id")) null else tx.optInt("category_id")
+            val amount = tx.text("amount")
+            val description = tx.text("description")
 
             transactions.add(
                 GroupTransactionItem(
@@ -180,10 +166,10 @@ fun proposalToGroupFormState(
                             categoryId = txCategoryId,
                             description = description.ifBlank { null },
                             counterparty = null,
+                            fees = emptyList(),
                         ),
                     descriptionDisplay = description.ifBlank { "Transaction ${i + 1}" },
                     typeLabel = "Regular Transaction",
-                    amountDisplay = BigDecimal(amount).stripTrailingZeros().toPlainString(),
                     accountName = findAccountName(accountId, lookups),
                     assetDisplay = findAssetDisplay(assetId, lookups),
                     categoryName = findCategoryName(txCategoryId, lookups),
@@ -194,7 +180,7 @@ fun proposalToGroupFormState(
 
     return GroupFormState(
         date = date,
-        description = data.optString("description", ""),
+        description = data.text("description"),
         categoryId = categoryId,
         categoryName = categoryName,
         transactions = transactions,

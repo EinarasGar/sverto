@@ -32,9 +32,8 @@ class QuickUploadViewModel(
                             id = item.id,
                             isLocal = item.status in listOf("queued", "uploading"),
                             status = mapStatus(item.status),
-                            thumbnailBytes = item.thumbnail,
                             proposalType = item.proposalType,
-                            proposalSummary = parseProposalSummary(item.proposalData),
+                            summary = item.summary,
                             errorMessage = item.errorMessage,
                             createdAt = item.createdAt,
                         )

@@ -39,13 +39,4 @@
   [data-slot="portfolio-filter-group-label"] {
     @apply text-xs font-medium text-muted-foreground;
   }
-
-  /* The hidden accounts under the net worth, as the category badges in Settings. */
-  [data-slot="portfolio-filter-chips"] {
-    @apply flex flex-wrap gap-2;
-
-    & [data-slot="badge"] {
-      @apply h-7 gap-1.5 px-2.5;
-    }
-  }
 }

@@ -1,19 +1,15 @@
 package com.sverto.app.feature.portfolio
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -22,8 +18,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -59,49 +53,6 @@ fun PortfolioFilterButton(
             FilledIconButton(onClick = onClick) { Icon(Icons.Outlined.Tune, contentDescription = description) }
         } else {
             FilledTonalIconButton(onClick = onClick) { Icon(Icons.Outlined.Tune, contentDescription = description) }
-        }
-    }
-}
-
-@Composable
-fun PortfolioFilterChips(
-    groups: List<PortfolioFilterGroup>,
-    onShow: (accountIds: List<String>) -> Unit,
-) {
-    val haptics = LocalHapticFeedback.current
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        groups.forEach { group ->
-            val hiddenRows = group.rows.filter { it.hidden }
-            val chips =
-                if (hiddenRows.size == group.rows.size) {
-                    listOf(Triple("${group.kind.label()} hidden", group.kind.label(), hiddenRows.map { it.accountId }))
-                } else {
-                    hiddenRows.map { Triple(it.name, it.name, listOf(it.accountId)) }
-                }
-            chips.forEach { (label, name, accountIds) ->
-                InputChip(
-                    selected = false,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
-                        onShow(accountIds)
-                    },
-                    label = { Text(label, maxLines = 1) },
-                    trailingIcon = {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Show $name",
-                            modifier = Modifier.size(InputChipDefaults.AvatarSize),
-                        )
-                    },
-                )
-            }
         }
     }
 }

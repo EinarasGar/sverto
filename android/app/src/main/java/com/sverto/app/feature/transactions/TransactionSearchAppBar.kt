@@ -33,12 +33,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -102,10 +106,19 @@ fun TransactionSearchAppBar(
     }
 
     val inputField: @Composable () -> Unit = {
+        // The expanded search bar focuses its input every time it is shown. Coming back from a
+        // result shows it without an expand animation, and must not bring the keyboard up again.
+        var focusable by remember { mutableStateOf(searchBarState.isAnimating) }
+        LaunchedEffect(Unit) {
+            withFrameNanos {}
+            focusable = true
+        }
         SearchBarDefaults.InputField(
             textFieldState = textFieldState,
             searchBarState = searchBarState,
-            modifier = if (compact) Modifier else Modifier.fillMaxWidth(),
+            modifier =
+                (if (compact) Modifier else Modifier.fillMaxWidth())
+                    .focusProperties { canFocus = focusable },
             onSearch = {},
             placeholder = { Text("Search transactions") },
             leadingIcon = {

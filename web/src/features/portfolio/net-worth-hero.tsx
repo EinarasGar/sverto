@@ -22,7 +22,6 @@ import { usePropertiesSuspense } from "@/features/properties/api"
 export interface NetWorthFilter {
   excludeAccountIds: readonly string[] | null
   actions: ReactNode
-  chips: ReactNode
 }
 
 function NetWorthChart({
@@ -48,17 +47,15 @@ function NetWorthChart({
     excludeAccountIds,
   })
 
-  // The label names the ids this figure was fetched for, which trail the tables while
-  // the new history loads. With every account left out there is nothing to plot: £0.
+  // With every account left out there is nothing to plot: £0.
   const filtered = excludeAccountIds.length > 0
   return (
     <HeroChart
       data={historyChartPoints(series)}
       currency={currency}
-      label={filtered ? "Filtered view" : "Net worth"}
+      label="Net worth"
       value={filtered && series.points.length === 0 ? 0 : undefined}
       actions={filter?.actions}
-      summary={filter?.chips}
       size={size}
       period={period}
       onPeriodChange={onPeriodChange}
@@ -99,7 +96,6 @@ export function NetWorthHero({
 
   const frame = {
     actions: filter?.actions,
-    controls: filter?.chips,
     period,
     onPeriodChange: changePeriod,
   }

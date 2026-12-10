@@ -88,8 +88,6 @@ fun PortfolioChart(
     selectedPeriod: TimePeriod? = null,
     onPeriodSelect: ((TimePeriod) -> Unit)? = null,
     headerTrailing: (@Composable () -> Unit)? = null,
-    caption: String? = null,
-    belowHeader: (@Composable () -> Unit)? = null,
     showPeriodSelector: Boolean = true,
     changeSuffix: String = "",
     markers: List<ChartPoint> = emptyList(),
@@ -165,10 +163,7 @@ fun PortfolioChart(
             verticalAlignment = Alignment.Top,
         ) {
             Column(Modifier.weight(1f)) {
-                ChartHeadlineValue(
-                    text = formatAmount(currentValue, false),
-                    caption = caption,
-                )
+                ChartHeadlineValue(formatAmount(currentValue, false))
                 val changeText = formatAmount(changeAmount, true)
                 val pctText = String.format(Locale.US, "%.2f", changePercent)
                 val pctSign = if (isPositive) "+" else ""
@@ -192,7 +187,6 @@ fun PortfolioChart(
             }
             headerTrailing?.invoke()
         }
-        belowHeader?.invoke()
         Spacer(Modifier.height(16.dp))
 
         key(activePeriod) {
@@ -267,8 +261,6 @@ fun PortfolioChartPlaceholder(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     headerTrailing: (@Composable () -> Unit)? = null,
-    caption: String? = null,
-    belowHeader: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -276,14 +268,10 @@ fun PortfolioChartPlaceholder(
             verticalAlignment = Alignment.Top,
         ) {
             Column(Modifier.weight(1f)) {
-                ChartHeadlineValue(
-                    text = Money.format(value, currencyTicker),
-                    caption = caption,
-                )
+                ChartHeadlineValue(Money.format(value, currencyTicker))
             }
             headerTrailing?.invoke()
         }
-        belowHeader?.invoke()
         Spacer(Modifier.height(16.dp))
         Box(
             modifier =
@@ -314,10 +302,7 @@ fun PortfolioChartPlaceholder(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChartHeadlineValue(
-    text: String,
-    caption: String?,
-) {
+private fun ChartHeadlineValue(text: String) {
     var lastText by remember { mutableStateOf(text) }
     val displacement = remember { Animatable(0f) }
     val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
@@ -329,13 +314,6 @@ private fun ChartHeadlineValue(
         displacement.animateTo(0f, spatialSpec)
     }
 
-    if (caption != null) {
-        Text(
-            text = caption,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
     Text(
         text = text,
         style = MaterialTheme.typography.headlineLarge,

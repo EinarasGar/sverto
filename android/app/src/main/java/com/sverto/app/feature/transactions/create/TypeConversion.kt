@@ -143,7 +143,7 @@ private fun EntryFormState.toSource(sign: AmountSign): SourceEntry =
         signedAmount = signedOrNull(amount, sign),
     )
 
-private fun primarySignOf(mode: EntryMode): AmountSign =
+internal fun primarySignOf(mode: EntryMode): AmountSign =
     when (mode) {
         is EntryMode.Single -> mode.amountSign
         is EntryMode.Dual -> mode.primarySign
@@ -161,7 +161,7 @@ private fun signedOrNull(
     }
 }
 
-private fun amountText(
+internal fun amountText(
     value: Double,
     sign: AmountSign,
 ): String {

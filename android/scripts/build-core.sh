@@ -12,6 +12,9 @@ BINDINGS="$REPO_ROOT/android/app/src/main/java"
 # can ship rustup elsewhere (Homebrew), so fall back to whatever cargo is on PATH.
 CARGO="${CARGO_HOME:-$HOME/.cargo}/bin/cargo"
 [ -x "$CARGO" ] || CARGO="$(command -v cargo)" || { echo "cargo not found" >&2; exit 127; }
+# The bindings generator is a host build. Plain `cc` links it against the Command Line Tools SDK,
+# which can be newer than the selected Xcode's linker can read; aws-lc-sys then fails to link.
+[ "$(uname -s)" != Darwin ] || export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
 
 ABIS=("$@")
 [ ${#ABIS[@]} -gt 0 ] || ABIS=(arm64-v8a armeabi-v7a x86_64 x86)

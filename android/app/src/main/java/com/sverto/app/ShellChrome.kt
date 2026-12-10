@@ -34,6 +34,7 @@ import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -90,6 +91,7 @@ internal fun ShellRail(
 @Composable
 internal fun ShellTopBar(
     route: String?,
+    containerColor: Color,
     showMenu: Boolean,
     onMenu: () -> Unit,
     onAssetClick: (Int) -> Unit,
@@ -158,9 +160,7 @@ internal fun ShellTopBar(
             )
         },
         colors =
-            TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            ),
+            TopAppBarDefaults.topAppBarColors(containerColor = containerColor),
     )
 }
 

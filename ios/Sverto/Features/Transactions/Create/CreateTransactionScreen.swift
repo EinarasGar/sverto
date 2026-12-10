@@ -84,8 +84,9 @@ private struct CreateTransactionForm: View {
                         case let .dual(mode):
                             DualEntrySections(mode: mode, model: model, presentation: presentation, focus: $focusedField)
                         }
-                        if correctionUploadId != nil {
+                        if let correctionUploadId {
                             CorrectionInput(state: model.correction.state, focus: $focusedField, onSend: model.sendCorrection)
+                            DiscardReceiptSection(uploadId: correctionUploadId)
                         }
                     }
                     .disabled(!model.canEdit)
@@ -165,6 +166,10 @@ private struct CreateTransactionForm: View {
                 followCorrectionTypeChange(change)
             }
             .sensoryFeedback(.success, trigger: model.submitState == .success)
+            // A dismissed sheet hands focus back to the field that had it, which reopens the keyboard.
+            .onChange(of: presentation.isSheetPresented) { _, presented in
+                if presented { focusedField = nil }
+            }
             .sheet(item: $presentation.accountTarget) { target in
                 AccountPickerSheet(accounts: model.accounts, selectedAccountId: selectedAccountId(for: target)) { account in
                     switch target {
@@ -245,6 +250,7 @@ private struct CreateTransactionForm: View {
             shell.pendingGroupTransaction = model.groupResult
         case let .edit(transactionId):
             if let updated = model.submittedTransaction {
+                shell.markReviewedInCache([transactionId])
                 let isInGroup = shell.transactionCache[transactionId]?.isInGroup ?? false
                 shell.transactionCache[transactionId] = TransactionDetailState(transaction: updated, isInGroup: isInGroup)
             }

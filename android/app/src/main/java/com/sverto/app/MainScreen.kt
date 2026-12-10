@@ -13,6 +13,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -123,15 +124,19 @@ import com.sverto.app.feature.transactions.TransactionDetailScreen
 import com.sverto.app.feature.transactions.TransactionsViewModel
 import com.sverto.app.feature.transactions.create.CreateTransactionScreen
 import com.sverto.app.feature.transactions.create.CreateTransactionViewModel
-import com.sverto.app.feature.transactions.create.GroupEditDisplayData
 import com.sverto.app.feature.transactions.create.apiTypeToConfigKey
 import com.sverto.app.feature.transactions.group.CreateTransactionGroupScreen
 import com.sverto.app.feature.transactions.group.CreateTransactionGroupViewModel
 import com.sverto.app.feature.transactions.group.GroupTransactionItem
+import com.sverto.app.feature.transactions.held.HeldTransactionsViewModel
 import com.sverto.app.feature.transactions.quickupload.PreparedQuickUpload
 import com.sverto.app.feature.transactions.quickupload.QuickUploadUiItem
 import com.sverto.app.feature.transactions.quickupload.QuickUploadViewModel
 import com.sverto.app.feature.transactions.quickupload.prepareQuickUpload
+import com.sverto.app.feature.transactions.review.REVIEW_BAND_KEY
+import com.sverto.app.feature.transactions.review.ToReviewScreen
+import com.sverto.app.feature.transactions.reviewIds
+import com.sverto.app.feature.transactions.reviewed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -153,6 +158,7 @@ private const val ACCOUNT_TRANSACTIONS_ROUTE = "accountTransactions/{accountId}"
 private const val ASSET_TRANSACTIONS_ROUTE =
     "assetTransactions/{assetId}?accountId={accountId}&accountName={accountName}&title={title}"
 private const val ADD_ACCOUNT_ROUTE = "addAccount"
+internal const val TO_REVIEW_ROUTE = "toReview"
 private const val EDIT_ACCOUNT_ROUTE = "editAccount/{accountId}"
 private const val ADD_PROPERTY_ROUTE = "addProperty"
 private const val PROPERTY_DETAIL_ROUTE = "property/{propertyId}/{assetId}"
@@ -249,6 +255,17 @@ fun MainScreen(
     val transactionSearchListState = rememberLazyListState()
     val transactionsListState = rememberLazyListState()
     val accountsScrollState = rememberScrollState()
+    val reviewBandAtTop by remember {
+        derivedStateOf {
+            transactionsListState.layoutInfo.visibleItemsInfo
+                .firstOrNull()
+                ?.key == REVIEW_BAND_KEY
+        }
+    }
+    val transactionsTopBarColor by animateColorAsState(
+        targetValue = if (reviewBandAtTop) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        label = "transactionsTopBarColor",
+    )
 
     val transactionCache = remember { mutableMapOf<String, TransactionDetailState>() }
     val pendingGroupTransaction = remember { mutableStateOf<GroupTransactionItem?>(null) }
@@ -496,6 +513,12 @@ fun MainScreen(
                             topBar = {
                                 ShellTopBar(
                                     route = listPaneTab.route,
+                                    containerColor =
+                                        if (listPaneTab == TopLevelRoute.Transactions) {
+                                            transactionsTopBarColor
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainer
+                                        },
                                     showMenu = false,
                                     onMenu = {},
                                     onAssetClick = {},
@@ -557,6 +580,12 @@ fun MainScreen(
                                 ) {
                                     ShellTopBar(
                                         route = currentRoute,
+                                        containerColor =
+                                            if (currentRoute == TopLevelRoute.Transactions.route) {
+                                                transactionsTopBarColor
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainer
+                                            },
                                         showMenu = isAiChatTab,
                                         onMenu = { scope.launch { drawerState.open() } },
                                         onAssetClick = { id -> navController.navigate("assetOverview/$id?userAsset=false") },
@@ -754,6 +783,17 @@ private fun MainNavGraph(
                         .consumeWindowInsets(innerPadding),
             )
         }
+        composable(TO_REVIEW_ROUTE) {
+            val transactionsEntry = remember(it) { navController.getBackStackEntry(TopLevelRoute.Transactions.route) }
+            ToReviewScreen(
+                quickUploadItems = quickUploadItems,
+                heldTransactionsViewModel = viewModel<HeldTransactionsViewModel>(transactionsEntry, factory = SvertoViewModelFactory),
+                onBack = { navController.popBackStack() },
+                onOpenUpload = { item -> navController.navigate(quickUploadFormRoute(item)) },
+                onRetryUpload = onQuickUploadRetry,
+                onDismissUpload = onQuickUploadDismiss,
+            )
+        }
         composable(ADD_ACCOUNT_ROUTE) {
             AddAccountScreen(
                 onBack = { navController.popBackStack() },
@@ -886,7 +926,8 @@ private fun MainNavGraph(
             arguments = listOf(navArgument("txId") { type = NavType.StringType }),
         ) { backStackEntry ->
             val txId = backStackEntry.arguments?.getString("txId")
-            val detailState = txId?.let { transactionCache[it] }
+            var cachedState by remember(txId) { mutableStateOf(txId?.let { transactionCache[it] }) }
+            val detailState = cachedState
             if (detailState != null) {
                 TransactionDetailScreen(
                     transaction = detailState.transaction,
@@ -920,7 +961,12 @@ private fun MainNavGraph(
                         navController.popBackStack()
                     },
                     onMarkReviewed = {
-                        transactionsViewModel?.markReviewed(detailState.transaction.id)
+                        val ids = detailState.transaction.reviewIds
+                        transactionCache.replaceAll { _, cached ->
+                            cached.copy(transaction = cached.transaction.reviewed(ids))
+                        }
+                        cachedState = transactionCache[txId]
+                        transactionsViewModel?.markReviewed(ids)
                     },
                     onChildClick = { child -> onNavigateToDetail(child, true) },
                     sharedTransitionScope = sharedScope,
@@ -946,6 +992,10 @@ private fun MainNavGraph(
                 typeKey = typeKey,
                 quickUploadId = quickUploadId,
                 onDiscard = { navController.popBackStack() },
+                onDiscardReceipt = { id ->
+                    onQuickUploadDismiss(id)
+                    navController.popBackStack()
+                },
                 aiFeaturesGate = aiFeaturesGate,
                 onSuccess = { _ ->
                     transactionsViewModel?.refresh()
@@ -983,6 +1033,9 @@ private fun MainNavGraph(
                 aiFeaturesGate = aiFeaturesGate,
                 onSuccess = { updatedTransaction ->
                     updatedTransaction?.let { updated ->
+                        transactionCache.replaceAll { _, cached ->
+                            cached.copy(transaction = cached.transaction.reviewed(listOf(txId)))
+                        }
                         val existingState = transactionCache[txId]
                         transactionCache[txId] =
                             TransactionDetailState(
@@ -1048,6 +1101,10 @@ private fun MainNavGraph(
                 quickUploadId = quickUploadId,
                 fromSelection = fromSelection,
                 onDiscard = { navController.popBackStack() },
+                onDiscardReceipt = { id ->
+                    onQuickUploadDismiss(id)
+                    navController.popBackStack()
+                },
                 aiFeaturesGate = aiFeaturesGate,
                 onSuccess = {
                     transactionsViewModel?.clearSelection()
@@ -1107,7 +1164,8 @@ private fun MainNavGraph(
                 onSuccess = {
                     transactionCache.remove(groupId)
                     transactionsViewModel?.refresh()
-                    navController.popBackStack()
+                    // The detail underneath renders from the cache entry that was just dropped.
+                    navController.popBackStack(TRANSACTION_DETAIL_ROUTE, inclusive = true)
                 },
                 onAddTransaction = { typeKey ->
                     navController.navigate("groupAddTransaction/$typeKey")
@@ -1162,14 +1220,7 @@ private fun MainNavGraph(
 
             if (item != null) {
                 val vm: CreateTransactionViewModel = viewModel(factory = SvertoViewModelFactory)
-                vm.initForGroupEdit(
-                    item.input,
-                    GroupEditDisplayData(
-                        categoryName = item.categoryName,
-                        primaryAccountName = item.accountName,
-                        primaryAssetDisplay = item.assetDisplay,
-                    ),
-                )
+                vm.initForGroupEdit(item)
 
                 CreateTransactionScreen(
                     typeKey = typeKey,

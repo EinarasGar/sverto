@@ -1,13 +1,14 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use crate::api::{quick_upload, quick_upload_merge};
 use crate::error::{server_error, ApiError};
 use crate::models::{
-    QuickUploadDetail, QuickUploadReceipt, QuickUploadsState, TransactionCandidate,
-    UnifiedQuickUploadItem,
+    QuickUploadDetail, QuickUploadReceipt, QuickUploadSummary, QuickUploadsState,
+    TransactionCandidate, UnifiedQuickUploadItem,
 };
+use shared::view_models::ai::quick_upload::QuickUploadLookupTables;
 
 use super::infra::SharedInfra;
 use super::sse;
@@ -251,7 +252,7 @@ pub async fn fetch_and_update(
             id: item.local_id.clone(),
             status: item.status.clone(),
             proposal_type: None,
-            proposal_data: None,
+            summary: None,
             error_message: item.error_message.clone(),
             thumbnail: item.thumbnail.clone(),
             created_at: item.created_at,
@@ -264,7 +265,10 @@ pub async fn fetch_and_update(
             id: item.id.clone(),
             status: item.status.clone(),
             proposal_type: item.proposal_type.clone(),
-            proposal_data: item.proposal_data.as_ref().map(|v| v.to_string()),
+            summary: item
+                .proposal_data
+                .as_ref()
+                .map(|proposal| summary(proposal, &item.lookup_tables)),
             error_message: None,
             thumbnail: None,
             created_at: parse_rfc3339_to_epoch(&item.created_at).unwrap_or(0),
@@ -718,7 +722,7 @@ fn refresh_local_state(infra: &SharedInfra, module: &Mutex<QuickUploadsModule>) 
             id: item.local_id.clone(),
             status: item.status.clone(),
             proposal_type: None,
-            proposal_data: None,
+            summary: None,
             error_message: item.error_message.clone(),
             thumbnail: item.thumbnail.clone(),
             created_at: item.created_at,
@@ -743,6 +747,75 @@ struct ServerQuickUploadItem {
     #[serde(default)]
     proposal_data: Option<serde_json::Value>,
     created_at: String,
+    #[serde(default)]
+    lookup_tables: QuickUploadLookupTables,
+}
+
+fn summary(proposal: &serde_json::Value, lookups: &QuickUploadLookupTables) -> QuickUploadSummary {
+    let lines = match proposal["transactions"].as_array() {
+        Some(lines) if !lines.is_empty() => lines.iter().collect(),
+        _ => vec![proposal],
+    };
+
+    let amounts: Option<Vec<f64>> = lines
+        .iter()
+        .map(|line| match &line["amount"] {
+            serde_json::Value::String(text) => text.trim().parse().ok(),
+            amount => amount.as_f64(),
+        })
+        .collect();
+    let asset_ids: HashSet<Option<i64>> =
+        lines.iter().map(|line| line["asset_id"].as_i64()).collect();
+    let one_asset = asset_ids.len() == 1;
+    let asset_id = asset_ids.into_iter().next().flatten().filter(|_| one_asset);
+
+    let mut line_counts: HashMap<i64, usize> = HashMap::new();
+    let mut category_id = None;
+    for line in &lines {
+        let Some(id) = line["category_id"]
+            .as_i64()
+            .or_else(|| proposal["category_id"].as_i64())
+        else {
+            continue;
+        };
+        let count = line_counts.entry(id).or_default();
+        *count += 1;
+        if category_id.is_none_or(|(_, most)| *count > most) {
+            category_id = Some((id, *count));
+        }
+    }
+
+    let text = |value: &serde_json::Value| {
+        value
+            .as_str()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string)
+    };
+
+    QuickUploadSummary {
+        description: text(&proposal["description"]),
+        date: text(&proposal["date"]),
+        // Amounts in different assets do not add up to anything.
+        total: amounts
+            .filter(|_| one_asset)
+            .map(|amounts| amounts.iter().sum()),
+        ticker: asset_id.and_then(|id| {
+            lookups
+                .assets
+                .iter()
+                .find(|asset| i64::from(asset.asset_id.0) == id)
+                .map(|asset| asset.asset.ticker.clone().into_inner())
+        }),
+        line_count: lines.len() as u32,
+        category: category_id.and_then(|(id, _)| {
+            lookups
+                .categories
+                .iter()
+                .find(|category| i64::from(category.id.0) == id)
+                .map(|category| category.category.category.clone().into_inner())
+        }),
+    }
 }
 
 #[derive(serde::Deserialize)]

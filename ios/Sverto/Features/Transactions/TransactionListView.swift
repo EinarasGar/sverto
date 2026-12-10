@@ -7,11 +7,9 @@ struct TransactionListView: View {
     let held: HeldTransactionsViewModel
     let highlightedId: String?
     let onTransactionTap: (TransactionListItem) -> Void
-    let onQuickUploadTap: (QuickUploadUiItem) -> Void
 
     private static let loadMoreBuffer = 3
-    private static let quickUploadsAnchor = "quick_uploads"
-    private static let heldAnchor = "held_transactions"
+    private static let reviewRows = 3
 
     private var loadMoreTriggerIds: Set<String> {
         Set(model.state.items.suffix(Self.loadMoreBuffer).map(\.id))
@@ -20,13 +18,10 @@ struct TransactionListView: View {
     var body: some View {
         ScrollViewReader { proxy in
             List {
-                if !quickUploads.items.isEmpty {
-                    quickUploadsSection
+                if !reviewItems.isEmpty {
+                    ReviewSection(items: reviewItems, limit: Self.reviewRows)
                 }
-                if !held.items.isEmpty {
-                    heldSection
-                }
-                if model.state.items.isEmpty, held.items.isEmpty {
+                if model.state.items.isEmpty, reviewItems.isEmpty {
                     emptySection
                 } else {
                     TransactionDaySections(
@@ -43,6 +38,7 @@ struct TransactionListView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .modifier(ReviewPresentations())
             .keepsRootScrollOffset()
             .refreshable {
                 async let transactions: Void = model.refresh()
@@ -50,32 +46,15 @@ struct TransactionListView: View {
                 async let heldRows: Void = held.load()
                 _ = await (transactions, uploads, heldRows)
             }
-            .onChange(of: quickUploads.items.count + held.items.count) { oldCount, newCount in
+            .onChange(of: reviewItems.count) { oldCount, newCount in
                 guard newCount > oldCount else { return }
-                let anchor = quickUploads.items.isEmpty ? Self.heldAnchor : Self.quickUploadsAnchor
-                withAnimation { proxy.scrollTo(anchor, anchor: .top) }
+                withAnimation { proxy.scrollTo(ReviewSection.anchor, anchor: .top) }
             }
         }
     }
 
-    private var quickUploadsSection: some View {
-        Section {
-            QuickUploadsSection(viewModel: quickUploads, onItemTap: onQuickUploadTap)
-                .id(Self.quickUploadsAnchor)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-        }
-    }
-
-    private var heldSection: some View {
-        Section {
-            HeldTransactionsSection(model: held)
-                .id(Self.heldAnchor)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-        }
+    private var reviewItems: [ReviewItem] {
+        ReviewItem.list(uploads: quickUploads.items, held: held.items)
     }
 
     private var emptySection: some View {

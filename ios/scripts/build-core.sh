@@ -77,7 +77,9 @@ fi
 echo "Generating Swift bindings"
 rm -rf "$STAGING"
 mkdir -p "$STAGING/Headers" "$SWIFT_OUT"
-(cd "$SERVER_DIR" && "$CARGO" run --release -p sverto-core --bin uniffi-bindgen-swift -- \
+# The bindings generator is a host build. Plain `cc` links it against the Command Line Tools SDK,
+# which can be newer than the selected Xcode's linker can read; aws-lc-sys then fails to link.
+(cd "$SERVER_DIR" && SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" "$CARGO" run --release -p sverto-core --bin uniffi-bindgen-swift -- \
   --swift-sources --headers --modulemap \
   --module-name SvertoCoreFFI --modulemap-filename module.modulemap \
   --link-frameworks Security --link-frameworks CoreFoundation \

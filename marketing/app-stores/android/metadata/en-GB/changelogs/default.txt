@@ -1,6 +1,7 @@
-Choose what counts in your net worth, and see who sent or received each transfer.
+One place for everything waiting on you, plus a round of fixes.
 
-• Filter the Portfolio: hide accounts, properties or debts. Hidden rows stay dimmed and the chart and total leave them out
-• Transfers can name the other side, such as "Cash in from Jonas", with suggestions as you type. Imports and Myra fill it in too
-• More reliable statement imports
-• Recently added: API tokens and an MCP server for AI assistants, tablet and foldable layouts
+• Receipts and bank payments to check now sit under "To review" at the top of Transactions. Tap one to decide
+• Receipts show their total, item count and main category
+• Discard a receipt from its form
+• Editing a transaction marks it reviewed; reviewing a group covers all of it
+• Fixed grouping, the back gesture in asset search, and the keyboard reopening after picking an asset or category

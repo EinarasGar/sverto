@@ -124,17 +124,9 @@ fun PortfolioScreen(
                                 tp to period.points.map { ChartPoint(it.timestamp, it.value) }
                             }.toMap()
 
-                    val filtered = state.hiddenCount > 0u
                     val headerTrailing: (@Composable () -> Unit)? =
                         if (state.filterGroups.isNotEmpty()) {
                             { PortfolioFilterButton(state.hiddenCount.toInt(), onClick = { showFilters = true }) }
-                        } else {
-                            null
-                        }
-                    val caption = if (filtered) "Filtered view" else null
-                    val belowHeader: (@Composable () -> Unit)? =
-                        if (filtered) {
-                            { PortfolioFilterChips(state.filterGroups, onShow = { viewModel.setHidden(it, hidden = false) }) }
                         } else {
                             null
                         }
@@ -145,8 +137,6 @@ fun PortfolioScreen(
                             selectedPeriod = chartPeriod,
                             onPeriodSelect = { chartPeriod = it },
                             headerTrailing = headerTrailing,
-                            caption = caption,
-                            belowHeader = belowHeader,
                         )
                     } else if (state.holdings.isNotEmpty() || state.liabilities.isNotEmpty()) {
                         PortfolioChartPlaceholder(
@@ -155,8 +145,6 @@ fun PortfolioScreen(
                             unavailable = state.chartUnavailable,
                             onRetry = viewModel::refresh,
                             headerTrailing = headerTrailing,
-                            caption = caption,
-                            belowHeader = belowHeader,
                         )
                     }
                 }

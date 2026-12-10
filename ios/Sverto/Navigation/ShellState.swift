@@ -15,6 +15,9 @@ nonisolated struct GroupTransactionItem: Hashable {
     var accountName: String
     var assetDisplay: String
     var categoryName: String = ""
+    var secondaryAccountName: String = ""
+    var secondaryAssetDisplay: String = ""
+    var originAssetDisplay: String = ""
 }
 
 nonisolated struct PendingBindingChoice: Equatable {
@@ -87,6 +90,12 @@ final class ShellState {
     func showTransactionDetail(_ transaction: TransactionListItem, isInGroup: Bool) {
         transactionCache[transaction.id] = TransactionDetailState(transaction: transaction, isInGroup: isInGroup)
         push(.transactionDetail(id: transaction.id))
+    }
+
+    func markReviewedInCache(_ ids: [String]) {
+        transactionCache = transactionCache.mapValues { state in
+            TransactionDetailState(transaction: state.transaction.reviewed(ids), isInGroup: state.isInGroup)
+        }
     }
 
     // At compact width the path is empty whenever a tab root is visible, so this equals push there;

@@ -241,6 +241,7 @@ pub async fn set_property_purchase_date(
             category_id: editable.category_id,
             description: Some(editable.description),
             counterparty: Some(editable.counterparty),
+            fees: editable.fees,
         },
         auth_token,
     )

@@ -28,4 +28,8 @@ final class FormPresentation {
     var assetTarget: AssetSearchTarget?
     var isCategorySearchPresented = false
     var isTypePickerPresented = false
+
+    var isSheetPresented: Bool {
+        accountTarget != nil || assetTarget != nil || isCategorySearchPresented || isTypePickerPresented
+    }
 }

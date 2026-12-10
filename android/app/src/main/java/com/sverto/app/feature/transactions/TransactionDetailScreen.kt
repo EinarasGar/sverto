@@ -88,7 +88,6 @@ fun TransactionDetailScreen(
 ) {
     with(sharedTransitionScope) {
         var showDeleteConfirmation by remember { mutableStateOf(false) }
-        var visibility by remember(transaction.id) { mutableStateOf(transaction.visibility) }
         val haptics = LocalHapticFeedback.current
         val quickActionLabel = if (isInGroup) "Ungroup" else "Group"
 
@@ -171,9 +170,8 @@ fun TransactionDetailScreen(
                         onGroup = {},
                         onShare = {},
                         onDelete = { showDeleteConfirmation = true },
-                        showReviewed = visibility == TransactionVisibility.GHOST,
+                        showReviewed = transaction.needsReview,
                         onReviewed = {
-                            visibility = TransactionVisibility.DEFAULT
                             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                             onMarkReviewed()
                         },

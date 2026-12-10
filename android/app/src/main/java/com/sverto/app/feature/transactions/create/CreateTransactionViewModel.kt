@@ -36,7 +36,6 @@ import uniffi.sverto_core.EditableTransaction
 import uniffi.sverto_core.QuickUploadReceipt
 import uniffi.sverto_core.QuickUploadReceiptLine
 import uniffi.sverto_core.TransactionListItem
-import java.math.BigDecimal
 import kotlin.math.abs
 
 private const val TAG = "CreateTransactionVM"
@@ -207,7 +206,7 @@ class CreateTransactionViewModel(
                 _formState.value =
                     TransactionFormState(
                         date = System.currentTimeMillis() / 1000,
-                        primaryEntry = EntryFormState(amount = primarySign(config).blankAmount),
+                        primaryEntry = EntryFormState(amount = primarySignOf(config.entryMode).blankAmount),
                     )
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -247,44 +246,14 @@ class CreateTransactionViewModel(
         }
     }
 
-    fun initForGroupEdit(
-        existingInput: CreateTransactionInput,
-        displayData: GroupEditDisplayData,
-    ) {
+    fun initForGroupEdit(item: GroupTransactionItem) {
         if (initialized) return
         initialized = true
+        val existingInput = item.input
         editTransactionId = existingInput.transactionId
         _typeKey.value = apiTypeToConfigKey(existingInput.typeKey)
         resetUiState()
-        _formState.value =
-            TransactionFormState(
-                transactionId = existingInput.transactionId,
-                date = existingInput.date,
-                description = existingInput.description.orEmpty(),
-                counterparty = existingInput.counterparty.orEmpty(),
-                categoryId = existingInput.categoryId,
-                categoryName = displayData.categoryName,
-                originAssetId = existingInput.originAssetId,
-                originAssetDisplay = displayData.originAssetDisplay,
-                primaryEntry =
-                    EntryFormState(
-                        entryId = existingInput.primaryEntryId,
-                        accountId = existingInput.primaryAccountId,
-                        accountName = displayData.primaryAccountName,
-                        assetId = existingInput.primaryAssetId,
-                        assetDisplay = displayData.primaryAssetDisplay,
-                        amount = editableAmount(existingInput.primaryAmount),
-                    ),
-                secondaryEntry =
-                    EntryFormState(
-                        entryId = existingInput.secondaryEntryId,
-                        accountId = existingInput.secondaryAccountId,
-                        accountName = displayData.secondaryAccountName.orEmpty(),
-                        assetId = existingInput.secondaryAssetId,
-                        assetDisplay = displayData.secondaryAssetDisplay.orEmpty(),
-                        amount = existingInput.secondaryAmount?.let(::editableAmount).orEmpty(),
-                    ),
-            )
+        _formState.value = item.toFormState()
         suggestionController.markCommitted(existingInput.description.orEmpty())
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -623,10 +592,12 @@ class CreateTransactionViewModel(
                             config.counterpartyDisplay(state.counterparty) ?: config.label
                         },
                     typeLabel = config.label,
-                    amountDisplay = formatAmount(input),
                     accountName = state.primaryEntry.accountName,
                     assetDisplay = state.primaryEntry.assetDisplay,
                     categoryName = state.categoryName,
+                    secondaryAccountName = state.secondaryEntry.accountName,
+                    secondaryAssetDisplay = state.secondaryEntry.assetDisplay,
+                    originAssetDisplay = state.originAssetDisplay,
                 ),
             )
             _submitState.value = SubmitState.SUCCESS
@@ -673,7 +644,7 @@ class CreateTransactionViewModel(
             return
         }
         val date = state.date
-        val amount = signedAmount(state.primaryEntry.amount, primarySign(config))
+        val amount = signedAmount(state.primaryEntry.amount, primarySignOf(config.entryMode))
         if (date == null || amount == null) {
             _errorMessage.value = "Missing required fields"
             return
@@ -704,8 +675,9 @@ class CreateTransactionViewModel(
     }
 }
 
-private fun EditableTransaction.toFormState(transactionId: String? = null): TransactionFormState =
-    TransactionFormState(
+private fun EditableTransaction.toFormState(transactionId: String? = null): TransactionFormState {
+    val mode = getTransactionTypeConfig(apiTypeToConfigKey(typeKey)).entryMode
+    return TransactionFormState(
         transactionId = transactionId,
         date = date,
         description = description,
@@ -721,7 +693,7 @@ private fun EditableTransaction.toFormState(transactionId: String? = null): Tran
                 accountName = primaryAccountName,
                 assetId = primaryAssetId,
                 assetDisplay = primaryAssetDisplay,
-                amount = editableAmount(primaryAmount),
+                amount = amountText(primaryAmount, primarySignOf(mode)),
             ),
         secondaryEntry =
             EntryFormState(
@@ -730,11 +702,46 @@ private fun EditableTransaction.toFormState(transactionId: String? = null): Tran
                 accountName = secondaryAccountName.orEmpty(),
                 assetId = secondaryAssetId,
                 assetDisplay = secondaryAssetDisplay.orEmpty(),
-                amount = secondaryAmount?.let(::editableAmount).orEmpty(),
+                amount = secondaryAmount?.let { amountText(it, secondarySignOf(mode)) }.orEmpty(),
             ),
+        fees = fees,
     )
+}
 
-private fun editableAmount(value: Double): String = BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
+private fun GroupTransactionItem.toFormState(): TransactionFormState {
+    val mode = getTransactionTypeConfig(apiTypeToConfigKey(input.typeKey)).entryMode
+    return TransactionFormState(
+        transactionId = input.transactionId,
+        date = input.date,
+        description = input.description.orEmpty(),
+        counterparty = input.counterparty.orEmpty(),
+        categoryId = input.categoryId,
+        categoryName = categoryName,
+        originAssetId = input.originAssetId,
+        originAssetDisplay = originAssetDisplay,
+        primaryEntry =
+            EntryFormState(
+                entryId = input.primaryEntryId,
+                accountId = input.primaryAccountId,
+                accountName = accountName,
+                assetId = input.primaryAssetId,
+                assetDisplay = assetDisplay,
+                amount = amountText(input.primaryAmount, primarySignOf(mode)),
+            ),
+        secondaryEntry =
+            EntryFormState(
+                entryId = input.secondaryEntryId,
+                accountId = input.secondaryAccountId,
+                accountName = secondaryAccountName,
+                assetId = input.secondaryAssetId,
+                assetDisplay = secondaryAssetDisplay,
+                amount = input.secondaryAmount?.let { amountText(it, secondarySignOf(mode)) }.orEmpty(),
+            ),
+        fees = input.fees,
+    )
+}
+
+private fun secondarySignOf(mode: EntryMode): AmountSign = (mode as? EntryMode.Dual)?.secondarySign ?: AmountSign.ANY
 
 @Suppress("ReturnCount")
 private fun buildInput(
@@ -744,7 +751,7 @@ private fun buildInput(
     val date = state.date ?: return null
     val primaryAccountId = state.primaryEntry.accountId ?: return null
     val primaryAssetId = state.primaryEntry.assetId ?: return null
-    val primaryAmount = signedAmount(state.primaryEntry.amount, primarySign(config)) ?: return null
+    val primaryAmount = signedAmount(state.primaryEntry.amount, primarySignOf(config.entryMode)) ?: return null
 
     val secondaryAccountId: String?
     val secondaryAssetId: Int?
@@ -786,14 +793,9 @@ private fun buildInput(
         categoryId = state.categoryId,
         description = state.description.ifBlank { null },
         counterparty = state.counterparty.trim().ifEmpty { null },
+        fees = state.fees,
     )
 }
-
-private fun primarySign(config: TransactionTypeConfig): AmountSign =
-    when (val mode = config.entryMode) {
-        is EntryMode.Single -> mode.amountSign
-        is EntryMode.Dual -> mode.primarySign
-    }
 
 private fun signedAmount(
     raw: String,
@@ -806,8 +808,6 @@ private fun signedAmount(
         AmountSign.ANY -> parsed
     }
 }
-
-private fun formatAmount(input: CreateTransactionInput): String = editableAmount(input.primaryAmount)
 
 private fun EntryFormState.withAsset(asset: AssetItem): EntryFormState =
     if (assetId != null) this else copy(assetId = asset.id, assetDisplay = asset.display)

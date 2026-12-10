@@ -41,7 +41,8 @@ private struct SettingsList: View {
                 displayName: model.displayName(authMode: authMode, clerkName: clerk.displayName),
                 email: isClerk ? clerk.email : nil,
                 initials: isClerk ? clerk.initials : nil,
-                imageURL: isClerk ? clerk.imageURL : nil
+                imageURL: isClerk ? clerk.imageURL : nil,
+                onTap: isClerk && clerk.isConfigured ? { isProfilePresented = true } : nil
             )
             Section {
                 SettingsRow(title: "Custom Categories", systemImage: "tag", showsChevron: true) {
@@ -59,32 +60,25 @@ private struct SettingsList: View {
                 SettingsRow(title: "Import Statements", systemImage: "arrow.up.doc", showsChevron: true) {
                     shell.push(.imports)
                 }
+                SettingsRow(title: "Export ledger", systemImage: "square.and.arrow.down") {
+                    isExportsPresented = true
+                }
                 SettingsRow(title: "API tokens", systemImage: "key", showsChevron: true) {
                     shell.push(.apiTokens)
                 }
             }
-            Section {
-                if session.isSelfHosted {
-                    SettingsRow(title: "Server", systemImage: "server.rack", value: session.serverUrl) {
-                        isServerSheetPresented = true
+            if session.isSelfHosted || authMode == .database {
+                Section {
+                    if session.isSelfHosted {
+                        SettingsRow(title: "Server", systemImage: "server.rack", value: session.serverUrl) {
+                            isServerSheetPresented = true
+                        }
                     }
-                }
-                SettingsRow(title: "Export ledger", systemImage: "square.and.arrow.down") {
-                    isExportsPresented = true
-                }
-                if isClerk, clerk.isConfigured {
-                    SettingsRow(
-                        title: "Profile & account",
-                        systemImage: "person.crop.circle",
-                        subtitle: "Manage your profile and sign out",
-                        showsChevron: true
-                    ) {
-                        isProfilePresented = true
-                    }
-                } else if authMode == .database {
-                    SettingsRow(title: "Sign out", systemImage: "rectangle.portrait.and.arrow.right") {
-                        session.signOut()
-                        shell.dismissSettings()
+                    if authMode == .database {
+                        SettingsRow(title: "Sign out", systemImage: "rectangle.portrait.and.arrow.right") {
+                            session.signOut()
+                            shell.dismissSettings()
+                        }
                     }
                 }
             }

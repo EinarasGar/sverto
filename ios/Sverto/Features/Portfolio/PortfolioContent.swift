@@ -80,22 +80,15 @@ struct PortfolioContent: View {
     @ViewBuilder
     private func chart(plotOutset: CGFloat) -> some View {
         let state = model.state
-        let isFiltered = state.hiddenCount > 0
-        let caption = isFiltered ? "Filtered view" : nil
         let filterButton = state.filterGroups.isEmpty ? nil : AnyView(
             PortfolioFilterButton(hiddenCount: state.hiddenCount) { isFilterPresented = true }
         )
-        let chips = isFiltered ? AnyView(
-            PortfolioFilterChips(groups: state.filterGroups) { model.setHidden($0, hidden: false) }
-        ) : nil
         if chartPeriods.isEmpty {
             ChartPlaceholder(
                 total: Money.format(state.holdingsTotal + state.liabilitiesTotal, ticker: state.baseTicker),
                 isUnavailable: state.chartUnavailable,
                 plotOutset: plotOutset,
-                caption: caption,
-                headerTrailing: filterButton,
-                headerFooter: chips
+                headerTrailing: filterButton
             )
         } else {
             ChartView(
@@ -103,9 +96,7 @@ struct PortfolioContent: View {
                 baseTicker: state.baseTicker,
                 selectedPeriod: $selectedPeriod,
                 plotOutset: plotOutset,
-                caption: caption,
-                headerTrailing: filterButton,
-                headerFooter: chips
+                headerTrailing: filterButton
             )
         }
     }
@@ -123,7 +114,7 @@ struct PortfolioContent: View {
                 .plainPortfolioRow()
             case .loaded:
                 if hasChartArea, !showsChartColumn {
-                    // The caption sits in the cell's rounded top corner, which clips it at the default inset.
+                    // The filter count badge sits in the cell's rounded top corner, which clips it at the default inset.
                     chart(plotOutset: Layout.cardPadding)
                         .plainPortfolioRow(top: model.state.hiddenCount > 0 ? 16 : 8)
                 }
@@ -157,33 +148,23 @@ private struct ChartPlaceholder: View {
     let total: String
     let isUnavailable: Bool
     let plotOutset: CGFloat
-    let caption: String?
     let headerTrailing: AnyView?
-    let headerFooter: AnyView?
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let caption {
-                            Text(caption)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text(total)
-                            .font(.largeTitle.weight(.semibold))
-                            .monospacedDigit()
-                        if !isUnavailable {
-                            SkeletonBlock(width: 140, height: 16)
-                        }
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(total)
+                        .font(.largeTitle.weight(.semibold))
+                        .monospacedDigit()
+                    if !isUnavailable {
+                        SkeletonBlock(width: 140, height: 16)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    headerTrailing
                 }
-                headerFooter
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                headerTrailing
             }
             .padding(.horizontal, -plotOutset)
             if isUnavailable {

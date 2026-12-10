@@ -41,6 +41,7 @@ pub fn transaction_dtos_to_asset_ids_hashset(transactions: &[&TransactionDto]) -
             }
             TransactionTypeDto::CashDividend(m) => {
                 asset_ids.insert(m.entry.asset_id);
+                asset_ids.insert(m.origin_asset_id);
             }
             TransactionTypeDto::AssetDividend(m) => {
                 asset_ids.insert(m.entry.asset_id);

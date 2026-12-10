@@ -7,12 +7,17 @@ import { ConfirmDialog } from "@/components/primitives"
 import { LoadingState } from "@/components/states"
 
 import type { LedgerGroupRow, LedgerTransactionRow } from "../api"
-import { useDeleteTransactionGroup } from "../api"
+import {
+  inverseIntent,
+  useApplyVisibility,
+  useDeleteTransactionGroup,
+  writtenSubjects,
+} from "../api"
 import { useCategoryNames } from "../explore/category-names"
 
 import type { DrawerPanelParts } from "./drawer-panel"
 import { GroupDetail } from "./group-detail-view"
-import { groupDeletedToast } from "./toasts"
+import { groupDeletedToast, markedReviewedToast, restoredToast } from "./toasts"
 
 const FALLBACK_TITLE = "Group"
 
@@ -42,9 +47,27 @@ export function useGroupDrawerPanel({
   isGroupWriting = false,
 }: GroupDrawerProps): DrawerPanelParts {
   const removeGroup = useDeleteTransactionGroup(userId)
+  const visibility = useApplyVisibility(userId)
   const categoryNames = useCategoryNames(userId)
   const categoryName = (category: Category) =>
     categoryNames(category.id) ?? category.name
+
+  const markReviewed = () => {
+    if (group === null) return
+    visibility.applyIntent(group.children, "markReviewed", {
+      onSuccess: (plan) => {
+        markedReviewedToast({
+          onUndo: () => {
+            visibility.applyIntent(
+              writtenSubjects(plan),
+              inverseIntent(plan.intent),
+              { onSuccess: restoredToast }
+            )
+          },
+        })
+      },
+    })
+  }
 
   // The sheet closes before the write so it never asks for the group the delete removes.
   const confirmDelete = () => {
@@ -105,6 +128,8 @@ export function useGroupDrawerPanel({
           group={group}
           categoryName={categoryName}
           isWriting={isGroupWriting}
+          onMarkReviewed={markReviewed}
+          isMarkingReviewed={visibility.isPending}
           {...(onOpenChild === undefined ? {} : { onOpenChild })}
           {...(onRemoveChild === undefined
             ? {}

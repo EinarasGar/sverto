@@ -102,9 +102,9 @@ final class TransactionsViewModel {
         }
     }
 
-    func markReviewed(id: String) async {
+    func markReviewed(ids: [String]) async {
         do {
-            try await store.setTransactionVisibility(transactionId: id, visibility: .default)
+            try await store.setTransactionsVisibility(transactionIds: ids, visibility: .default)
             await refresh()
         } catch {
             report(error)
@@ -123,9 +123,7 @@ final class TransactionsViewModel {
 
     func markSelectedReviewed() async {
         guard !isBulkBusy else { return }
-        let transactionIds = selectedItems.flatMap { item in
-            item.isGroup ? item.children.map(\.id) : [item.id]
-        }
+        let transactionIds = selectedItems.flatMap(\.reviewIds)
         guard !transactionIds.isEmpty else { return }
         isBulkBusy = true
         defer { isBulkBusy = false }

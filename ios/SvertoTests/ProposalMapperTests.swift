@@ -53,33 +53,6 @@ private let groupProposal = """
 private let july20Utc: Int64 = 1_784_505_600
 private let july19Utc: Int64 = 1_784_419_200
 
-struct ProposalSummaryTests {
-    @Test func mapsEveryFieldFromProposalJson() {
-        let summary = ProposalMapper.summary(proposalData: individualProposal)
-
-        #expect(summary == ProposalSummary(description: "Tesco Express", date: "2026-07-20", amount: "-23.45", currency: "GBP"))
-    }
-
-    @Test func missingFieldsFallBackToReceiptAndEmptyDate() {
-        let summary = ProposalMapper.summary(proposalData: "{}")
-
-        #expect(summary == ProposalSummary(description: "Receipt", date: "", amount: nil, currency: nil))
-    }
-
-    @Test func numericAmountIsStringified() {
-        let summary = ProposalMapper.summary(proposalData: #"{"amount": 12.5}"#)
-
-        #expect(summary?.amount == "12.5")
-    }
-
-    @Test func nilInvalidAndNonObjectJsonYieldNil() {
-        #expect(ProposalMapper.summary(proposalData: nil) == nil)
-        #expect(ProposalMapper.summary(proposalData: "") == nil)
-        #expect(ProposalMapper.summary(proposalData: "not json") == nil)
-        #expect(ProposalMapper.summary(proposalData: "[1, 2]") == nil)
-    }
-}
-
 struct ProposalFormStateTests {
     @Test func mapsIndividualProposalIntoPurchaseForm() throws {
         let state = try #require(ProposalMapper.formState(proposalData: individualProposal, lookupTables: lookupTables, now: fixedNow))

@@ -94,15 +94,11 @@ class TransactionsViewModel(
         }
     }
 
-    fun markReviewed(
-        txId: String,
-        onDone: () -> Unit = {},
-    ) {
+    fun markReviewed(txIds: List<String>) {
         viewModelScope.launch {
             try {
-                store.setTransactionVisibility(txId, TransactionVisibility.DEFAULT)
+                store.setTransactionsVisibility(txIds, TransactionVisibility.DEFAULT)
                 refresh()
-                onDone()
             } catch (_: Exception) {
             }
         }
@@ -125,9 +121,7 @@ class TransactionsViewModel(
         val txIds =
             state.value.items
                 .filter { it.id in selected }
-                .flatMap { item ->
-                    if (item.isGroup) item.children.map { it.id } else listOf(item.id)
-                }
+                .flatMap { it.reviewIds }
         if (txIds.isEmpty()) return
         viewModelScope.launch {
             _isBulkBusy.value = true

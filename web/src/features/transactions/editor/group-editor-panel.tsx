@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/primitives"
 import { LoadingState } from "@/components/states"
 
 import type { LedgerGroupRow } from "../api"
-import { useUpdateTransactionGroup } from "../api"
+import { useApplyVisibility, useUpdateTransactionGroup } from "../api"
 
 import {
   CANCEL,
@@ -87,6 +87,7 @@ export function useGroupEditorPanel({
   const [staleServerError, setStaleServerError] = useState(false)
 
   const update = useUpdateTransactionGroup(userId)
+  const visibility = useApplyVisibility(userId)
 
   if (seedKey !== instance) {
     setInstance(seedKey)
@@ -147,6 +148,8 @@ export function useGroupEditorPanel({
       .mutateAsync({ group: next })
       .then(
         () => {
+          // Saving an edit counts as reviewing it.
+          visibility.applyIntent(group.children, "markReviewed")
           groupUpdatedToast({
             onUndo: () => {
               update.mutate(

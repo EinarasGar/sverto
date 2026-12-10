@@ -58,6 +58,7 @@ pub struct IdentifiableQuickUploadResponseViewModel {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+    pub lookup_tables: QuickUploadLookupTables,
 }
 
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -146,6 +147,7 @@ impl From<QuickUploadDto> for IdentifiableQuickUploadResponseViewModel {
             proposal_data: dto.proposal_data,
             created_at: dto.created_at,
             updated_at: dto.updated_at,
+            lookup_tables: QuickUploadLookupTables::default(),
         }
     }
 }

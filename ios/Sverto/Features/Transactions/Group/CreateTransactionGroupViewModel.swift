@@ -281,7 +281,8 @@ final class CreateTransactionGroupViewModel {
             originAssetId: editable.originAssetId,
             categoryId: editable.categoryId,
             description: editable.description.isBlank ? nil : editable.description,
-            counterparty: editable.counterparty.isBlank ? nil : editable.counterparty
+            counterparty: editable.counterparty.isBlank ? nil : editable.counterparty,
+            fees: editable.fees
         )
         return GroupTransactionItem(
             input: input,
@@ -290,7 +291,10 @@ final class CreateTransactionGroupViewModel {
             amountDisplay: EditableAmount.string(editable.primaryAmount),
             accountName: editable.primaryAccountName,
             assetDisplay: editable.primaryAssetDisplay,
-            categoryName: editable.categoryName
+            categoryName: editable.categoryName,
+            secondaryAccountName: editable.secondaryAccountName ?? "",
+            secondaryAssetDisplay: editable.secondaryAssetDisplay ?? "",
+            originAssetDisplay: editable.originAssetDisplay
         )
     }
 }

@@ -71,13 +71,14 @@ import com.sverto.app.core.ui.TransactionListSkeleton
 import com.sverto.app.core.ui.rememberHapticPullToRefreshState
 import com.sverto.app.feature.transactions.components.groupByDate
 import com.sverto.app.feature.transactions.components.transactionDayItems
-import com.sverto.app.feature.transactions.held.HeldTransactionsSection
-import com.sverto.app.feature.transactions.held.HeldTransactionsUiState
 import com.sverto.app.feature.transactions.held.HeldTransactionsViewModel
+import com.sverto.app.feature.transactions.quickupload.QuickUploadStatus
 import com.sverto.app.feature.transactions.quickupload.QuickUploadUiItem
-import com.sverto.app.feature.transactions.quickupload.QuickUploadsSection
+import com.sverto.app.feature.transactions.review.ReviewItem
+import com.sverto.app.feature.transactions.review.ReviewSheet
+import com.sverto.app.feature.transactions.review.reviewBand
+import com.sverto.app.feature.transactions.review.reviewItems
 import kotlinx.coroutines.flow.distinctUntilChanged
-import uniffi.sverto_core.HeldTransactionDecision
 import uniffi.sverto_core.TransactionListItem
 import uniffi.sverto_core.TransactionVisibility
 
@@ -99,6 +100,7 @@ fun TransactionsScreen(
     onQuickUploadItemClick: (QuickUploadUiItem) -> Unit,
     onQuickUploadRetry: (String) -> Unit,
     onQuickUploadDismiss: (String) -> Unit,
+    onShowAllReview: () -> Unit,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     modifier: Modifier = Modifier,
@@ -134,6 +136,8 @@ fun TransactionsScreen(
             state.items.count { it.isGroup && it.id in selectedIds }
         }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    val toReview = remember(quickUploadItems, heldState.items) { reviewItems(quickUploadItems, heldState.items) }
+    var sheetItem by remember { mutableStateOf<ReviewItem?>(null) }
     var showNewTransactionSheet by rememberSaveable { mutableStateOf(false) }
     var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -158,8 +162,7 @@ fun TransactionsScreen(
             else -> {
                 TransactionList(
                     transactions = state.items,
-                    quickUploadItems = quickUploadItems,
-                    heldState = heldState,
+                    reviewItems = toReview,
                     isRefreshing = isRefreshing,
                     isLoadingMore = state.isLoadingMore,
                     onRefresh = {
@@ -173,10 +176,14 @@ fun TransactionsScreen(
                     selectedIds = selectedIds,
                     selectionActive = selectionActive,
                     onToggleSelect = viewModel::toggleSelection,
-                    onQuickUploadItemClick = onQuickUploadItemClick,
-                    onQuickUploadRetry = onQuickUploadRetry,
-                    onQuickUploadDismiss = onQuickUploadDismiss,
-                    onDecideHeld = heldTransactionsViewModel::decide,
+                    onReviewClick = { item ->
+                        if (item is ReviewItem.Upload && item.item.status == QuickUploadStatus.READY) {
+                            onQuickUploadItemClick(item.item)
+                        } else {
+                            sheetItem = item
+                        }
+                    },
+                    onShowAllReview = onShowAllReview,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                     listState = listState,
@@ -220,6 +227,17 @@ fun TransactionsScreen(
                 modifier = Modifier.padding(bottom = 24.dp),
             )
         }
+    }
+
+    sheetItem?.let { item ->
+        ReviewSheet(
+            item = item,
+            heldState = heldState,
+            onDecide = heldTransactionsViewModel::decide,
+            onRetryUpload = onQuickUploadRetry,
+            onDismissUpload = onQuickUploadDismiss,
+            onClose = { sheetItem = null },
+        )
     }
 
     if (showNewTransactionSheet) {
@@ -276,8 +294,7 @@ fun TransactionsScreen(
 @Suppress("LongParameterList")
 private fun TransactionList(
     transactions: List<TransactionListItem>,
-    quickUploadItems: List<QuickUploadUiItem>,
-    heldState: HeldTransactionsUiState,
+    reviewItems: List<ReviewItem>,
     isRefreshing: Boolean,
     isLoadingMore: Boolean,
     onRefresh: () -> Unit,
@@ -287,10 +304,8 @@ private fun TransactionList(
     selectedIds: Set<String>,
     selectionActive: Boolean,
     onToggleSelect: (String) -> Unit,
-    onQuickUploadItemClick: (QuickUploadUiItem) -> Unit,
-    onQuickUploadRetry: (String) -> Unit,
-    onQuickUploadDismiss: (String) -> Unit,
-    onDecideHeld: (String, HeldTransactionDecision) -> Unit,
+    onReviewClick: (ReviewItem) -> Unit,
+    onShowAllReview: () -> Unit,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     listState: LazyListState,
@@ -312,7 +327,7 @@ private fun TransactionList(
             }
     }
 
-    val itemCount = quickUploadItems.size + heldState.items.size
+    val itemCount = reviewItems.size
     var previousItemCount by remember { mutableIntStateOf(itemCount) }
     LaunchedEffect(itemCount) {
         if (itemCount > previousItemCount) {
@@ -336,7 +351,7 @@ private fun TransactionList(
         },
         modifier = modifier.fillMaxSize(),
     ) {
-        if (transactions.isEmpty() && heldState.items.isEmpty()) {
+        if (transactions.isEmpty() && reviewItems.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = "No transactions yet",
@@ -350,23 +365,7 @@ private fun TransactionList(
                 contentPadding = PaddingValues(bottom = 16.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                item(key = "quick_uploads") {
-                    QuickUploadsSection(
-                        items = quickUploadItems,
-                        onItemClick = onQuickUploadItemClick,
-                        onRetry = onQuickUploadRetry,
-                        onDismiss = onQuickUploadDismiss,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                }
-
-                item(key = "held_transactions") {
-                    HeldTransactionsSection(
-                        state = heldState,
-                        onDecide = onDecideHeld,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                }
+                reviewBand(items = reviewItems, onClick = onReviewClick, onShowAll = onShowAllReview)
 
                 transactionDayItems(
                     groupedTransactions = grouped,

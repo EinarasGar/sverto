@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import com.sverto.app.core.ai.SuggestionState
 import com.sverto.app.core.aifeatures.AiFeaturesGate
 import com.sverto.app.feature.transactions.NewTransactionSheet
 import com.sverto.app.feature.transactions.group.GroupTransactionItem
+import com.sverto.app.feature.transactions.quickupload.DiscardReceiptAction
 import com.sverto.app.feature.transactions.quickupload.LedgerMatchCard
 import com.sverto.app.feature.transactions.quickupload.LedgerMatches
 import uniffi.sverto_core.TransactionListItem
@@ -112,6 +114,7 @@ fun CreateTransactionScreen(
     editTransactionId: String? = null,
     isGroupMode: Boolean = false,
     quickUploadId: String? = null,
+    onDiscardReceipt: ((String) -> Unit)? = null,
     onGroupTransactionReady: ((GroupTransactionItem) -> Unit)? = null,
     onCorrectionTypeChanged: ((CorrectionTypeChange) -> Unit)? = null,
     viewModel: CreateTransactionViewModel = viewModel(factory = SvertoViewModelFactory),
@@ -134,6 +137,7 @@ fun CreateTransactionScreen(
     val currentOnSuccess by rememberUpdatedState(onSuccess)
 
     var scene by rememberSaveable(stateSaver = sceneSaver()) { mutableStateOf<Scene>(Scene.Form) }
+    val formStateHolder = rememberSaveableStateHolder()
     var showAccountPicker by remember { mutableStateOf<AccountTarget?>(null) }
     var showTypePicker by remember { mutableStateOf(false) }
     val motionScheme = MaterialTheme.motionScheme
@@ -163,6 +167,7 @@ fun CreateTransactionScreen(
     }
 
     val qUploadId by viewModel.quickUploadId.collectAsStateWithLifecycle()
+    val receiptId = (qUploadId ?: quickUploadId).takeIf { !isGroupMode }
     val correctionState by viewModel.correctionState.collectAsStateWithLifecycle()
     val correctionTypeChange by viewModel.correctionTypeChange.collectAsStateWithLifecycle()
 
@@ -192,54 +197,62 @@ fun CreateTransactionScreen(
                 val avScope = this
                 when (current) {
                     Scene.Form ->
-                        CreateTransactionForm(
-                            config = config,
-                            formState = formState,
-                            submitState = submitState,
-                            isEditMode = editTransactionId != null,
-                            isGroupMode = isGroupMode,
-                            quickUploadId = qUploadId ?: quickUploadId,
-                            ledgerMatches = ledgerMatches,
-                            correctionState = correctionState,
-                            aiFeaturesGate = aiFeaturesGate,
-                            snackbarHostState = snackbarHostState,
-                            sharedScope = sharedScope,
-                            animatedVisibilityScope = avScope,
-                            onDiscard = onDiscard,
-                            onSubmit = { viewModel.submit() },
-                            onPickType = { showTypePicker = true },
-                            onSelectDate = viewModel::updateDate,
-                            onPickPrimaryAccount = { showAccountPicker = AccountTarget.PRIMARY },
-                            onPickSecondaryAccount = { showAccountPicker = AccountTarget.SECONDARY },
-                            onPickPrimaryAsset = {
-                                viewModel.searchAssets("")
-                                scene = Scene.AssetSearch(SearchTarget.PRIMARY_ASSET)
-                            },
-                            onPickSecondaryAsset = {
-                                viewModel.searchAssets("")
-                                scene = Scene.AssetSearch(SearchTarget.SECONDARY_ASSET)
-                            },
-                            onPickOriginAsset = {
-                                viewModel.searchAssets("")
-                                scene = Scene.AssetSearch(SearchTarget.ORIGIN_ASSET)
-                            },
-                            onPickCategory = {
-                                viewModel.loadCategories()
-                                scene = Scene.CategorySearch
-                            },
-                            onChangePrimaryAmount = viewModel::updatePrimaryAmount,
-                            onChangeSecondaryAmount = viewModel::updateSecondaryAmount,
-                            onChangeDescription = viewModel::updateDescription,
-                            onDescriptionCommit = viewModel::onDescriptionCommitted,
-                            counterpartySuggestions = counterpartySuggestions,
-                            onChangeCounterparty = viewModel::updateCounterparty,
-                            onSearchCounterparties = viewModel::searchCounterparties,
-                            suggestionState = suggestionState,
-                            onApplySuggestion = viewModel::applySuggestion,
-                            onSendCorrection = { viewModel.sendCorrection(it) },
-                            onShowNextLedgerMatch = viewModel::showNextLedgerMatch,
-                            onMergeIntoLedgerMatchChange = viewModel::setMergeIntoLedgerMatch,
-                        )
+                        formStateHolder.SaveableStateProvider("form") {
+                            CreateTransactionForm(
+                                config = config,
+                                formState = formState,
+                                submitState = submitState,
+                                isEditMode = editTransactionId != null,
+                                isGroupMode = isGroupMode,
+                                quickUploadId = qUploadId ?: quickUploadId,
+                                ledgerMatches = ledgerMatches,
+                                correctionState = correctionState,
+                                aiFeaturesGate = aiFeaturesGate,
+                                snackbarHostState = snackbarHostState,
+                                sharedScope = sharedScope,
+                                animatedVisibilityScope = avScope,
+                                onDiscard = onDiscard,
+                                onDiscardReceipt =
+                                    if (receiptId != null && onDiscardReceipt != null) {
+                                        { onDiscardReceipt(receiptId) }
+                                    } else {
+                                        null
+                                    },
+                                onSubmit = { viewModel.submit() },
+                                onPickType = { showTypePicker = true },
+                                onSelectDate = viewModel::updateDate,
+                                onPickPrimaryAccount = { showAccountPicker = AccountTarget.PRIMARY },
+                                onPickSecondaryAccount = { showAccountPicker = AccountTarget.SECONDARY },
+                                onPickPrimaryAsset = {
+                                    viewModel.searchAssets("")
+                                    scene = Scene.AssetSearch(SearchTarget.PRIMARY_ASSET)
+                                },
+                                onPickSecondaryAsset = {
+                                    viewModel.searchAssets("")
+                                    scene = Scene.AssetSearch(SearchTarget.SECONDARY_ASSET)
+                                },
+                                onPickOriginAsset = {
+                                    viewModel.searchAssets("")
+                                    scene = Scene.AssetSearch(SearchTarget.ORIGIN_ASSET)
+                                },
+                                onPickCategory = {
+                                    viewModel.loadCategories()
+                                    scene = Scene.CategorySearch
+                                },
+                                onChangePrimaryAmount = viewModel::updatePrimaryAmount,
+                                onChangeSecondaryAmount = viewModel::updateSecondaryAmount,
+                                onChangeDescription = viewModel::updateDescription,
+                                onDescriptionCommit = viewModel::onDescriptionCommitted,
+                                counterpartySuggestions = counterpartySuggestions,
+                                onChangeCounterparty = viewModel::updateCounterparty,
+                                onSearchCounterparties = viewModel::searchCounterparties,
+                                suggestionState = suggestionState,
+                                onApplySuggestion = viewModel::applySuggestion,
+                                onSendCorrection = { viewModel.sendCorrection(it) },
+                                onShowNextLedgerMatch = viewModel::showNextLedgerMatch,
+                                onMergeIntoLedgerMatchChange = viewModel::setMergeIntoLedgerMatch,
+                            )
+                        }
 
                     is Scene.AssetSearch ->
                         with(sharedScope) {
@@ -354,6 +367,7 @@ private fun CreateTransactionForm(
     sharedScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onDiscard: () -> Unit,
+    onDiscardReceipt: (() -> Unit)?,
     onSubmit: () -> Unit,
     onPickType: () -> Unit,
     onSelectDate: (Long) -> Unit,
@@ -391,6 +405,9 @@ private fun CreateTransactionForm(
                 },
                 title = {
                     TypeTitleButton(label = config.label, onClick = onPickType)
+                },
+                actions = {
+                    if (onDiscardReceipt != null) DiscardReceiptAction(onConfirm = onDiscardReceipt)
                 },
                 colors =
                     TopAppBarDefaults.topAppBarColors(

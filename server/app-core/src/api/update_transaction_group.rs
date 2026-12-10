@@ -26,7 +26,7 @@ use shared::view_models::transactions::update_transaction_group::UpdateTransacti
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::entry_helpers::{entry, secondary_entry};
+use super::entry_helpers::{entry, fees, secondary_entry};
 use crate::api::create_transaction::counterparty;
 use crate::error::ApiError;
 use crate::models::{CreateTransactionGroupInput, CreateTransactionInput};
@@ -79,7 +79,10 @@ fn build_child(
             reason: format!("invalid transaction_id: {e}"),
         })?;
 
-    let base_inner = TransactionBaseWithIdentifiableEntries { date, fees: None };
+    let base_inner = TransactionBaseWithIdentifiableEntries {
+        date,
+        fees: fees(&input.fees)?,
+    };
     let base = IdentifiableTransactionBaseWithIdentifiableEntries {
         transaction_id: TransactionId(transaction_id),
         visibility: Default::default(),

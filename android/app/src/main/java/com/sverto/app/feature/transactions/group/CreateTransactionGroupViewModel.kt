@@ -36,7 +36,6 @@ import uniffi.sverto_core.CreateTransactionInput
 import uniffi.sverto_core.QuickUploadReceipt
 import uniffi.sverto_core.QuickUploadReceiptLine
 import uniffi.sverto_core.TransactionListItem
-import java.math.BigDecimal
 
 private const val TAG = "CreateGroupVM"
 
@@ -513,20 +512,19 @@ class CreateTransactionGroupViewModel(
                     categoryId = editable.categoryId,
                     description = editable.description.ifBlank { null },
                     counterparty = editable.counterparty.ifBlank { null },
+                    fees = editable.fees,
                 ),
             descriptionDisplay =
                 editable.description.ifBlank {
                     config.counterpartyDisplay(editable.counterparty) ?: config.label
                 },
             typeLabel = config.label,
-            amountDisplay =
-                BigDecimal
-                    .valueOf(editable.primaryAmount)
-                    .stripTrailingZeros()
-                    .toPlainString(),
             accountName = editable.primaryAccountName,
             assetDisplay = editable.primaryAssetDisplay,
             categoryName = editable.categoryName,
+            secondaryAccountName = editable.secondaryAccountName.orEmpty(),
+            secondaryAssetDisplay = editable.secondaryAssetDisplay.orEmpty(),
+            originAssetDisplay = editable.originAssetDisplay,
         )
     }
 }

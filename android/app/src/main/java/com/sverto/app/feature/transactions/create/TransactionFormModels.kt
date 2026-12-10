@@ -1,6 +1,7 @@
 package com.sverto.app.feature.transactions.create
 
 import uniffi.sverto_core.AssetItem
+import uniffi.sverto_core.TransactionFee
 
 /** Display string derived from a UniFFI-provided asset. */
 val AssetItem.display: String get() = "$ticker — $name"
@@ -26,6 +27,7 @@ data class TransactionFormState(
     val originAssetDisplay: String = "",
     val primaryEntry: EntryFormState = EntryFormState(),
     val secondaryEntry: EntryFormState = EntryFormState(),
+    val fees: List<TransactionFee> = emptyList(),
 )
 
 enum class SubmitState {
@@ -37,13 +39,4 @@ enum class SubmitState {
 data class CorrectionTypeChange(
     val quickUploadId: String,
     val newProposalType: String,
-)
-
-data class GroupEditDisplayData(
-    val categoryName: String = "",
-    val originAssetDisplay: String = "",
-    val primaryAccountName: String = "",
-    val primaryAssetDisplay: String = "",
-    val secondaryAccountName: String? = null,
-    val secondaryAssetDisplay: String? = null,
 )

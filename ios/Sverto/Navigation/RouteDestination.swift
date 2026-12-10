@@ -37,6 +37,8 @@ struct RouteDestination: View {
             CreateTransactionScreen(typeKey: typeKey, quickUploadId: nil, editTransactionId: txId)
         case let .createTransactionGroup(quickUploadId, fromSelection):
             CreateTransactionGroupScreen(quickUploadId: quickUploadId, fromSelection: fromSelection)
+        case .toReview:
+            ToReviewScreen()
         case let .editTransactionGroup(groupId):
             CreateTransactionGroupScreen(quickUploadId: nil, fromSelection: false, editGroupId: groupId)
         case let .groupAddTransaction(typeKey):

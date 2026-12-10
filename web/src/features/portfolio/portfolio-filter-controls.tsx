@@ -11,12 +11,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@ui-sdk/react/popover"
-import {
-  CheckIcon,
-  MinusIcon,
-  SlidersHorizontalIcon,
-  XIcon,
-} from "lucide-react"
+import { CheckIcon, MinusIcon, SlidersHorizontalIcon } from "lucide-react"
 
 import { Figure } from "@/components/figure"
 import { AdaptiveSheet } from "@/components/layout/adaptive-sheet"
@@ -177,56 +172,5 @@ export function PortfolioFilterButton(props: FilterProps) {
         <FilterGroups {...props} />
       </PopoverContent>
     </Popover>
-  )
-}
-
-// A whole group hidden reads as one chip; otherwise each hidden row is its own.
-export function PortfolioFilterChips({
-  groups,
-  hidden,
-  onHiddenChange,
-}: FilterProps) {
-  const chips = groups.flatMap((group) => {
-    const hiddenRows = group.rows.filter((row) => row.hidden)
-    if (hiddenRows.length === 0) return []
-    if (hiddenRows.length === group.rows.length) {
-      const label = FILTER_GROUP_LABELS[group.kind]
-      return [
-        {
-          key: group.kind,
-          label: `${label} hidden`,
-          name: label.toLowerCase(),
-          accountIds: hiddenRows.map((row) => row.accountId),
-        },
-      ]
-    }
-    return hiddenRows.map((row) => ({
-      key: row.accountId,
-      label: row.name,
-      name: row.name,
-      accountIds: [row.accountId],
-    }))
-  })
-  if (chips.length === 0) return null
-  return (
-    <ul data-slot="portfolio-filter-chips">
-      {chips.map((chip) => (
-        <li key={chip.key} data-slot="badge" data-variant="secondary">
-          {chip.label}
-          <button
-            type="button"
-            data-slot="chip-action"
-            aria-label={`Show ${chip.name}`}
-            onClick={() => {
-              onHiddenChange(
-                hidden.filter((id) => !chip.accountIds.includes(id))
-              )
-            }}
-          >
-            <XIcon aria-hidden="true" />
-          </button>
-        </li>
-      ))}
-    </ul>
   )
 }

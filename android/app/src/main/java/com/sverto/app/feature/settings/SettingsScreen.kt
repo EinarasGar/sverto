@@ -58,13 +58,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
 import com.clerk.api.Clerk
+import com.clerk.ui.userprofile.UserProfileView
 import com.sverto.app.BuildConfig
 import com.sverto.app.SvertoApp
 import com.sverto.app.core.SvertoViewModelFactory
@@ -118,6 +123,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var showCurrencyPicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
     var showServerSettings by remember { mutableStateOf(false) }
@@ -199,7 +205,12 @@ fun SettingsScreen(
                         .verticalScroll(rememberScrollState()),
             ) {
                 AppUpdateBanner(UpdateBannerPlacement.SETTINGS, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                AccountHeader(displayName = displayName, email = email)
+                AccountHeader(
+                    displayName = displayName,
+                    email = email,
+                    imageUrl = if (isClerk) Clerk.user?.imageUrl else null,
+                    onClick = if (isClerk) ({ showProfile = true }) else null,
+                )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.outlineVariant,
@@ -248,9 +259,7 @@ fun SettingsScreen(
                     label = "API tokens",
                     onClick = onApiTokens,
                 )
-                if (isClerk) {
-                    ProfileSettingsRow()
-                } else if (authMode == AuthMode.DATABASE) {
+                if (authMode == AuthMode.DATABASE) {
                     SettingsRow(
                         icon = "log-out",
                         label = "Sign out",
@@ -268,6 +277,17 @@ fun SettingsScreen(
                             deleteError = null
                             showDeleteConfirm = true
                         },
+                    )
+                }
+            }
+            if (showProfile) {
+                Dialog(
+                    onDismissRequest = { showProfile = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                ) {
+                    UserProfileView(
+                        clerkTheme = LocalClerkTheme.current,
+                        onDismiss = { showProfile = false },
                     )
                 }
             }
@@ -358,8 +378,11 @@ private fun DeleteAccountRow(
 private fun AccountHeader(
     displayName: String,
     email: String?,
+    imageUrl: String?,
+    onClick: (() -> Unit)?,
 ) {
     ListItem(
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         leadingContent = {
             Surface(
@@ -373,6 +396,14 @@ private fun AccountHeader(
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(24.dp),
                     )
+                    if (imageUrl != null) {
+                        AsyncImage(
+                            model = imageUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         },
@@ -393,6 +424,16 @@ private fun AccountHeader(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+        trailingContent =
+            onClick?.let {
+                {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
@@ -531,33 +572,6 @@ private fun usagePercent(
 private fun formatReset(epochSeconds: Long): String {
     val zoned = Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault())
     return zoned.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT))
-}
-
-@Composable
-private fun ProfileSettingsRow() {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        leadingContent = {
-            LucideIcon(
-                name = "user-cog",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
-            )
-        },
-        headlineContent = { Text("Profile & account", style = MaterialTheme.typography.bodyLarge) },
-        supportingContent = {
-            Text(
-                "Manage your profile and sign out",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        trailingContent = {
-            com.clerk.ui.userbutton.UserButton(
-                clerkTheme = LocalClerkTheme.current,
-            )
-        },
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

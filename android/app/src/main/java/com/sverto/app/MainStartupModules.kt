@@ -35,6 +35,7 @@ internal fun mainStartupModules(
             currentRoute?.startsWith("groupEditTransaction") == true
     val quickUploadRoute =
         currentRoute == "transactions" ||
+            currentRoute == TO_REVIEW_ROUTE ||
             currentRoute?.startsWith("createTransaction") == true
     val transactionsListPane = listPaneRoute == "transactions"
 

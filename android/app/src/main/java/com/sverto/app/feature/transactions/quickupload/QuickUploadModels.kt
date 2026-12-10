@@ -1,5 +1,6 @@
 package com.sverto.app.feature.transactions.quickupload
 
+import uniffi.sverto_core.QuickUploadSummary
 import uniffi.sverto_core.TransactionCandidate
 
 sealed interface PreparedQuickUpload {
@@ -14,13 +15,6 @@ sealed interface PreparedQuickUpload {
     ) : PreparedQuickUpload
 }
 
-data class ProposalSummary(
-    val description: String,
-    val date: String,
-    val amount: String?,
-    val currency: String? = null,
-)
-
 enum class QuickUploadStatus {
     QUEUED,
     UPLOADING,
@@ -33,20 +27,11 @@ data class QuickUploadUiItem(
     val id: String,
     val isLocal: Boolean,
     val status: QuickUploadStatus,
-    val thumbnailBytes: ByteArray?,
     val proposalType: String?,
-    val proposalSummary: ProposalSummary?,
+    val summary: QuickUploadSummary?,
     val errorMessage: String?,
     val createdAt: Long,
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is QuickUploadUiItem) return false
-        return id == other.id && status == other.status && proposalSummary == other.proposalSummary && errorMessage == other.errorMessage
-    }
-
-    override fun hashCode(): Int = id.hashCode()
-}
+)
 
 data class LedgerMatches(
     val candidates: List<TransactionCandidate> = emptyList(),

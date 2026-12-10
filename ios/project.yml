@@ -19,7 +19,7 @@ packages:
     path: SvertoCore
   Clerk:
     url: https://github.com/clerk/clerk-ios
-    from: 1.5.2
+    from: 1.8.1
   MarkdownUI:
     url: https://github.com/gonzalezreal/swift-markdown-ui
     from: 2.4.1

@@ -12,18 +12,17 @@ struct TransactionsScreen: View {
 
 private struct TransactionsTab: View {
     @State private var search: TransactionSearchViewModel
-    @State private var held: HeldTransactionsViewModel
     @State private var searchText = ""
     @State private var isSearchPresented = false
     @State private var pickers = NewTransactionPickers()
     @Environment(TransactionsViewModel.self) private var model
     @Environment(QuickUploadViewModel.self) private var quickUploads
+    @Environment(HeldTransactionsViewModel.self) private var held
     @Environment(ShellState.self) private var shell
     @Environment(ToastCenter.self) private var toasts
 
     init(store: AppStore) {
         _search = State(initialValue: TransactionSearchViewModel(store: store))
-        _held = State(initialValue: HeldTransactionsViewModel(store: store))
     }
 
     private var openTransactionId: String? {
@@ -96,18 +95,8 @@ private struct TransactionsTab: View {
                 quickUploads: quickUploads,
                 held: held,
                 highlightedId: highlightedId,
-                onTransactionTap: { shell.showTransactionDetailFromRoot($0) },
-                onQuickUploadTap: openQuickUpload
+                onTransactionTap: { shell.showTransactionDetailFromRoot($0) }
             )
-        }
-    }
-
-    private func openQuickUpload(_ item: QuickUploadUiItem) {
-        switch item.proposalType {
-        case .transactionGroup:
-            shell.push(.createTransactionGroup(quickUploadId: item.id, fromSelection: false))
-        case .transaction, nil:
-            shell.push(.createTransaction(typeKey: TransactionTypeCatalog.regular.key, quickUploadId: item.id))
         }
     }
 }

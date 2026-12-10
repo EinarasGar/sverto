@@ -1845,21 +1845,6 @@ impl AppStore {
             .map_err(|e| crate::error::ApiError::Parse { reason: e })
     }
 
-    pub async fn set_transaction_visibility(
-        &self,
-        transaction_id: String,
-        visibility: crate::models::TransactionVisibility,
-    ) -> Result<(), crate::error::ApiError> {
-        let token = self.get_auth_token().await;
-        transactions::set_transaction_visibility(
-            &self.infra,
-            &transaction_id,
-            visibility,
-            token.as_deref(),
-        )
-        .await
-    }
-
     pub async fn set_transactions_visibility(
         &self,
         transaction_ids: Vec<String>,

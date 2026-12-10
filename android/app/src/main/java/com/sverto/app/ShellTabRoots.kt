@@ -57,15 +57,10 @@ internal fun TransactionsTabRoot(
         onQuickUpload = onQuickUpload,
         onImportStatements = { navigate("imports") },
         quickUploadItems = quickUploadItems,
-        onQuickUploadItemClick = { item ->
-            if (item.proposalType == "transaction_group") {
-                navigate("createTransactionGroup?quickUploadId=${item.id}")
-            } else {
-                navigate("createTransaction/regular_transaction?quickUploadId=${item.id}")
-            }
-        },
+        onQuickUploadItemClick = { item -> navigate(quickUploadFormRoute(item)) },
         onQuickUploadRetry = onQuickUploadRetry,
         onQuickUploadDismiss = onQuickUploadDismiss,
+        onShowAllReview = { navigate(TO_REVIEW_ROUTE) },
         onRefreshQuickUploads = onRefreshQuickUploads,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
@@ -74,6 +69,13 @@ internal fun TransactionsTabRoot(
         heldTransactionsViewModel = heldTransactionsViewModel,
     )
 }
+
+internal fun quickUploadFormRoute(item: QuickUploadUiItem): String =
+    if (item.proposalType == "transaction_group") {
+        "createTransactionGroup?quickUploadId=${item.id}"
+    } else {
+        "createTransaction/regular_transaction?quickUploadId=${item.id}"
+    }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable

@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sverto.app.feature.imports.review.importDate
 import com.sverto.app.feature.transactions.create.SectionCard
-import com.sverto.app.feature.transactions.held.ComparedTransaction
+import com.sverto.app.feature.transactions.review.ComparedTransaction
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

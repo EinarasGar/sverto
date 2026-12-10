@@ -70,8 +70,9 @@ private struct GroupFormView: View {
                             showCategoryPicker = true
                         }
                         transactionsSection
-                        if effectiveQuickUploadId != nil {
+                        if let effectiveQuickUploadId {
                             CorrectionInput(state: model.correction.state, focus: $focusedField, onSend: model.sendCorrection)
+                            DiscardReceiptSection(uploadId: effectiveQuickUploadId)
                         }
                     }
                     .disabled(!model.canEdit)
@@ -127,8 +128,8 @@ private struct GroupFormView: View {
                 )
             }
             .task { await start() }
-            .onChange(of: shell.pendingGroupTransaction, initial: true) { _, pending in
-                consumePendingChild(pending)
+            .onChange(of: shell.pendingGroupTransaction, initial: true) {
+                consumePendingChild()
             }
             .onChange(of: model.formState.transactions, initial: true) { _, rows in
                 shell.groupChildDrafts = rows.map(\.item)
@@ -220,15 +221,16 @@ private struct GroupFormView: View {
         }
     }
 
-    private func consumePendingChild(_ pending: GroupTransactionItem?) {
-        guard let pending else { return }
+    // Reads the shell instead of the observed value: the handler can run twice for one result.
+    private func consumePendingChild() {
+        guard let pending = shell.pendingGroupTransaction else { return }
+        shell.pendingGroupTransaction = nil
         if let index = shell.editingGroupIndex {
             model.updateTransaction(index: index, item: pending)
             shell.editingGroupIndex = nil
         } else {
             model.addTransaction(pending)
         }
-        shell.pendingGroupTransaction = nil
     }
 
     private func pushPendingAddRoute() {

@@ -14,7 +14,7 @@ function replaced(
     transaction_id: item.transaction_id,
   }
   if (item.item_type !== undefined) rebuilt.item_type = item.item_type
-  if (item.visibility !== undefined) rebuilt.visibility = item.visibility
+  if (item.visibility !== undefined) rebuilt.visibility = "default"
   return rebuilt as unknown as CachedItem
 }
 

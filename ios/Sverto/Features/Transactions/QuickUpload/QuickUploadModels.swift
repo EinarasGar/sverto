@@ -1,4 +1,5 @@
 import Foundation
+import SvertoCore
 
 nonisolated struct PreparedQuickUpload: Sendable {
     let data: Data
@@ -39,17 +40,8 @@ nonisolated enum QuickUploadStatus: Equatable {
 nonisolated struct QuickUploadUiItem: Identifiable, Equatable {
     let id: String
     let status: QuickUploadStatus
-    let thumbnail: Data?
     let proposalType: ProposalType?
-    let proposalSummary: ProposalSummary?
+    let summary: QuickUploadSummary?
     let errorMessage: String?
     let createdAt: Int64
-
-    // Thumbnail bytes are excluded on purpose, mirroring Android, so re-emitted rows do not churn the list.
-    nonisolated static func == (lhs: QuickUploadUiItem, rhs: QuickUploadUiItem) -> Bool {
-        lhs.id == rhs.id
-            && lhs.status == rhs.status
-            && lhs.proposalSummary == rhs.proposalSummary
-            && lhs.errorMessage == rhs.errorMessage
-    }
 }
