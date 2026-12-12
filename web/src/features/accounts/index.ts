@@ -1,5 +1,4 @@
-export type { DeletableAccount } from "./account-delete-dialog"
-export { AccountDeleteDialog } from "./account-delete-dialog"
+export { AccountDeletePage } from "./account-delete-page"
 export { AccountDetail } from "./account-detail"
 export type {
   AccountEditorMode,

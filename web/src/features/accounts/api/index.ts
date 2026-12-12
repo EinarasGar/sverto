@@ -1,5 +1,6 @@
 export type {
   AccountClassGroup,
+  AccountDeletionPreview,
   AccountDetail,
   AccountQueryParams,
   AccountSummary,
@@ -7,6 +8,7 @@ export type {
   AccountsView,
 } from "./accounts"
 export {
+  accountDeletionPreviewQueryOptions,
   accountLiquidityTypesQueryOptions,
   accountQueryOptions,
   accountTypesQueryOptions,
@@ -25,12 +27,14 @@ export {
 export type {
   CreateAccountVariables,
   DeleteAccountVariables,
+  SetAccountHiddenVariables,
   UpdateAccountVariables,
 } from "./mutations"
 export {
   PENDING_ACCOUNT_ID,
   useCreateAccount,
   useDeleteAccount,
+  useSetAccountHidden,
   useUpdateAccount,
   withAccounts,
 } from "./mutations"
@@ -57,7 +61,6 @@ export type {
   AccountBalancesQueryParams,
   AccountBalancesView,
   AccountClassBalanceGroup,
-  DeactivatedAccount,
 } from "./balances"
 export {
   buildAccountBalances,

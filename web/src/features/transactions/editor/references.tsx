@@ -13,8 +13,8 @@ import { AccountMark } from "../explore/account-mark"
 import type { FieldOption } from "./fields"
 
 export interface EditorReferences {
-  readonly hasAccount: (accountId: string) => boolean
-  readonly accountOptions: readonly FieldOption[]
+  readonly offersAccount: (accountId: string) => boolean
+  readonly accountOptions: (selectedId: string | null) => readonly FieldOption[]
   readonly currencyOptions: readonly FieldOption[]
   readonly categoryOptions: readonly FieldOption[]
   readonly currencyById: Readonly<Record<number, AssetRef | undefined>>
@@ -44,22 +44,27 @@ export function useEditorReferences(userId: UserId): EditorReferences {
     for (const currency of currencies) currencyById[currency.assetId] = currency
 
     return {
-      hasAccount: (accountId) => accounts.byId[accountId] !== undefined,
-      accountOptions: accounts.groups.flatMap((group) =>
-        group.accounts.map((account) => ({
-          value: account.accountId,
-          label: account.name,
-          group: group.label,
-          media: (
-            <span data-slot="ledger-account">
-              <AccountMark account={account} />
-            </span>
-          ),
-          ...(account.accountTypeName === null
-            ? {}
-            : { keywords: [account.accountTypeName] }),
-        }))
-      ),
+      offersAccount: (accountId) => accounts.byId[accountId]?.hidden === false,
+      accountOptions: (selectedId) =>
+        accounts.groups.flatMap((group) =>
+          group.accounts
+            .filter(
+              (account) => !account.hidden || account.accountId === selectedId
+            )
+            .map((account) => ({
+              value: account.accountId,
+              label: account.name,
+              group: group.label,
+              media: (
+                <span data-slot="ledger-account">
+                  <AccountMark account={account} />
+                </span>
+              ),
+              ...(account.accountTypeName === null
+                ? {}
+                : { keywords: [account.accountTypeName] }),
+            }))
+        ),
       categoryOptions: catalogue.groups.flatMap((group) =>
         group.categories.map((category) => ({
           value: String(category.id),

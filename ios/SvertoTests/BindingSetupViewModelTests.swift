@@ -103,7 +103,7 @@ struct BindingSetupViewModelTests {
     }
 
     private static func svertoAccount(_ id: String) -> AccountListItem {
-        AccountListItem(id: id, name: id, accountTypeId: 1, liquidityTypeId: 1, ownershipShare: 1, balance: nil, unrealizedGain: nil, holdingsCount: nil, suggestedCurrency: nil, property: nil, linkedPropertyId: nil)
+        AccountListItem(id: id, name: id, accountTypeId: 1, liquidityTypeId: 1, ownershipShare: 1, balance: nil, unrealizedGain: nil, holdingsCount: nil, suggestedCurrency: nil, property: nil, linkedPropertyId: nil, hidden: false)
     }
 }
 

@@ -72,7 +72,7 @@ final class AddPropertyViewModel {
 
     private func loadLoanCandidates() async {
         do {
-            loanCandidates = try await store.getLoanCandidates()
+            loanCandidates = try await store.getLoanCandidates().filter { !$0.hidden }
         } catch {
             loanCandidatesError = error.friendlyMessage
         }

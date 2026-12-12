@@ -24,13 +24,17 @@ export function AddReceipt({
   const [accountId, setAccountId] = useState<AccountId | null>(
     receipt.accountId
   )
-  const options = (accounts.data?.accounts ?? []).map((account) => ({
-    value: account.accountId,
-    label: account.name,
-    ...(account.accountTypeName === null
-      ? {}
-      : { subLabel: account.accountTypeName }),
-  }))
+  const options = (accounts.data?.accounts ?? [])
+    .filter(
+      (account) => !account.hidden || account.accountId === receipt.accountId
+    )
+    .map((account) => ({
+      value: account.accountId,
+      label: account.name,
+      ...(account.accountTypeName === null
+        ? {}
+        : { subLabel: account.accountTypeName }),
+    }))
 
   return (
     <section aria-labelledby={headingId}>

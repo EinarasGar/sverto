@@ -8,6 +8,7 @@ import com.sverto.app.feature.accounts.AccountDetailViewModel
 import com.sverto.app.feature.accounts.AccountsViewModel
 import com.sverto.app.feature.accounts.AddAccountViewModel
 import com.sverto.app.feature.accounts.AssetDetailViewModel
+import com.sverto.app.feature.accounts.DeleteAccountViewModel
 import com.sverto.app.feature.aichat.AiChatViewModel
 import com.sverto.app.feature.assets.AssetOverviewViewModel
 import com.sverto.app.feature.assets.CustomAssetsViewModel
@@ -29,6 +30,7 @@ import com.sverto.app.feature.portfolio.HomeViewModel
 import com.sverto.app.feature.properties.AddPropertyViewModel
 import com.sverto.app.feature.properties.PropertyDetailViewModel
 import com.sverto.app.feature.properties.PropertyValuationsViewModel
+import com.sverto.app.feature.settings.AccountsSettingsViewModel
 import com.sverto.app.feature.settings.AiUsageViewModel
 import com.sverto.app.feature.settings.ApiTokensViewModel
 import com.sverto.app.feature.settings.ExportsViewModel
@@ -68,6 +70,10 @@ object SvertoViewModelFactory : ViewModelProvider.Factory {
                 AccountsViewModel(appStore) as T
             modelClass.isAssignableFrom(AccountDetailViewModel::class.java) ->
                 AccountDetailViewModel(appStore) as T
+            modelClass.isAssignableFrom(DeleteAccountViewModel::class.java) ->
+                DeleteAccountViewModel(appStore) as T
+            modelClass.isAssignableFrom(AccountsSettingsViewModel::class.java) ->
+                AccountsSettingsViewModel(appStore) as T
             modelClass.isAssignableFrom(ScopedTransactionsViewModel::class.java) ->
                 ScopedTransactionsViewModel(appStore) as T
             modelClass.isAssignableFrom(AssetDetailViewModel::class.java) ->

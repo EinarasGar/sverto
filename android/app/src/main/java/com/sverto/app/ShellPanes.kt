@@ -43,6 +43,7 @@ private val focusRoutePrefixes =
         "addAccount",
         "editAccount/",
         "addProperty",
+        "deleteAccount/",
         "createTransaction",
         "editTransaction",
         "groupAddTransaction/",

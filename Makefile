@@ -60,12 +60,12 @@ IOS_DEVICE_TYPE_tablet = iPad Pro 11-inch (M5)
 IOS_DEVICE_TYPE = $(IOS_DEVICE_TYPE_$(DEVICE))
 # Newest installed runtime that can run the device type: the iPhone Duo has a runtime of its own that runs nothing else.
 IOS_SIMULATOR_RUNTIME ?= $$(xcrun simctl list runtimes -j | python3 -c 'import sys,json; rs=[r for r in json.load(sys.stdin)["runtimes"] if r["platform"]=="iOS" and r["isAvailable"] and any(t["name"]==sys.argv[1] for t in r["supportedDeviceTypes"])]; rs.sort(key=lambda r: [int(x) for x in r["version"].split(".")]); print(rs[-1]["identifier"] if rs else "")' "$(IOS_DEVICE_TYPE)")
-# Xcode for DEVICE=fold: an app adapts to the iPhone Duo only when built with the iOS 27.1 SDK or later. The selected
-# Xcode if it has one, else the first /Applications/Xcode*.app that does; phone and tablet always use the selected Xcode.
-# Override with IOS_FOLD_XCODE=/Applications/Xcode-27.2.0.app (an Xcode.app or its Contents/Developer).
-IOS_FOLD_XCODE ?= $$(for d in "$$(xcode-select -p)" /Applications/Xcode*.app; do v=$$(DEVELOPER_DIR="$$d" xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) && [ "$$(printf '%s\n' 27.1 "$$v" | sort -V | head -n1)" = 27.1 ] && { echo "$$d"; break; }; done)
-IOS_XCODE_fold = XC="$(IOS_FOLD_XCODE)"; test -n "$$XC" || { echo "$(RED)Error: DEVICE=fold needs Xcode 27.1 or later for the iPhone Duo simulator. Install it beside the selected Xcode (no need to select it) with the iPhone Duo runtime, or set IOS_FOLD_XCODE=/path/to/Xcode.app$(NC)"; exit 1; }; export DEVELOPER_DIR="$$(DEVELOPER_DIR="$$XC" xcode-select -p)";
-IOS_XCODE = $(IOS_XCODE_$(DEVICE))
+# iOS targets build with the newest installed Xcode (highest iOS SDK), whether or not it is the selected one.
+# Override with IOS_XCODE_APP=/Applications/Xcode-27.2.0.app (an Xcode.app or its Contents/Developer).
+IOS_XCODE_APP ?= $$(for d in "$$(xcode-select -p)" /Applications/Xcode*.app; do v=$$(DEVELOPER_DIR="$$d" xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) && echo "$$v $$d"; done | sort -V | tail -n1 | cut -d' ' -f2-)
+# An app adapts to the iPhone Duo only when built with the iOS 27.1 SDK or later.
+IOS_XCODE_CHECK_fold = [ "$$(printf '%s\n' 27.1 "$$(xcrun --sdk iphonesimulator --show-sdk-version)" | sort -V | head -n1)" = 27.1 ] || { echo "$(RED)Error: DEVICE=fold needs Xcode 27.1 or later with the iPhone Duo runtime.$(NC)"; exit 1; };
+IOS_XCODE = XC="$(IOS_XCODE_APP)"; test -n "$$XC" || { echo "$(RED)Error: no Xcode with an iOS SDK found.$(NC)"; exit 1; }; export DEVELOPER_DIR="$$(DEVELOPER_DIR="$$XC" xcode-select -p)"; $(IOS_XCODE_CHECK_$(DEVICE))
 # UDID / state of the simulator named $(1) (empty if it does not exist yet); resolved by name like avd_serial.
 sim_udid = $$(xcrun simctl list devices -j | python3 -c 'import sys,json; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"]==sys.argv[1] and d.get("isAvailable",True)]; print(ds[0]["udid"] if ds else "")' "$(1)")
 sim_state = $$(xcrun simctl list devices -j | python3 -c 'import sys,json; ds=[d for v in json.load(sys.stdin)["devices"].values() for d in v if d["name"]==sys.argv[1]]; print(ds[0]["state"] if ds else "")' "$(1)")
@@ -480,7 +480,7 @@ ios-project: ## Regenerate ios/Sverto.xcodeproj from ios/project.yml with xcodeg
 	@cd $(IOS_DIR) && xcodegen generate --quiet
 
 .PHONY: ios-simulator
-ios-simulator: ## Boot this worktree's simulator, creating it on first use. DEVICE=phone (default, iPhone 17 Pro), fold (iPhone Duo, with Xcode 27.1+, see IOS_FOLD_XCODE) or tablet (iPad Pro 11-inch); reset=true recreates it from scratch (wipes its data)
+ios-simulator: ## Boot this worktree's simulator, creating it on first use. DEVICE=phone (default, iPhone 17 Pro), fold (iPhone Duo, needs Xcode 27.1+) or tablet (iPad Pro 11-inch); reset=true recreates it from scratch (wipes its data)
 	@test -n "$(IOS_SIMULATOR_NAME)" || { echo "$(RED)Error: IOS_SIMULATOR_NAME is not set. Run make setup-env first.$(NC)"; exit 1; }
 	@$(CHECK_DEVICE)
 	@$(IOS_XCODE) UDID="$(SIM_UDID)"; \
@@ -501,7 +501,7 @@ ios-simulator: ## Boot this worktree's simulator, creating it on first use. DEVI
 		xcrun simctl boot "$$UDID"; \
 	fi; \
 	xcrun simctl bootstatus "$$UDID" -b >/dev/null; \
-	DEVICE_HUB="$$(xcode-select -p)/../Applications/DeviceHub.app"; \
+	DEVICE_HUB="$$DEVELOPER_DIR/../Applications/DeviceHub.app"; \
 	if [ -d "$$DEVICE_HUB" ]; then open -g -a "$$DEVICE_HUB"; else open -g -a Simulator --args -CurrentDeviceUDID "$$UDID"; fi; \
 	echo "$(GREEN)$(IOS_SIM_NAME) ready ($$UDID)$(NC)"
 
@@ -522,14 +522,14 @@ ios-run: ios-simulator ios-core ios-lucide ## Build, install, and launch the dev
 .PHONY: ios-install-prod
 ios-install-prod: ios-simulator ios-lucide ## Build and install the prod iOS app (points at api.sverto.com) on this worktree's simulator (DEVICE=phone|fold|tablet) and any connected iPhone. Needs .secrets.prod with CLERK_PUBLISHABLE_KEY and IOS_TEAM_ID
 	@if [ ! -f ".secrets.prod" ]; then echo "$(RED)Error: .secrets.prod not found.$(NC)"; exit 1; fi
-	@. ./.secrets.prod; \
+	@$(IOS_XCODE) . ./.secrets.prod; \
 	test -n "$$IOS_TEAM_ID" || { echo "$(RED)Error: IOS_TEAM_ID missing from .secrets.prod$(NC)"; exit 1; }; \
 	$(IOS_DIR)/scripts/build-core.sh all && \
 	APP_API_BASE_URL=https://api.sverto.com CLERK_PUBLISHABLE_KEY="$$CLERK_PUBLISHABLE_KEY" IOS_TEAM_ID="$$IOS_TEAM_ID" $(IOS_DIR)/scripts/write-generated-xcconfig.sh && \
 	$(MAKE) ios-project && \
 	UDID="$(SIM_UDID)"; \
 	set -o pipefail; \
-	( $(IOS_XCODE) xcodebuild -project $(IOS_PROJECT) -scheme Sverto -configuration Release \
+	( xcodebuild -project $(IOS_PROJECT) -scheme Sverto -configuration Release \
 		-destination "platform=iOS Simulator,id=$$UDID" -derivedDataPath $(IOS_DEVICE_DERIVED) -quiet build && \
 	APP=$$(find $(IOS_DEVICE_DERIVED)/Build/Products/Release-iphonesimulator -maxdepth 1 -name 'Sverto.app' | head -n1) && \
 	xcrun simctl install "$$UDID" "$$APP" && xcrun simctl launch "$$UDID" $(IOS_PROD_BUNDLE_ID) >/dev/null ) && \
@@ -548,7 +548,7 @@ ios-install-prod: ios-simulator ios-lucide ## Build and install the prod iOS app
 .PHONY: ios-archive-prod
 ios-archive-prod: ios-lucide ## Archive the prod iOS app and export an App Store Connect IPA (ios/build/Sverto.xcarchive, ios/build/export/Sverto.ipa). Needs .secrets.prod with CLERK_PUBLISHABLE_KEY and IOS_TEAM_ID
 	@if [ ! -f ".secrets.prod" ]; then echo "$(RED)Error: .secrets.prod not found.$(NC)"; exit 1; fi
-	@. ./.secrets.prod; \
+	@$(IOS_XCODE) . ./.secrets.prod; \
 	test -n "$$IOS_TEAM_ID" || { echo "$(RED)Error: IOS_TEAM_ID missing from .secrets.prod$(NC)"; exit 1; }; \
 	$(IOS_DIR)/scripts/build-core.sh all && \
 	APP_API_BASE_URL=https://api.sverto.com CLERK_PUBLISHABLE_KEY="$$CLERK_PUBLISHABLE_KEY" IOS_TEAM_ID="$$IOS_TEAM_ID" $(IOS_DIR)/scripts/write-generated-xcconfig.sh && \

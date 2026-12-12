@@ -50,7 +50,7 @@ final class ProviderAccountDetailViewModel {
             let accounts = try await store.listSvertoAccounts()
             self.transactions = transactions
             self.history = history
-            svertoAccounts = accounts
+            svertoAccounts = accounts.filter { !$0.hidden }
             self.binding = binding
             error = nil
             loading = false

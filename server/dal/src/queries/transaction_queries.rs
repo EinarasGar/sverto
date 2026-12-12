@@ -31,6 +31,33 @@ use crate::{
 use super::account_queries::account_type_not_in;
 use super::DbQueryWithValues;
 
+pub(crate) fn has_entry_in_account(account_id: Uuid) -> SimpleExpr {
+    Expr::exists(
+        transaction_entries()
+            .and_where(Expr::col((EntryIden::Table, EntryIden::AccountId)).eq(account_id))
+            .to_owned(),
+    )
+}
+
+pub(crate) fn has_entry_outside_account(account_id: Uuid) -> SimpleExpr {
+    Expr::exists(
+        transaction_entries()
+            .and_where(Expr::col((EntryIden::Table, EntryIden::AccountId)).ne(account_id))
+            .to_owned(),
+    )
+}
+
+fn transaction_entries() -> sea_query::SelectStatement {
+    Query::select()
+        .expr(Expr::val(1))
+        .from(EntryIden::Table)
+        .and_where(
+            Expr::col((EntryIden::Table, EntryIden::TransactionId))
+                .equals((TransactionIden::Table, TransactionIden::Id)),
+        )
+        .to_owned()
+}
+
 // A dividend counts for the asset that paid it, though its own entry is in cash.
 fn touching_accounts_and_asset(
     account_ids: &[Uuid],
@@ -114,11 +141,20 @@ pub fn get_transaction_with_entries(params: GetTransactionWithEntriesParams) -> 
                 .and_where(Expr::col((TransactionIden::Table, TransactionIden::Id)).eq(uuid))
         }
         GetTransactionWithEntriesParamsSeachType::ByTransactionIds(uuids) => {
-            eligible_transactions_builder
-                .and_where(Expr::col((TransactionIden::Table, TransactionIden::Id)).is_in(uuids))
+            eligible_transactions_builder.and_where(
+                Expr::col((TransactionIden::Table, TransactionIden::Id))
+                    .eq(PgFunc::any(Expr::val(uuids))),
+            )
         }
         GetTransactionWithEntriesParamsSeachType::ByUserId(uuid) => eligible_transactions_builder
             .and_where(Expr::col((TransactionIden::Table, TransactionIden::UserId)).eq(uuid)),
+        GetTransactionWithEntriesParamsSeachType::SharedWithOtherAccounts {
+            user_id,
+            account_id,
+        } => eligible_transactions_builder
+            .and_where(Expr::col((TransactionIden::Table, TransactionIden::UserId)).eq(user_id))
+            .and_where(has_entry_in_account(account_id))
+            .and_where(has_entry_outside_account(account_id)),
     };
 
     let account_ids: Vec<Uuid> = params.account_filter.into_iter().collect();

@@ -78,7 +78,7 @@ struct LinkLoanSheet: View {
         isLoading = true
         loadError = nil
         do {
-            candidates = try await services.store.getLoanCandidates()
+            candidates = try await services.store.getLoanCandidates().filter { !$0.hidden }
         } catch {
             loadError = error.friendlyMessage
         }

@@ -109,6 +109,23 @@ final class ShellState {
         showFromRoot(.transactionDetail(id: transaction.id))
     }
 
+    func closeScreens(ofDeletedAccount accountId: String, named accountName: String) {
+        let showsAccount: (AppRoute) -> Bool = { route in
+            switch route {
+            case let .accountDetail(id, _, _), let .accountDeletion(id, _): id == accountId
+            case let .propertyDetail(_, name): name == accountName
+            default: false
+            }
+        }
+        let truncated: ([AppRoute]) -> [AppRoute] = { path in
+            path.firstIndex(where: showsAccount).map { Array(path[..<$0]) } ?? path
+        }
+        for tab in AppTab.allCases {
+            setPath(truncated(path(for: tab)), for: tab)
+        }
+        settingsPath = truncated(settingsPath)
+    }
+
     func presentSettings(_ path: [AppRoute] = []) {
         settingsPath = path
         isSettingsPresented = true

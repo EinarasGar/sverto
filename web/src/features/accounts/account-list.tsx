@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
-import { ArchiveIcon, ChevronRightIcon } from "lucide-react"
+import { ChevronRightIcon } from "lucide-react"
 
 import { Figure } from "@/components/figure"
 import { Stack } from "@/components/primitives"
@@ -207,25 +207,11 @@ export function AccountList({
     <Stack gap={6}>
       {groups.map((group) => (
         <AccountGroupSection key={group.id} group={group}>
-          {group.kind === "class"
-            ? group.accounts.map((account) => (
-                <li key={account.accountId}>
-                  <AccountItem account={toRow(account)} />
-                </li>
-              ))
-            : group.accounts.map((account) => (
-                <li key={account.accountId}>
-                  <div data-slot="item" data-size="sm">
-                    <ItemBody
-                      media={<ArchiveIcon />}
-                      title={account.name}
-                      details={[]}
-                      value={<ValueFigure account={account} />}
-                      chevron={false}
-                    />
-                  </div>
-                </li>
-              ))}
+          {group.accounts.map((account) => (
+            <li key={account.accountId}>
+              <AccountItem account={toRow(account)} />
+            </li>
+          ))}
         </AccountGroupSection>
       ))}
     </Stack>

@@ -560,6 +560,7 @@ pub async fn get_accounts_list(
                     id: item.id,
                     name: item.name,
                     suggested_currency: item.suggested_currency,
+                    hidden: item.hidden,
                 })
                 .collect()
         })

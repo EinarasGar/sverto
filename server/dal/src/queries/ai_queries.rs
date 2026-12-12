@@ -399,7 +399,7 @@ pub fn aggregate_transactions(params: &AggregateTransactionsParams) -> DbQueryWi
 }
 
 #[macros::named_query]
-pub fn get_active_accounts(params: &ListAccountsParams) -> DbQueryWithValues {
+pub fn get_visible_accounts(params: &ListAccountsParams) -> DbQueryWithValues {
     Query::select()
         .expr_as(
             Expr::col((AccountIden::Table, AccountIden::Id)),
@@ -417,7 +417,6 @@ pub fn get_active_accounts(params: &ListAccountsParams) -> DbQueryWithValues {
             )),
             Alias::new("liquidity_type"),
         )
-        .column((AccountIden::Table, AccountIden::Active))
         .column((AccountIden::Table, AccountIden::OwnershipShare))
         .from(AccountIden::Table)
         .inner_join(
@@ -434,7 +433,7 @@ pub fn get_active_accounts(params: &ListAccountsParams) -> DbQueryWithValues {
             .equals((AccountIden::Table, AccountIden::LiquidityType)),
         )
         .and_where(Expr::col((AccountIden::Table, AccountIden::UserId)).eq(params.user_id))
-        .and_where(Expr::col((AccountIden::Table, AccountIden::Active)).eq(true))
+        .and_where(Expr::col((AccountIden::Table, AccountIden::Hidden)).eq(false))
         .order_by((AccountIden::Table, AccountIden::AccountName), Order::Asc)
         .build_sqlx(PostgresQueryBuilder)
         .into()

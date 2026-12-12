@@ -12,6 +12,7 @@ export function linkableLoans(
 ): AccountSummary[] {
   return accounts.accounts.filter(
     (account) =>
+      !account.hidden &&
       (account.accountTypeId === MORTGAGE_ACCOUNT_TYPE_ID ||
         account.accountTypeId === LOAN_ACCOUNT_TYPE_ID) &&
       !properties.byLoanAccountId.has(account.accountId) &&

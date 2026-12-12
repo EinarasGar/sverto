@@ -162,6 +162,7 @@ pub struct AccountItem {
     pub id: String,
     pub name: String,
     pub suggested_currency: Option<AssetItem>,
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -183,6 +184,7 @@ pub struct AccountListItem {
     pub suggested_currency: Option<AssetItem>,
     pub property: Option<PropertySummary>,
     pub linked_property_id: Option<String>,
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -277,6 +279,15 @@ pub struct AccountEditModel {
     pub ownership_share: f64,
     pub identifiers: Vec<AccountIdentifier>,
     pub belongs_to_property: bool,
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AccountDeletionPreview {
+    pub erased_transactions: u32,
+    pub replaced_transactions: u32,
+    pub repriced_transfers: u32,
+    pub deletes_property: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

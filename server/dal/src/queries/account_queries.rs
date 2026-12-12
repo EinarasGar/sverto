@@ -31,6 +31,7 @@ pub fn get_accounts(params: GetAccountsParams) -> DbQueryWithValues {
             params.include_metadata,
             |q| {
                 q.column((AccountTypesIden::Table, AccountTypesIden::AccountTypeName))
+                    .column((AccountIden::Table, AccountIden::Hidden))
                     .column((AccountIden::Table, AccountIden::LiquidityType))
                     .column((
                         AccountLiquidityTypesIden::Table,
@@ -78,13 +79,6 @@ pub fn get_accounts(params: GetAccountsParams) -> DbQueryWithValues {
                 Expr::cust("TRUE"),
             );
         })
-        .conditions(
-            params.include_inactive,
-            |_q| {},
-            |q| {
-                q.and_where(Expr::col((AccountIden::Table, AccountIden::Active)).eq(true));
-            },
-        )
         .from(AccountIden::Table)
         .to_owned();
 
@@ -163,7 +157,6 @@ pub fn update_account(model: AccountUpdateModel) -> DbQueryWithValues {
         .value(AccountIden::OwnershipShare, model.ownership_share)
         .and_where(Expr::col(AccountIden::Id).eq(model.account_id))
         .and_where(Expr::col(AccountIden::UserId).eq(model.user_id))
-        .and_where(Expr::col(AccountIden::Active).eq(true))
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -177,7 +170,7 @@ pub fn insert_account(model: AccountCreationModel) -> DbQueryWithValues {
             AccountIden::AccountName,
             AccountIden::AccountType,
             AccountIden::LiquidityType,
-            AccountIden::Active,
+            AccountIden::Hidden,
             AccountIden::OwnershipShare,
         ])
         .values_panic([
@@ -185,7 +178,7 @@ pub fn insert_account(model: AccountCreationModel) -> DbQueryWithValues {
             model.account_name.into(),
             model.account_type.into(),
             model.liquidity_type.into(),
-            true.into(),
+            false.into(),
             model.ownership_share.into(),
         ])
         .returning_col(AccountIden::Id)
@@ -194,13 +187,22 @@ pub fn insert_account(model: AccountCreationModel) -> DbQueryWithValues {
 }
 
 #[macros::named_query]
-pub fn deactivate_account(user_id: Uuid, account_id: Uuid) -> DbQueryWithValues {
+pub fn set_account_hidden(user_id: Uuid, account_id: Uuid, hidden: bool) -> DbQueryWithValues {
     Query::update()
         .table(AccountIden::Table)
-        .value(AccountIden::Active, false)
+        .value(AccountIden::Hidden, hidden)
         .and_where(Expr::col(AccountIden::Id).eq(account_id))
         .and_where(Expr::col(AccountIden::UserId).eq(user_id))
-        .and_where(Expr::col(AccountIden::Active).eq(true))
+        .build_sqlx(PostgresQueryBuilder)
+        .into()
+}
+
+#[macros::named_query]
+pub fn delete_account(user_id: Uuid, account_id: Uuid) -> DbQueryWithValues {
+    Query::delete()
+        .from_table(AccountIden::Table)
+        .and_where(Expr::col(AccountIden::Id).eq(account_id))
+        .and_where(Expr::col(AccountIden::UserId).eq(user_id))
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }

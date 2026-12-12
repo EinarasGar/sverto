@@ -97,7 +97,8 @@ struct EditPropertyViewModelTests {
                 holdingsCount: nil,
                 suggestedCurrency: nil,
                 property: summary,
-                linkedPropertyId: nil
+                linkedPropertyId: nil,
+                hidden: false
             ),
             summary: summary
         )

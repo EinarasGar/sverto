@@ -1,4 +1,5 @@
 import type { AccountsView } from "@/features/accounts/api"
+import type { PropertiesView } from "@/features/properties/api"
 import type {
   AccountHoldings,
   FoldedHoldings,
@@ -64,7 +65,8 @@ export function buildFilterGroups(
   view: HoldingsView,
   folded: FoldedHoldings,
   hidden: ReadonlySet<string>,
-  accounts: AccountsView | undefined
+  accounts: AccountsView | undefined,
+  properties: PropertiesView | undefined
 ): FilterGroup[] {
   const folds = new Set([
     ...folded.liabilities.map((entry) => entry.accountId),
@@ -94,35 +96,64 @@ export function buildFilterGroups(
       entry.account === null ? "Unknown account" : accountLabel(entry.account),
       accounts?.byId[entry.accountId]?.ownershipShare ?? null
     )
+  const empty = { value: 0, ratelessCount: 0 }
+
+  const accountRows = view.byAccount
+    .filter((entry) => !folds.has(entry.accountId))
+    .map(accountRow)
+  const propertyRows = folded.properties.map((entry) =>
+    row(
+      entry,
+      entry.property.accountId,
+      entry.property.name,
+      entry.property.ownershipShare,
+      entry.property.loanAccountIds
+    )
+  )
+  const liabilityRows = folded.liabilities.map(accountRow)
+
+  const listed = new Set(
+    [...accountRows, ...propertyRows, ...liabilityRows].map(
+      (entry) => entry.accountId
+    )
+  )
+  const unlisted = (accounts?.accounts ?? []).filter(
+    (account) =>
+      !listed.has(account.accountId) &&
+      properties?.byLoanAccountId.has(account.accountId) !== true
+  )
+  for (const account of unlisted) {
+    const property = properties?.byAccountId.get(account.accountId)
+    if (property !== undefined) {
+      propertyRows.push(
+        row(
+          empty,
+          account.accountId,
+          property.name,
+          property.ownershipShare,
+          property.loanAccountIds
+        )
+      )
+    } else if (account.isLiability) {
+      liabilityRows.push(
+        row(empty, account.accountId, account.name, account.ownershipShare)
+      )
+    } else {
+      accountRows.push(
+        row(empty, account.accountId, account.name, account.ownershipShare)
+      )
+    }
+  }
 
   const groups: FilterGroup[] = [
-    {
-      kind: "accounts",
-      rows: view.byAccount
-        .filter((entry) => !folds.has(entry.accountId))
-        .map(accountRow),
-    },
-    {
-      kind: "properties",
-      rows: folded.properties.map((entry) =>
-        row(
-          entry,
-          entry.property.accountId,
-          entry.property.name,
-          entry.property.ownershipShare,
-          entry.property.loanAccountIds
-        )
-      ),
-    },
-    {
-      kind: "liabilities",
-      rows: folded.liabilities.map(accountRow),
-    },
+    { kind: "accounts", rows: accountRows },
+    { kind: "properties", rows: propertyRows },
+    { kind: "liabilities", rows: liabilityRows },
   ]
   return groups.filter((group) => group.rows.length > 0)
 }
 
-// Only rows on screen exclude anything: a saved id that is no longer a row (an emptied
+// Only rows on screen exclude anything: a saved id that is no longer a row (a deleted
 // account, a loan now linked to a property) stays saved but filters nothing. Sorted, so
 // the same set always makes the same history query key.
 export function excludedAccountIds(groups: readonly FilterGroup[]): string[] {

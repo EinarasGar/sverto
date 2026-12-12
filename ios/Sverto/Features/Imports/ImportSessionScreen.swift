@@ -220,7 +220,7 @@ private struct ImportSessionContent: View {
     private func sheetContent(_ sheet: ImportSessionSheet) -> some View {
         switch sheet {
         case let .accountPicker(rawAccount):
-            AccountPickerSheet(accounts: model.accounts ?? [], selectedAccountId: model.accountChoices[rawAccount]) { account in
+            AccountPickerSheet(accounts: (model.accounts ?? []).filter { !$0.hidden }, selectedAccountId: model.accountChoices[rawAccount]) { account in
                 model.chooseAccount(rawAccount: rawAccount, accountId: account.id)
             }
         case let .assetSearch(ask):

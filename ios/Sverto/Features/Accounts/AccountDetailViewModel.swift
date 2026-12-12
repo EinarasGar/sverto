@@ -11,6 +11,7 @@ final class AccountDetailViewModel {
     private(set) var state: AccountDetailState
     private(set) var isRefreshing = false
     private(set) var syncState = AccountSyncState()
+    private(set) var isHidden: Bool?
 
     let accountId: String
     private let accountName: String
@@ -58,7 +59,8 @@ final class AccountDetailViewModel {
             accountTypeId: accountTypeId
         )
         async let sync: Void = loadSyncInfo()
-        _ = await (detail, sync)
+        async let hidden: Void = loadHidden()
+        _ = await (detail, sync, hidden)
     }
 
     func stop() {
@@ -75,13 +77,18 @@ final class AccountDetailViewModel {
         isRefreshing = false
     }
 
-    func delete() async -> String? {
+    func setHidden(_ hidden: Bool) async -> String? {
         do {
-            try await store.deleteAccount(accountId: accountId)
+            try await store.setAccountHidden(accountId: accountId, hidden: hidden)
+            isHidden = hidden
             return nil
         } catch {
             return error.friendlyMessage
         }
+    }
+
+    private func loadHidden() async {
+        isHidden = try? await store.getAccount(accountId: accountId).hidden
     }
 
     func loadSyncInfo() async {

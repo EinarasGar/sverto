@@ -95,7 +95,7 @@ class PropertyDetailViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val candidates =
                 try {
-                    LoanCandidates.Loaded(store.getLoanCandidates())
+                    LoanCandidates.Loaded(store.getLoanCandidates().filterNot { it.hidden })
                 } catch (_: ApiException) {
                     LoanCandidates.Failed
                 }

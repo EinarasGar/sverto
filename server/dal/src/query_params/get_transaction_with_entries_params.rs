@@ -96,12 +96,15 @@ impl GetTransactionWithEntriesParams {
         }
     }
 
-    pub fn by_user_id_for_account(user_id: Uuid, account_id: Uuid) -> Self {
+    pub fn shared_with_other_accounts(user_id: Uuid, account_id: Uuid) -> Self {
         Self {
-            search_type: GetTransactionWithEntriesParamsSeachType::ByUserId(user_id),
+            search_type: GetTransactionWithEntriesParamsSeachType::SharedWithOtherAccounts {
+                user_id,
+                account_id,
+            },
             paging: None,
             apply_ownership_share: false,
-            account_filter: Some(account_id),
+            account_filter: None,
             asset_filter: None,
             excluded_account_types: vec![],
             group_filter: GroupFilter::All,
@@ -165,4 +168,5 @@ pub enum GetTransactionWithEntriesParamsSeachType {
     ByTransactionId(Uuid),
     ByTransactionIds(Vec<Uuid>),
     ByUserId(Uuid),
+    SharedWithOtherAccounts { user_id: Uuid, account_id: Uuid },
 }

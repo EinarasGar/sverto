@@ -460,13 +460,15 @@ function AccountsTable({ connection }: { connection: ConnectionSummary }) {
           <LinkForm
             connection={connection}
             unlinked={unlinked}
-            accountOptions={accounts.accounts.map((account) => ({
-              value: account.accountId,
-              label: account.name,
-              ...(account.accountTypeName === null
-                ? {}
-                : { subLabel: account.accountTypeName }),
-            }))}
+            accountOptions={accounts.accounts
+              .filter((account) => !account.hidden)
+              .map((account) => ({
+                value: account.accountId,
+                label: account.name,
+                ...(account.accountTypeName === null
+                  ? {}
+                  : { subLabel: account.accountTypeName }),
+              }))}
             targets={targets}
             onTargetChange={(providerAccountId, accountId) => {
               setTargets((previous) => ({

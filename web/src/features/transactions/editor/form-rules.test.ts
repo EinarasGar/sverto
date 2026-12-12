@@ -15,8 +15,8 @@ const EUR = 2
 const SHARE = 40
 
 const references: EditorReferences = {
-  hasAccount: (accountId) => accountId !== "closed",
-  accountOptions: [],
+  offersAccount: (accountId) => accountId !== "closed",
+  accountOptions: () => [],
   currencyOptions: [],
   categoryOptions: [],
   currencyById: {},

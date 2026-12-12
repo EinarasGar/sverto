@@ -75,7 +75,7 @@ private struct AccountsList: View {
 
     private func accountsList(highlightedId: String?, isListColumn: Bool) -> some View {
         List {
-            if model.state.accounts.isEmpty {
+            if model.sections.isEmpty {
                 Section {
                     emptyState
                         .frame(maxWidth: .infinity)
@@ -125,6 +125,12 @@ private struct AccountsList: View {
                 }
                 .buttonStyle(.borderedProminent)
             }
+        } else if model.state.accounts.contains(where: \.hidden) {
+            ContentUnavailableView(
+                "All accounts are hidden",
+                systemImage: "eye.slash",
+                description: Text("Show them again in Settings → Accounts.")
+            )
         } else {
             ContentUnavailableView(
                 "No accounts yet",

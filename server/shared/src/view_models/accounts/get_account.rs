@@ -15,5 +15,7 @@ pub struct GetAccountResponseViewModel {
     pub ownership_share: OwnershipShare,
     pub liquidity_type: IdentifiableAccountLiquidityTypeViewModel,
     #[serde(default)]
+    pub hidden: bool,
+    #[serde(default)]
     pub identifiers: Vec<AccountIdentifierViewModel>,
 }

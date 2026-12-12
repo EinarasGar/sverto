@@ -5,7 +5,6 @@ use sqlx::types::Uuid;
 pub struct GetAccountsParams {
     pub search_type: GetAccountsParamsSeachType,
     pub include_metadata: bool,
-    pub include_inactive: bool,
     pub suggested_currency_type: Option<i32>,
     pub user_id: Option<Uuid>,
 }
@@ -15,7 +14,6 @@ impl GetAccountsParams {
         Self {
             search_type: GetAccountsParamsSeachType::ById(id),
             include_metadata: true,
-            include_inactive: false,
             suggested_currency_type: None,
             user_id: Some(user_id),
         }
@@ -25,7 +23,6 @@ impl GetAccountsParams {
         Self {
             search_type: GetAccountsParamsSeachType::ByUserId(user_id),
             include_metadata: true,
-            include_inactive: false,
             suggested_currency_type: Some(currency_type),
             user_id: None,
         }
@@ -35,7 +32,6 @@ impl GetAccountsParams {
         Self {
             search_type: GetAccountsParamsSeachType::ByIds(ids),
             include_metadata: false,
-            include_inactive: true,
             suggested_currency_type: None,
             user_id: Some(user_id),
         }
@@ -45,7 +41,6 @@ impl GetAccountsParams {
         Self {
             search_type: GetAccountsParamsSeachType::ByIds(ids),
             include_metadata: false,
-            include_inactive: false,
             suggested_currency_type: None,
             user_id: None,
         }

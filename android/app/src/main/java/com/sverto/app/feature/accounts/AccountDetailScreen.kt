@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +70,7 @@ import com.sverto.app.feature.portfolio.TimePeriod
 import com.sverto.app.feature.portfolio.isCurrencyAssetType
 import com.sverto.app.feature.transactions.TransactionAmount
 import com.sverto.app.feature.transactions.TransactionGlyph
+import kotlinx.coroutines.launch
 import uniffi.sverto_core.TransactionListItem
 import uniffi.sverto_core.TransactionVisibility
 
@@ -87,6 +88,7 @@ fun AccountDetailScreen(
     onViewAllTransactions: () -> Unit,
     onTransactionClick: (TransactionListItem) -> Unit,
     onEdit: (String) -> Unit,
+    onDelete: (String) -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
@@ -94,10 +96,13 @@ fun AccountDetailScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val hidden by viewModel.hidden.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(accountId) {
         viewModel.load(accountId, accountName, accountTypeId)
         viewModel.loadSyncInfo(accountId)
+        viewModel.loadHidden(accountId)
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -111,7 +116,6 @@ fun AccountDetailScreen(
     val showsInvestmentView = isInvestmentAccountType(accountTypeId)
 
     var menuOpen by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     // Convert chart data from UniFFI to portfolio ChartPoint
     val chartData: Map<TimePeriod, List<ChartPoint>> =
@@ -176,11 +180,30 @@ fun AccountDetailScreen(
                                 },
                             )
                         }
+                        hidden?.let { isHidden ->
+                            DropdownMenuItem(
+                                text = { Text(if (isHidden) "Show account" else "Hide account") },
+                                onClick = {
+                                    menuOpen = false
+                                    scope.launch {
+                                        val message =
+                                            if (!viewModel.setHidden(accountId, !isHidden)) {
+                                                "Couldn't update the account"
+                                            } else if (isHidden) {
+                                                "Account shown in your accounts list"
+                                            } else {
+                                                "Account hidden from your accounts list"
+                                            }
+                                        snackbarHostState.showSnackbar(message)
+                                    }
+                                },
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                            text = { Text("Delete account", color = MaterialTheme.colorScheme.error) },
                             onClick = {
                                 menuOpen = false
-                                showDeleteConfirm = true
+                                onDelete(accountId)
                             },
                         )
                     }
@@ -455,29 +478,6 @@ fun AccountDetailScreen(
             TransientKeySheet(
                 onSave = { key -> viewModel.saveTransientKey(connectionId, key, accountId) },
                 onDismiss = { viewModel.dismissKeyPrompt() },
-            )
-        }
-
-        if (showDeleteConfirm) {
-            AlertDialog(
-                onDismissRequest = { showDeleteConfirm = false },
-                title = { Text("Delete account") },
-                text = { Text("Are you sure you want to delete this account? This action cannot be undone.") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        viewModel.delete(accountId) {
-                            showDeleteConfirm = false
-                            onBack()
-                        }
-                    }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDeleteConfirm = false }) {
-                        Text("Cancel")
-                    }
-                },
             )
         }
     }

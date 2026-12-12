@@ -8,7 +8,7 @@ pub enum AccountIden {
     AccountName,
     LiquidityType,
     AccountType,
-    Active,
+    Hidden,
     OwnershipShare,
 }
 
@@ -21,7 +21,7 @@ impl Iden for AccountIden {
             Self::AccountName => "account_name",
             Self::AccountType => "account_type",
             Self::LiquidityType => "liquidity_type",
-            Self::Active => "active",
+            Self::Hidden => "hidden",
             Self::OwnershipShare => "ownership_share",
         }
     }

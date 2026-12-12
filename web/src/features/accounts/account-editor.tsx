@@ -37,7 +37,6 @@ import { mergeFieldErrors } from "@/features/transactions/editor/validation"
 import { ACCOUNT_CLASS_LABELS, accountClassRank } from "@/lib/domain/accounts"
 import type { AccountId, UserId } from "@/lib/query"
 
-import { AccountDeleteDialog } from "./account-delete-dialog"
 import type { AccountFieldErrors, AccountFormState } from "./account-form"
 import {
   accountFormFromDetail,
@@ -48,7 +47,7 @@ import {
 } from "./account-form"
 import {
   accountCreatedToast,
-  accountDeactivatedToast,
+  accountDeletedToast,
   accountUpdatedToast,
   accountUpdateUndoneToast,
 } from "./account-toasts"
@@ -60,7 +59,7 @@ import {
   useDeleteAccount,
   useUpdateAccount,
 } from "./api"
-import { DEACTIVATE_ACCOUNT, EDIT_ACCOUNT, NEW_ACCOUNT } from "./copy"
+import { EDIT_ACCOUNT, NEW_ACCOUNT } from "./copy"
 import { IdentifiersEditor } from "./identifiers-editor"
 
 export interface AccountPrefill {
@@ -289,14 +288,12 @@ export function AccountEditor({
   mode,
   open,
   onOpenChange,
-  onDeleted,
   onCreated,
 }: {
   userId: UserId
   mode: AccountEditorMode
   open: boolean
   onOpenChange: (open: boolean) => void
-  onDeleted?: (accountId: AccountId) => void
   onCreated?: (account: CreatedAccount) => void
 }) {
   const isEdit = mode.kind === "edit"
@@ -324,7 +321,6 @@ export function AccountEditor({
 
   const [serverErrors, setServerErrors] = useState<AccountFieldErrors>({})
   const [formErrors, setFormErrors] = useState<readonly string[]>([])
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const loadedDetail = accountId === null ? null : (detail.data ?? null)
 
@@ -436,7 +432,7 @@ export function AccountEditor({
                   { accountId: createdId },
                   {
                     onSuccess: () => {
-                      accountDeactivatedToast(body.name)
+                      accountDeletedToast(body.name)
                     },
                   }
                 )
@@ -458,105 +454,76 @@ export function AccountEditor({
   }
 
   return (
-    <>
-      <AdaptiveSheet
-        open={open}
-        onOpenChange={(next) => {
-          if (next) onOpenChange(true)
-          else close()
-        }}
-        title={isEdit ? EDIT_ACCOUNT : NEW_ACCOUNT}
-        initialFocus={() => nameInput.current}
-        footer={
-          referenceFailed ? null : (
-            <>
-              {isEdit ? (
-                <Button
-                  disabled={loadedDetail === null || pending}
-                  onClick={() => {
-                    setConfirmingDelete(true)
-                  }}
-                >
-                  {DEACTIVATE_ACCOUNT}
-                </Button>
-              ) : null}
-              <Button disabled={pending} onClick={close}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form={FORM_ID}
-                data-variant="solid"
-                disabled={initial === null}
-                onClick={(event) => {
-                  event.preventDefault()
-                  return formHandle.current?.submit()
-                }}
-              >
-                {isEdit ? "Save changes" : NEW_ACCOUNT}
-              </Button>
-            </>
-          )
-        }
-      >
-        {referenceFailed ? (
-          <ErrorState
-            headline="Account types could not be loaded."
-            actions={[
-              {
-                label: "Try again",
-                kind: "primary",
-                onClick: () => {
-                  void types.refetch()
-                  void liquidityTypes.refetch()
-                  if (isEdit) {
-                    void detail.refetch()
-                    void properties.refetch()
-                  }
-                },
+    <AdaptiveSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (next) onOpenChange(true)
+        else close()
+      }}
+      title={isEdit ? EDIT_ACCOUNT : NEW_ACCOUNT}
+      initialFocus={() => nameInput.current}
+      footer={
+        referenceFailed ? null : (
+          <>
+            <Button disabled={pending} onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={FORM_ID}
+              data-variant="solid"
+              disabled={initial === null}
+              onClick={(event) => {
+                event.preventDefault()
+                return formHandle.current?.submit()
+              }}
+            >
+              {isEdit ? "Save changes" : NEW_ACCOUNT}
+            </Button>
+          </>
+        )
+      }
+    >
+      {referenceFailed ? (
+        <ErrorState
+          headline="Account types could not be loaded."
+          actions={[
+            {
+              label: "Try again",
+              kind: "primary",
+              onClick: () => {
+                void types.refetch()
+                void liquidityTypes.refetch()
+                if (isEdit) {
+                  void detail.refetch()
+                  void properties.refetch()
+                }
               },
-            ]}
-          />
-        ) : initial === null ? (
-          <LoadingState label="Loading account form" />
-        ) : (
-          <AccountEditorForm
-            key={`${mode.kind}:${accountId ?? "new"}`}
-            ref={formHandle}
-            nameRef={nameInput}
-            initial={initial}
-            typeOptions={typeOptions}
-            liquidityOptions={liquidityOptions}
-            lock={propertyLock(properties.data, accountId)}
-            serverErrors={serverErrors}
-            formErrors={formErrors}
-            onDirty={() => {
-              setServerErrors((previous) =>
-                Object.keys(previous).length === 0 ? previous : {}
-              )
-              setFormErrors((previous) =>
-                previous.length === 0 ? previous : []
-              )
-            }}
-            onSubmit={submit}
-          />
-        )}
-      </AdaptiveSheet>
-
-      <AccountDeleteDialog
-        userId={userId}
-        account={
-          accountId === null || loadedDetail === null
-            ? null
-            : { accountId, name: loadedDetail.name }
-        }
-        open={confirmingDelete}
-        onOpenChange={setConfirmingDelete}
-        onDeleted={(deletedId) => {
-          close()
-          onDeleted?.(deletedId)
-        }}
-      />
-    </>
+            },
+          ]}
+        />
+      ) : initial === null ? (
+        <LoadingState label="Loading account form" />
+      ) : (
+        <AccountEditorForm
+          key={`${mode.kind}:${accountId ?? "new"}`}
+          ref={formHandle}
+          nameRef={nameInput}
+          initial={initial}
+          typeOptions={typeOptions}
+          liquidityOptions={liquidityOptions}
+          lock={propertyLock(properties.data, accountId)}
+          serverErrors={serverErrors}
+          formErrors={formErrors}
+          onDirty={() => {
+            setServerErrors((previous) =>
+              Object.keys(previous).length === 0 ? previous : {}
+            )
+            setFormErrors((previous) => (previous.length === 0 ? previous : []))
+          }}
+          onSubmit={submit}
+        />
+      )}
+    </AdaptiveSheet>
   )
 }

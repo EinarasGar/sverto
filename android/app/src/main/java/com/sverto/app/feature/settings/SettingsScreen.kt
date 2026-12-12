@@ -110,6 +110,7 @@ fun SettingsScreen(
     onConnectors: () -> Unit,
     onImports: () -> Unit,
     onApiTokens: () -> Unit,
+    onAccounts: () -> Unit,
     aiFeaturesGate: AiFeaturesGate,
     modifier: Modifier = Modifier,
     aiUsageViewModel: AiUsageViewModel = viewModel(factory = SvertoViewModelFactory),
@@ -214,6 +215,11 @@ fun SettingsScreen(
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                SettingsRow(
+                    icon = "wallet",
+                    label = "Accounts",
+                    onClick = onAccounts,
                 )
                 SettingsRow(
                     icon = "tags",

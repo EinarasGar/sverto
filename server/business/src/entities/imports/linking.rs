@@ -353,7 +353,7 @@ impl SessionLinking {
             .chain(by_identifier.iter().map(|(_, account)| *account))
             .chain(similarly_named)
         {
-            if !candidates.iter().any(|known| known.id == account.id) {
+            if !account.hidden && !candidates.iter().any(|known| known.id == account.id) {
                 candidates.push(AccountCandidateDto {
                     id: account.id,
                     name: account.account_name.clone(),
@@ -924,6 +924,7 @@ mod tests {
                 name: "Liquid".to_string(),
             },
             ownership_share: Decimal::ONE,
+            hidden: false,
             identifiers: identifiers
                 .iter()
                 .map(|value| AccountIdentifierDto {

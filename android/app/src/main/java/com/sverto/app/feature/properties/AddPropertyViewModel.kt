@@ -63,7 +63,7 @@ class AddPropertyViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             _loanCandidates.value =
                 try {
-                    LoanCandidates.Loaded(store.getLoanCandidates())
+                    LoanCandidates.Loaded(store.getLoanCandidates().filterNot { it.hidden })
                 } catch (_: ApiException) {
                     LoanCandidates.Failed
                 }

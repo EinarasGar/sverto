@@ -1,4 +1,5 @@
-use sea_query::{Expr, ExprTrait, PostgresQueryBuilder, Query};
+use sea_query::extension::postgres::PgFunc;
+use sea_query::{Expr, ExprTrait, Func, PostgresQueryBuilder, Query};
 use sea_query_sqlx::SqlxBinder;
 use sqlx::types::Uuid;
 
@@ -15,6 +16,7 @@ use crate::{
     },
 };
 
+use super::transaction_queries::{has_entry_in_account, has_entry_outside_account};
 use super::DbQueryWithValues;
 
 #[macros::named_query]
@@ -43,7 +45,10 @@ pub fn get_transactions_description(transaction_ids: Vec<Uuid>) -> DbQueryWithVa
             TransactionDescriptionsIden::Description,
         ])
         .from(TransactionDescriptionsIden::Table)
-        .and_where(Expr::col(TransactionDescriptionsIden::TransactionId).is_in(transaction_ids))
+        .and_where(
+            Expr::col(TransactionDescriptionsIden::TransactionId)
+                .eq(PgFunc::any(Expr::val(transaction_ids))),
+        )
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -76,7 +81,10 @@ pub fn get_transactions_dividends(transaction_ids: Vec<Uuid>) -> DbQueryWithValu
             TransactionDividendsIden::SourceAssetId,
         ])
         .from(TransactionDividendsIden::Table)
-        .and_where(Expr::col(TransactionDividendsIden::TransactionId).is_in(transaction_ids))
+        .and_where(
+            Expr::col(TransactionDividendsIden::TransactionId)
+                .eq(PgFunc::any(Expr::val(transaction_ids))),
+        )
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -156,7 +164,10 @@ pub fn update_description(transaction_id: Uuid, description: String) -> DbQueryW
 pub fn delete_descriptions_by_transaction_ids(transaction_ids: Vec<Uuid>) -> DbQueryWithValues {
     Query::delete()
         .from_table(TransactionDescriptionsIden::Table)
-        .and_where(Expr::col(TransactionDescriptionsIden::TransactionId).is_in(transaction_ids))
+        .and_where(
+            Expr::col(TransactionDescriptionsIden::TransactionId)
+                .eq(PgFunc::any(Expr::val(transaction_ids))),
+        )
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -175,7 +186,10 @@ pub fn update_dividend(transaction_id: Uuid, source_asset_id: i32) -> DbQueryWit
 pub fn delete_dividends_by_transaction_ids(transaction_ids: Vec<Uuid>) -> DbQueryWithValues {
     Query::delete()
         .from_table(TransactionDividendsIden::Table)
-        .and_where(Expr::col(TransactionDividendsIden::TransactionId).is_in(transaction_ids))
+        .and_where(
+            Expr::col(TransactionDividendsIden::TransactionId)
+                .eq(PgFunc::any(Expr::val(transaction_ids))),
+        )
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -209,7 +223,7 @@ pub fn update_transactions_visibility(
 pub fn delete_entries_by_transaction_ids(transaction_ids: Vec<Uuid>) -> DbQueryWithValues {
     Query::delete()
         .from_table(EntryIden::Table)
-        .and_where(Expr::col(EntryIden::TransactionId).is_in(transaction_ids))
+        .and_where(Expr::col(EntryIden::TransactionId).eq(PgFunc::any(Expr::val(transaction_ids))))
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }
@@ -218,7 +232,34 @@ pub fn delete_entries_by_transaction_ids(transaction_ids: Vec<Uuid>) -> DbQueryW
 pub fn delete_transactions_by_ids(transaction_ids: Vec<Uuid>) -> DbQueryWithValues {
     Query::delete()
         .from_table(TransactionIden::Table)
-        .and_where(Expr::col(TransactionIden::Id).is_in(transaction_ids))
+        .and_where(Expr::col(TransactionIden::Id).eq(PgFunc::any(Expr::val(transaction_ids))))
+        .build_sqlx(PostgresQueryBuilder)
+        .into()
+}
+
+#[macros::named_query]
+pub fn delete_transactions_only_in_account(user_id: Uuid, account_id: Uuid) -> DbQueryWithValues {
+    Query::delete()
+        .from_table(TransactionIden::Table)
+        .and_where(Expr::col((TransactionIden::Table, TransactionIden::UserId)).eq(user_id))
+        .and_where(has_entry_in_account(account_id))
+        .and_where(has_entry_outside_account(account_id).not())
+        .returning_col(TransactionIden::GroupId)
+        .build_sqlx(PostgresQueryBuilder)
+        .into()
+}
+
+#[macros::named_query]
+pub fn count_transactions_only_in_account(user_id: Uuid, account_id: Uuid) -> DbQueryWithValues {
+    Query::select()
+        .expr(Func::count(Expr::col((
+            TransactionIden::Table,
+            TransactionIden::Id,
+        ))))
+        .from(TransactionIden::Table)
+        .and_where(Expr::col((TransactionIden::Table, TransactionIden::UserId)).eq(user_id))
+        .and_where(has_entry_in_account(account_id))
+        .and_where(has_entry_outside_account(account_id).not())
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }

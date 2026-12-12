@@ -444,7 +444,9 @@ impl AppStore {
         input: CreateAccountInput,
     ) -> Result<(), crate::error::ApiError> {
         let token = self.get_auth_token().await;
-        accounts::create_account(&self.infra, &self.accounts, input, token.as_deref()).await
+        accounts::create_account(&self.infra, &self.accounts, input, token.as_deref()).await?;
+        portfolio::refresh_portfolio(&self.infra, &self.portfolio, token.as_deref()).await;
+        Ok(())
     }
 
     pub async fn get_account_types(
@@ -472,7 +474,40 @@ impl AppStore {
 
     pub async fn delete_account(&self, account_id: String) -> Result<(), crate::error::ApiError> {
         let token = self.get_auth_token().await;
-        accounts::delete_account(&self.infra, &self.accounts, &account_id, token.as_deref()).await
+        accounts::delete_account(
+            &self.infra,
+            &self.accounts,
+            &self.transactions,
+            &account_id,
+            token.as_deref(),
+        )
+        .await?;
+        portfolio::refresh_portfolio(&self.infra, &self.portfolio, token.as_deref()).await;
+        Ok(())
+    }
+
+    pub async fn set_account_hidden(
+        &self,
+        account_id: String,
+        hidden: bool,
+    ) -> Result<(), crate::error::ApiError> {
+        let token = self.get_auth_token().await;
+        accounts::set_account_hidden(
+            &self.infra,
+            &self.accounts,
+            &account_id,
+            hidden,
+            token.as_deref(),
+        )
+        .await
+    }
+
+    pub async fn get_account_deletion_preview(
+        &self,
+        account_id: String,
+    ) -> Result<crate::models::AccountDeletionPreview, crate::error::ApiError> {
+        let token = self.get_auth_token().await;
+        accounts::get_account_deletion_preview(&self.infra, &account_id, token.as_deref()).await
     }
 
     pub async fn get_account(

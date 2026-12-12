@@ -25,6 +25,7 @@ import { Route as AuthShellImportsSessionIdRouteImport } from './routes/_auth/_s
 import { Route as AuthShellPortfolioIndexRouteImport } from './routes/_auth/_shell/portfolio.index'
 import { Route as AuthShellPortfolioAssetIdRouteImport } from './routes/_auth/_shell/portfolio.$assetId'
 import { Route as AuthShellPropertiesPropertyIdRouteImport } from './routes/_auth/_shell/properties.$propertyId'
+import { Route as AuthShellAccountsAccountIdDeleteRouteImport } from './routes/_auth/_shell/accounts.$accountId_.delete'
 import { Route as AuthShellPortfolioAssetIdRateRouteImport } from './routes/_auth/_shell/portfolio.$assetId_.rate'
 import { Route as AuthShellPropertiesPropertyIdValuationsRouteImport } from './routes/_auth/_shell/properties.$propertyId_.valuations'
 
@@ -110,6 +111,12 @@ const AuthShellPropertiesPropertyIdRoute =
     path: '/properties/$propertyId',
     getParentRoute: () => AuthShellRoute,
   } as any)
+const AuthShellAccountsAccountIdDeleteRoute =
+  AuthShellAccountsAccountIdDeleteRouteImport.update({
+    id: '/accounts/$accountId_/delete',
+    path: '/accounts/$accountId/delete',
+    getParentRoute: () => AuthShellRoute,
+  } as any)
 const AuthShellPortfolioAssetIdRateRoute =
   AuthShellPortfolioAssetIdRateRouteImport.update({
     id: '/portfolio/$assetId_/rate',
@@ -138,6 +145,7 @@ export interface FileRoutesByFullPath {
   '/accounts/': typeof AuthShellAccountsIndexRoute
   '/imports/': typeof AuthShellImportsIndexRoute
   '/portfolio/': typeof AuthShellPortfolioIndexRoute
+  '/accounts/$accountId/delete': typeof AuthShellAccountsAccountIdDeleteRoute
   '/portfolio/$assetId/rate': typeof AuthShellPortfolioAssetIdRateRoute
   '/properties/$propertyId/valuations': typeof AuthShellPropertiesPropertyIdValuationsRoute
 }
@@ -156,6 +164,7 @@ export interface FileRoutesByTo {
   '/accounts': typeof AuthShellAccountsIndexRoute
   '/imports': typeof AuthShellImportsIndexRoute
   '/portfolio': typeof AuthShellPortfolioIndexRoute
+  '/accounts/$accountId/delete': typeof AuthShellAccountsAccountIdDeleteRoute
   '/portfolio/$assetId/rate': typeof AuthShellPortfolioAssetIdRateRoute
   '/properties/$propertyId/valuations': typeof AuthShellPropertiesPropertyIdValuationsRoute
 }
@@ -177,6 +186,7 @@ export interface FileRoutesById {
   '/_auth/_shell/accounts/': typeof AuthShellAccountsIndexRoute
   '/_auth/_shell/imports/': typeof AuthShellImportsIndexRoute
   '/_auth/_shell/portfolio/': typeof AuthShellPortfolioIndexRoute
+  '/_auth/_shell/accounts/$accountId_/delete': typeof AuthShellAccountsAccountIdDeleteRoute
   '/_auth/_shell/portfolio/$assetId_/rate': typeof AuthShellPortfolioAssetIdRateRoute
   '/_auth/_shell/properties/$propertyId_/valuations': typeof AuthShellPropertiesPropertyIdValuationsRoute
 }
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/accounts/'
     | '/imports/'
     | '/portfolio/'
+    | '/accounts/$accountId/delete'
     | '/portfolio/$assetId/rate'
     | '/properties/$propertyId/valuations'
   fileRoutesByTo: FileRoutesByTo
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/imports'
     | '/portfolio'
+    | '/accounts/$accountId/delete'
     | '/portfolio/$assetId/rate'
     | '/properties/$propertyId/valuations'
   id:
@@ -235,6 +247,7 @@ export interface FileRouteTypes {
     | '/_auth/_shell/accounts/'
     | '/_auth/_shell/imports/'
     | '/_auth/_shell/portfolio/'
+    | '/_auth/_shell/accounts/$accountId_/delete'
     | '/_auth/_shell/portfolio/$assetId_/rate'
     | '/_auth/_shell/properties/$propertyId_/valuations'
   fileRoutesById: FileRoutesById
@@ -359,6 +372,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthShellPropertiesPropertyIdRouteImport
       parentRoute: typeof AuthShellRoute
     }
+    '/_auth/_shell/accounts/$accountId_/delete': {
+      id: '/_auth/_shell/accounts/$accountId_/delete'
+      path: '/accounts/$accountId/delete'
+      fullPath: '/accounts/$accountId/delete'
+      preLoaderRoute: typeof AuthShellAccountsAccountIdDeleteRouteImport
+      parentRoute: typeof AuthShellRoute
+    }
     '/_auth/_shell/portfolio/$assetId_/rate': {
       id: '/_auth/_shell/portfolio/$assetId_/rate'
       path: '/portfolio/$assetId/rate'
@@ -388,6 +408,7 @@ interface AuthShellRouteChildren {
   AuthShellAccountsIndexRoute: typeof AuthShellAccountsIndexRoute
   AuthShellImportsIndexRoute: typeof AuthShellImportsIndexRoute
   AuthShellPortfolioIndexRoute: typeof AuthShellPortfolioIndexRoute
+  AuthShellAccountsAccountIdDeleteRoute: typeof AuthShellAccountsAccountIdDeleteRoute
   AuthShellPortfolioAssetIdRateRoute: typeof AuthShellPortfolioAssetIdRateRoute
   AuthShellPropertiesPropertyIdValuationsRoute: typeof AuthShellPropertiesPropertyIdValuationsRoute
 }
@@ -404,6 +425,7 @@ const AuthShellRouteChildren: AuthShellRouteChildren = {
   AuthShellAccountsIndexRoute: AuthShellAccountsIndexRoute,
   AuthShellImportsIndexRoute: AuthShellImportsIndexRoute,
   AuthShellPortfolioIndexRoute: AuthShellPortfolioIndexRoute,
+  AuthShellAccountsAccountIdDeleteRoute: AuthShellAccountsAccountIdDeleteRoute,
   AuthShellPortfolioAssetIdRateRoute: AuthShellPortfolioAssetIdRateRoute,
   AuthShellPropertiesPropertyIdValuationsRoute:
     AuthShellPropertiesPropertyIdValuationsRoute,

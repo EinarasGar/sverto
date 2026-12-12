@@ -6,6 +6,7 @@ import {
   RouteErrorPanel,
   RoutePending,
 } from "@/components/layout/route-boundaries"
+import { accountsQueryOptions } from "@/features/accounts/api"
 import {
   buildFilterGroups,
   excludedAccountIds,
@@ -51,6 +52,7 @@ export const Route = createFileRoute("/_auth/_shell/portfolio/")({
     const properties = queryClient.ensureQueryData(
       propertiesQueryOptions(userId)
     )
+    const accounts = queryClient.ensureQueryData(accountsQueryOptions(userId))
     const history = (excludeAccountIds: readonly string[]) =>
       queryClient.ensureQueryData(
         portfolioHistoryQueryOptions({
@@ -66,19 +68,22 @@ export const Route = createFileRoute("/_auth/_shell/portfolio/")({
         portfolioOverviewQueryOptions({ userId, defaultAssetId })
       ),
       properties,
+      accounts,
       hidden.length === 0
         ? history([])
-        : Promise.all([holdings, properties]).then(([view, propertiesView]) =>
-            history(
-              excludedAccountIds(
-                buildFilterGroups(
-                  view,
-                  foldHoldings(view, propertiesView),
-                  new Set(hidden),
-                  undefined
+        : Promise.all([holdings, properties, accounts]).then(
+            ([view, propertiesView, accountsView]) =>
+              history(
+                excludedAccountIds(
+                  buildFilterGroups(
+                    view,
+                    foldHoldings(view, propertiesView),
+                    new Set(hidden),
+                    accountsView,
+                    propertiesView
+                  )
                 )
               )
-            )
           ),
     ])
   },

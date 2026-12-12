@@ -12,10 +12,7 @@ import {
   type StatusWord,
 } from "@/components/primitives"
 import { EmptyState } from "@/components/states"
-import type {
-  AccountBalance,
-  AccountBalancesView,
-} from "@/features/accounts/api"
+import type { AccountBalance } from "@/features/accounts/api"
 import {
   useAccountBalancesSuspense,
   useAccountsSuspense,
@@ -26,12 +23,9 @@ import {
   useRequiredBaseAssetId,
 } from "@/features/portfolio/api"
 import { AccountMark } from "@/features/transactions/explore/account-mark"
-import { unresolvedAccountRef } from "@/lib/domain/refs"
 
 import type { AccountSyncIndex } from "../api"
 import { isSyncTrouble, useAccountSync } from "../api"
-
-type DeactivatedAccount = AccountBalancesView["deactivated"][number]
 
 interface Valued {
   value: number
@@ -39,14 +33,10 @@ interface Valued {
   ratelessCount: number
 }
 
-type PanelRow =
-  | {
-      kind: "account"
-      key: string
-      account: AccountBalance
-      change: number | null
-    }
-  | { kind: "deactivated"; key: string; account: DeactivatedAccount }
+interface PanelRow {
+  account: AccountBalance
+  change: number | null
+}
 
 const NO_RATE = "No exchange rate"
 
@@ -66,9 +56,7 @@ function changeOf(
 }
 
 function magnitude(row: PanelRow): number {
-  return row.kind === "account" && row.change !== null
-    ? Math.abs(row.change)
-    : -1
+  return row.change === null ? -1 : Math.abs(row.change)
 }
 
 function syncTrouble(
@@ -169,22 +157,10 @@ export function AccountsPanel() {
       change === null ? null : change * account.ownershipShare
   })
 
-  const rows: PanelRow[] = [
-    ...view.accounts
-      .map((account): PanelRow => ({
-        kind: "account",
-        key: account.accountId,
-        account,
-        change: changeOf(account, changes),
-      }))
-      .sort((a, b) => magnitude(b) - magnitude(a)),
-    // Without them the values would not add up to the net worth above.
-    ...view.deactivated.map((account): PanelRow => ({
-      kind: "deactivated",
-      key: account.accountId,
-      account,
-    })),
-  ]
+  const rows: PanelRow[] = view.accounts
+    .filter((account) => !account.hidden)
+    .map((account) => ({ account, change: changeOf(account, changes) }))
+    .sort((a, b) => magnitude(b) - magnitude(a))
 
   return (
     <div data-slot="dashboard-accounts">
@@ -207,10 +183,8 @@ export function AccountsPanel() {
           <DataTable<PanelRow>
             caption="Accounts, by how much each changed over the chart's period"
             rows={rows}
-            rowKey={(row) => row.key}
-            rowOpen={(row) => {
-              if (row.kind === "deactivated") return undefined
-              const { account } = row
+            rowKey={(row) => row.account.accountId}
+            rowOpen={({ account }) => {
               return () => {
                 void (account.property === null
                   ? navigate({
@@ -228,34 +202,15 @@ export function AccountsPanel() {
                 id: "account",
                 header: "Account",
                 rowHeader: true,
-                cell: (row) =>
-                  row.kind === "account" ? (
-                    <AccountName account={row.account} sync={sync} />
-                  ) : (
-                    <span data-slot="ledger-account">
-                      <AccountMark
-                        account={unresolvedAccountRef(row.account.accountId)}
-                      />
-                      <Stack gap={0} align="start">
-                        {row.account.name}
-                        <span data-slot="cell-note">
-                          <Figure
-                            value={worth(row.account)}
-                            emptyLabel={NO_RATE}
-                          />
-                        </span>
-                      </Stack>
-                    </span>
-                  ),
+                cell: (row) => (
+                  <AccountName account={row.account} sync={sync} />
+                ),
               },
               {
                 id: "change",
                 header: "Change",
                 numeric: true,
-                cell: (row) =>
-                  row.kind === "account" ? (
-                    <Figure value={row.change} intent="gainLoss" />
-                  ) : null,
+                cell: (row) => <Figure value={row.change} intent="gainLoss" />,
               },
             ]}
           />

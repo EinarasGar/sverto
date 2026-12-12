@@ -574,22 +574,7 @@ impl AssetsService {
         }
 
         self.db.start_transaction().await?;
-
-        let query = asset_queries::delete_asset_history_by_asset(asset_id);
-        self.db.execute(query).await?;
-
-        let query = asset_queries::delete_asset_pair_user_metadata_by_asset(asset_id);
-        self.db.execute(query).await?;
-
-        let query = asset_queries::delete_asset_pair_shared_metadata_by_asset(asset_id);
-        self.db.execute(query).await?;
-
-        let query = asset_queries::delete_asset_pairs_by_asset(asset_id);
-        self.db.execute(query).await?;
-
-        let query = asset_queries::delete_asset_by_id_and_user(asset_id, user_id);
-        self.db.execute(query).await?;
-
+        self.delete_asset_inner(user_id, asset_id).await?;
         self.db.commit_transaction().await?;
         Ok(())
     }
@@ -647,6 +632,28 @@ impl AssetsService {
 }
 
 impl AssetsService {
+    pub(crate) async fn delete_asset_inner(
+        &self,
+        user_id: Uuid,
+        asset_id: i32,
+    ) -> anyhow::Result<()> {
+        let query = asset_queries::delete_asset_history_by_asset(asset_id);
+        self.db.execute(query).await?;
+
+        let query = asset_queries::delete_asset_pair_user_metadata_by_asset(asset_id);
+        self.db.execute(query).await?;
+
+        let query = asset_queries::delete_asset_pair_shared_metadata_by_asset(asset_id);
+        self.db.execute(query).await?;
+
+        let query = asset_queries::delete_asset_pairs_by_asset(asset_id);
+        self.db.execute(query).await?;
+
+        let query = asset_queries::delete_asset_by_id_and_user(asset_id, user_id);
+        self.db.execute(query).await?;
+        Ok(())
+    }
+
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %asset_dto.user_id))]
     pub(crate) async fn add_custom_asset_inner(
         &self,

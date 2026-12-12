@@ -52,7 +52,7 @@ final class BindingSetupViewModel {
             let connection = try await store.listConnectorConnections().first { $0.id == connectionId }
             providerAccounts = provider
             self.bindings = Dictionary(bindings, uniquingKeysWith: { _, last in last })
-            svertoAccounts = accounts
+            svertoAccounts = accounts.filter { !$0.hidden }
             linksByImport = connection?.linksByImport == true
             choices = choices.filter { self.bindings[$0.key] == nil }
             loadError = nil

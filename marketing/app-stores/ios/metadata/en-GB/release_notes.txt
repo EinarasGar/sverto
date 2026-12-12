@@ -1,9 +1,9 @@
-One place for everything waiting on you, plus a round of fixes.
+Hide or delete accounts, plus interest and currency exchanges.
 
-- Receipts and bank payments that need a decision now sit together under "To review" at the top of Transactions. Tap one to decide, or swipe a bank payment to add it or match it to the transaction you already have
-- Receipts in the list show their total, how many items they hold and their main category, and every item shows its currency
-- Discard a receipt you don't need from the bottom of its form
-- Editing a transaction marks it as reviewed, and marking a group as reviewed covers every transaction in it
-- Tap your name at the top of Settings to manage your profile and sign-in
-- The Portfolio filter button shows how many filters are on, without the extra "Filtered view" label
-- Fixed grouping transactions where one side of a transaction could go missing
+- Hide an account to take it out of your accounts list and pickers. It still counts in your net worth and portfolio
+- Settings → Accounts lists every account, so you can hide one or show it again with a tap
+- Delete an account for good. A screen first shows what changes: its own transactions are erased, and transfers with your other accounts stay as money in or out from it
+- Accounts you deleted before now show as hidden in Settings → Accounts, so you can bring them back or delete them for good
+- The Portfolio filter lists empty and hidden accounts too, so you can leave an old account's history out of the chart
+- Record interest and currency exchanges as their own transaction types, or ask Myra to
+- Statement imports recognise interest and currency exchanges, and Trading 212 sync records interest and account fees as their own types

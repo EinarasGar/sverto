@@ -97,6 +97,8 @@ mod modifiers;
         super::handlers::accounts_handler::update_account,
         super::handlers::accounts_handler::add_account,
         super::handlers::accounts_handler::delete_account,
+        super::handlers::accounts_handler::set_account_hidden,
+        super::handlers::accounts_handler::get_account_deletion_preview,
         super::handlers::accounts_handler::get_account_types,
         super::handlers::accounts_handler::get_account_liquidity_types,
         super::handlers::portfolio_handler::get_networth_history,

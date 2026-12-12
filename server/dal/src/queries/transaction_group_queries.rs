@@ -1,6 +1,6 @@
 // Transaction group query implementations
 
-use sea_query::extension::postgres::PgExpr;
+use sea_query::extension::postgres::{PgExpr, PgFunc};
 use sea_query::{
     Alias, Asterisk, Expr, ExprTrait, PostgresQueryBuilder, Query, QueryStatementBuilder,
     SimpleExpr, WindowStatement,
@@ -281,6 +281,29 @@ pub fn get_transaction_groups_by_ids(group_ids: Vec<Uuid>) -> DbQueryWithValues 
         ])
         .from(TransactionGroupIden::Table)
         .and_where(Expr::col(TransactionGroupIden::TransactionGroupId).is_in(group_ids))
+        .build_sqlx(PostgresQueryBuilder)
+        .into()
+}
+
+#[macros::named_query]
+pub fn delete_empty_transaction_groups(group_ids: Vec<Uuid>) -> DbQueryWithValues {
+    let member = Query::select()
+        .expr(Expr::val(1))
+        .from(TransactionIden::Table)
+        .and_where(
+            Expr::col((TransactionIden::Table, TransactionIden::GroupId)).equals((
+                TransactionGroupIden::Table,
+                TransactionGroupIden::TransactionGroupId,
+            )),
+        )
+        .to_owned();
+    Query::delete()
+        .from_table(TransactionGroupIden::Table)
+        .and_where(
+            Expr::col(TransactionGroupIden::TransactionGroupId)
+                .eq(PgFunc::any(Expr::val(group_ids))),
+        )
+        .and_where(Expr::exists(member).not())
         .build_sqlx(PostgresQueryBuilder)
         .into()
 }

@@ -16,6 +16,7 @@ import {
   usePortfolioHistorySuspense,
   useRequiredBaseAssetId,
 } from "@/features/portfolio/api"
+import { useAccountsSuspense } from "@/features/accounts/api"
 import { usePropertiesSuspense } from "@/features/properties/api"
 
 // Null until the rows the saved ids name are known: a property hides with its loans.
@@ -69,6 +70,7 @@ export function AwaitFilterRows({ pending }: { pending: ReactNode }) {
   const defaultAssetId = useRequiredBaseAssetId()
   useHoldingsSuspense({ userId, defaultAssetId })
   usePropertiesSuspense(userId)
+  useAccountsSuspense(userId)
   return pending
 }
 

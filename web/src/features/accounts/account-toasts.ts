@@ -28,6 +28,13 @@ export function accountUpdateUndoneToast(name: string): void {
   toast.add({ type: "info", title: `Change to ${name} undone` })
 }
 
-export function accountDeactivatedToast(name: string): void {
-  toast.add({ type: "success", title: `${name} deactivated` })
+export function accountDeletedToast(name: string): void {
+  toast.add({ type: "success", title: `${name} deleted` })
+}
+
+export function accountHiddenToast(name: string, hidden: boolean): void {
+  toast.add({
+    type: "success",
+    title: hidden ? `${name} hidden` : `${name} shown`,
+  })
 }

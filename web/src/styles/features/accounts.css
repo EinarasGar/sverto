@@ -1,0 +1,15 @@
+@reference "../base.css";
+
+@layer components {
+  [data-slot="account-delete"] {
+    @apply flex max-w-2xl flex-col gap-4 rounded-xl bg-card p-4 text-sm text-card-foreground ring-1 ring-foreground/10;
+  }
+
+  [data-slot="account-delete-lead"] {
+    @apply font-medium;
+  }
+
+  [data-slot="account-delete-consequences"] {
+    @apply flex list-disc flex-col gap-2 pl-5 text-muted-foreground;
+  }
+}

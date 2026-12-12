@@ -45,6 +45,9 @@ private struct SettingsList: View {
                 onTap: isClerk && clerk.isConfigured ? { isProfilePresented = true } : nil
             )
             Section {
+                SettingsRow(title: "Accounts", systemImage: "building.columns", showsChevron: true) {
+                    shell.push(.accountsSettings)
+                }
                 SettingsRow(title: "Custom Categories", systemImage: "tag", showsChevron: true) {
                     shell.push(.customCategories)
                 }

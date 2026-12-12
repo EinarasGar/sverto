@@ -21,7 +21,6 @@ struct AccountDetailScreen: View {
 private struct AccountDetailContent: View {
     @State private var model: AccountDetailViewModel
     @State private var chartPeriod = ChartPeriod.defaultSelection
-    @State private var isConfirmingDelete = false
     @State private var isRevealed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(ShellState.self) private var shell
@@ -58,10 +57,8 @@ private struct AccountDetailContent: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     menu
                         .tint(.primary)
-                        .modifier(deleteDialog(.trigger))
                 }
             }
-            .modifier(deleteDialog(.screen))
             .sheet(item: keyPrompt) { prompt in
                 TransientKeySheet(
                     onSave: { key in
@@ -91,24 +88,18 @@ private struct AccountDetailContent: View {
                 }
                 .disabled(model.syncState.isSyncing)
             }
-            Button("Delete", systemImage: "trash", role: .destructive) {
-                isConfirmingDelete = true
+            if let isHidden = model.isHidden {
+                Button(isHidden ? "Show account" : "Hide account", systemImage: isHidden ? "eye" : "eye.slash") {
+                    Task { await setHidden(!isHidden) }
+                }
+            }
+            Button("Delete account", systemImage: "trash", role: .destructive) {
+                shell.push(.accountDeletion(accountId: model.accountId, accountName: accountName))
             }
         } label: {
             ToolbarSymbol("More options", systemImage: "ellipsis")
         }
         .accessibilityLabel("More options")
-    }
-
-    private func deleteDialog(_ source: DialogSource) -> some ViewModifier {
-        ConfirmationDialog(source, title: "Delete account", isPresented: $isConfirmingDelete) {
-            Button("Delete", role: .destructive) {
-                Task { await deleteAccount() }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Are you sure you want to delete this account? This action cannot be undone.")
-        }
     }
 
     @ViewBuilder
@@ -281,11 +272,11 @@ private struct AccountDetailContent: View {
         model.consumeSyncMessage()
     }
 
-    private func deleteAccount() async {
-        if let error = await model.delete() {
+    private func setHidden(_ hidden: Bool) async {
+        if let error = await model.setHidden(hidden) {
             toasts.showError(error)
             return
         }
-        shell.pop()
+        toasts.show(hidden ? "Account hidden" : "Account shown")
     }
 }

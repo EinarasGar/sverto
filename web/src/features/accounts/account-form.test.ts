@@ -185,6 +185,7 @@ describe("seeding the form from a saved account", () => {
     ownershipSharePercent: 50,
     isJoint: true,
     identifiers: [{ kind: "card_last4", value: "4291" }],
+    hidden: false,
   }
 
   it("shows the stored share as a percentage", () => {

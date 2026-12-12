@@ -29,7 +29,6 @@ pub fn get_properties(params: GetPropertiesParams) -> DbQueryWithValues {
             Expr::col((PropertyLoanIden::Table, PropertyLoanIden::PropertyId))
                 .equals((PropertyIden::Table, PropertyIden::Id)),
         )
-        .and_where(Expr::col((loan_account.clone(), AccountIden::Active)).eq(true))
         .order_by((loan_account, AccountIden::AccountName), Order::Asc)
         .to_owned();
 
@@ -64,7 +63,6 @@ pub fn get_properties(params: GetPropertiesParams) -> DbQueryWithValues {
                 .equals((PropertyIden::Table, PropertyIden::AssetId)),
         )
         .and_where(Expr::col((AccountIden::Table, AccountIden::UserId)).eq(params.user_id))
-        .and_where(Expr::col((AccountIden::Table, AccountIden::Active)).eq(true))
         .order_by((AccountIden::Table, AccountIden::AccountName), Order::Asc);
 
     if let Some(property_id) = params.property_id {
@@ -116,7 +114,6 @@ pub fn insert_property_loans(
                 .eq(PgFunc::any(Expr::val(account_ids))),
         )
         .and_where(Expr::col((AccountIden::Table, AccountIden::UserId)).eq(user_id))
-        .and_where(Expr::col((AccountIden::Table, AccountIden::Active)).eq(true))
         .and_where(Expr::exists(account_is_a_property).not())
         .and_where(Expr::exists(owned_property(user_id, property_id)))
         .to_owned();
@@ -173,7 +170,6 @@ fn owned_property(user_id: Uuid, property_id: Uuid) -> SelectStatement {
                 .equals((PropertyIden::Table, PropertyIden::AccountId)),
         )
         .and_where(Expr::col((PropertyIden::Table, PropertyIden::Id)).eq(property_id))
-        .and_where(Expr::col((property_account.clone(), AccountIden::UserId)).eq(user_id))
-        .and_where(Expr::col((property_account, AccountIden::Active)).eq(true))
+        .and_where(Expr::col((property_account, AccountIden::UserId)).eq(user_id))
         .to_owned()
 }

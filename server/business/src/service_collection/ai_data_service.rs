@@ -206,7 +206,7 @@ impl AiDataService {
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
     pub async fn list_accounts(&self, user_id: Uuid) -> Result<Vec<AccountResult>> {
         let dal_params = ai_search_params::ListAccountsParams { user_id };
-        let q = ai_queries::get_active_accounts(&dal_params);
+        let q = ai_queries::get_visible_accounts(&dal_params);
         let rows = self
             .db
             .fetch_all::<dal::models::ai_models::AiAccountModel>(q)

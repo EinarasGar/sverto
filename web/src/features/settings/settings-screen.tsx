@@ -1,3 +1,4 @@
+import { AccountsSection } from "./accounts-section"
 import { ApiTokensSection } from "./api-tokens-section"
 import { CategoriesSection } from "./categories-section"
 import { ConnectionDetail } from "./connection-detail"
@@ -12,6 +13,8 @@ function SectionBody({ section }: { section: SettingsSection }) {
   switch (section) {
     case "general":
       return <GeneralSection />
+    case "accounts":
+      return <AccountsSection />
     case "categories":
       return <CategoriesSection />
     case "connections":

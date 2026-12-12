@@ -1,7 +1,8 @@
-One place for everything waiting on you, plus a round of fixes.
+Hide or delete accounts, plus interest and currency exchanges.
 
-• Receipts and bank payments to check now sit under "To review" at the top of Transactions. Tap one to decide
-• Receipts show their total, item count and main category
-• Discard a receipt from its form
-• Editing a transaction marks it reviewed; reviewing a group covers all of it
-• Fixed grouping, the back gesture in asset search, and the keyboard reopening after picking an asset or category
+• Hide an account to keep it out of lists and pickers; it still counts in net worth
+• Settings → Accounts lists every account with a hide toggle
+• Delete an account for good, after a screen that shows what changes
+• Accounts you deleted before now show as hidden in Settings
+• The Portfolio filter lists empty and hidden accounts
+• New Interest and Currency Exchange types, also through Myra

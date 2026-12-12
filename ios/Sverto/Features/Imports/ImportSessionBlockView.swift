@@ -155,8 +155,9 @@ struct SessionBlockView: View {
     private func accountQuestion(_ question: AccountQuestion) -> some View {
         let raw = question.rawAccount
         let separate = model.separateAccounts.contains(raw)
-        let candidates = question.candidates
         let chosen = model.accountChoices[raw]
+        let hiddenIds = Set((model.accounts ?? []).filter(\.hidden).map(\.id))
+        let candidates = question.candidates.filter { !hiddenIds.contains($0.id) || $0.id == chosen }
         let extra = chosen
             .flatMap { id in candidates.contains { $0.id == id } ? nil : model.accounts?.first { $0.id == id } }
             .map { QuestionOption(id: $0.id, title: $0.name) }

@@ -23,6 +23,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,7 @@ fun AccountPickerSheet(
     modifier: Modifier = Modifier,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val choices = remember(accounts, selectedAccountId) { accounts.filter { !it.hidden || it.id == selectedAccountId } }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -68,7 +70,7 @@ fun AccountPickerSheet(
             Spacer(Modifier.height(16.dp))
         }
 
-        if (accounts.isEmpty()) {
+        if (choices.isEmpty()) {
             Box(
                 modifier =
                     Modifier
@@ -87,7 +89,7 @@ fun AccountPickerSheet(
                 modifier = Modifier.padding(horizontal = 12.dp),
             ) {
                 items(
-                    items = accounts,
+                    items = choices,
                     key = { it.id },
                 ) { account ->
                     AccountRow(
@@ -95,7 +97,7 @@ fun AccountPickerSheet(
                         selected = account.id == selectedAccountId,
                         onClick = { onSelect(account) },
                     )
-                    if (account != accounts.last()) {
+                    if (account != choices.last()) {
                         RowDivider()
                     }
                 }

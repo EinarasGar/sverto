@@ -169,3 +169,27 @@
     @apply grid gap-x-10 gap-y-4 sm:grid-cols-2;
   }
 }
+
+@layer components {
+  [data-slot="settings-account-row"] {
+    @apply flex items-center pr-(--card-spacing);
+
+    & > [data-slot="item"] {
+      @apply min-w-0 flex-1;
+    }
+
+    &[data-hidden] {
+      & [data-slot="item-title"] {
+        @apply text-muted-foreground;
+      }
+
+      & [data-slot="item-media"] {
+        @apply opacity-60;
+      }
+
+      & > button {
+        @apply text-muted-foreground;
+      }
+    }
+  }
+}

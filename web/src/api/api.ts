@@ -5633,6 +5633,37 @@ export interface FileUrlResponse {
 /**
  * 
  * @export
+ * @interface GetAccountDeletionPreviewResponse
+ */
+export interface GetAccountDeletionPreviewResponse {
+    /**
+     * The account is a property\'s own account, so the property and its asset go with it.
+     * @type {boolean}
+     * @memberof GetAccountDeletionPreviewResponse
+     */
+    'deletes_property': boolean;
+    /**
+     * Transactions whose every entry is in the account.
+     * @type {number}
+     * @memberof GetAccountDeletionPreviewResponse
+     */
+    'erased_transactions': number;
+    /**
+     * Transactions shared with other accounts, rewritten to keep only their side.
+     * @type {number}
+     * @memberof GetAccountDeletionPreviewResponse
+     */
+    'replaced_transactions': number;
+    /**
+     * Asset moves into other accounts that become Asset Transfer In, priced at market value.
+     * @type {number}
+     * @memberof GetAccountDeletionPreviewResponse
+     */
+    'repriced_transfers': number;
+}
+/**
+ * 
+ * @export
  * @interface GetAccountLiquidityTypesResponse
  */
 export interface GetAccountLiquidityTypesResponse {
@@ -5661,6 +5692,12 @@ export interface GetAccountResponse {
      * @memberof GetAccountResponse
      */
     'name': string;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof GetAccountResponse
+     */
+    'hidden'?: boolean;
     /**
      * 
      * @type {Array<AccountIdentifier>}
@@ -5736,6 +5773,12 @@ export interface GetAccountsResponseViewModelRow {
      * @memberof GetAccountsResponseViewModelRow
      */
     'account_id': string;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof GetAccountsResponseViewModelRow
+     */
+    'hidden'?: boolean;
     /**
      * 
      * @type {number}
@@ -9111,6 +9154,19 @@ export interface ServerConfig {
 /**
  * 
  * @export
+ * @interface SetAccountHiddenRequest
+ */
+export interface SetAccountHiddenRequest {
+    /**
+     * 
+     * @type {boolean}
+     * @memberof SetAccountHiddenRequest
+     */
+    'hidden': boolean;
+}
+/**
+ * 
+ * @export
  * @interface SetAiFeaturesRequest
  */
 export interface SetAiFeaturesRequest {
@@ -12305,6 +12361,48 @@ export const AccountsApiAxiosParamCreator = function (configuration?: Configurat
             };
         },
         /**
+         * Counts what deleting the account would erase and rewrite.
+         * @summary Get Account Deletion Preview
+         * @param {string} userId 
+         * @param {string} accountId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAccountDeletionPreview: async (userId: string, accountId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'userId' is not null or undefined
+            assertParamExists('getAccountDeletionPreview', 'userId', userId)
+            // verify required parameter 'accountId' is not null or undefined
+            assertParamExists('getAccountDeletionPreview', 'accountId', accountId)
+            const localVarPath = `/api/users/{user_id}/accounts/{account_id}/deletion-preview`
+                .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)))
+                .replace(`{${"account_id"}}`, encodeURIComponent(String(accountId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication auth_token required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * Retrieves all available account liquidity types
          * @summary Get Account Liquidity Types
          * @param {*} [options] Override http request option.
@@ -12404,6 +12502,54 @@ export const AccountsApiAxiosParamCreator = function (configuration?: Configurat
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * Hides the account from account lists and pickers, or shows it again. Its transactions keep counting everywhere.
+         * @summary Set Account Hidden
+         * @param {string} userId 
+         * @param {string} accountId 
+         * @param {SetAccountHiddenRequest} setAccountHiddenRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        setAccountHidden: async (userId: string, accountId: string, setAccountHiddenRequest: SetAccountHiddenRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'userId' is not null or undefined
+            assertParamExists('setAccountHidden', 'userId', userId)
+            // verify required parameter 'accountId' is not null or undefined
+            assertParamExists('setAccountHidden', 'accountId', accountId)
+            // verify required parameter 'setAccountHiddenRequest' is not null or undefined
+            assertParamExists('setAccountHidden', 'setAccountHiddenRequest', setAccountHiddenRequest)
+            const localVarPath = `/api/users/{user_id}/accounts/{account_id}/hidden`
+                .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)))
+                .replace(`{${"account_id"}}`, encodeURIComponent(String(accountId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication auth_token required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(setAccountHiddenRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -12511,6 +12657,20 @@ export const AccountsApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * Counts what deleting the account would erase and rewrite.
+         * @summary Get Account Deletion Preview
+         * @param {string} userId 
+         * @param {string} accountId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getAccountDeletionPreview(userId: string, accountId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<GetAccountDeletionPreviewResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getAccountDeletionPreview(userId, accountId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AccountsApi.getAccountDeletionPreview']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Retrieves all available account liquidity types
          * @summary Get Account Liquidity Types
          * @param {*} [options] Override http request option.
@@ -12545,6 +12705,21 @@ export const AccountsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getAccounts(userId, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['AccountsApi.getAccounts']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * Hides the account from account lists and pickers, or shows it again. Its transactions keep counting everywhere.
+         * @summary Set Account Hidden
+         * @param {string} userId 
+         * @param {string} accountId 
+         * @param {SetAccountHiddenRequest} setAccountHiddenRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async setAccountHidden(userId: string, accountId: string, setAccountHiddenRequest: SetAccountHiddenRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.setAccountHidden(userId, accountId, setAccountHiddenRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['AccountsApi.setAccountHidden']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -12606,6 +12781,17 @@ export const AccountsApiFactory = function (configuration?: Configuration, baseP
             return localVarFp.getAccount(accountId, userId, options).then((request) => request(axios, basePath));
         },
         /**
+         * Counts what deleting the account would erase and rewrite.
+         * @summary Get Account Deletion Preview
+         * @param {string} userId 
+         * @param {string} accountId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getAccountDeletionPreview(userId: string, accountId: string, options?: RawAxiosRequestConfig): AxiosPromise<GetAccountDeletionPreviewResponse> {
+            return localVarFp.getAccountDeletionPreview(userId, accountId, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Retrieves all available account liquidity types
          * @summary Get Account Liquidity Types
          * @param {*} [options] Override http request option.
@@ -12632,6 +12818,18 @@ export const AccountsApiFactory = function (configuration?: Configuration, baseP
          */
         getAccounts(userId: string, options?: RawAxiosRequestConfig): AxiosPromise<GetAccountsResponse> {
             return localVarFp.getAccounts(userId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Hides the account from account lists and pickers, or shows it again. Its transactions keep counting everywhere.
+         * @summary Set Account Hidden
+         * @param {string} userId 
+         * @param {string} accountId 
+         * @param {SetAccountHiddenRequest} setAccountHiddenRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        setAccountHidden(userId: string, accountId: string, setAccountHiddenRequest: SetAccountHiddenRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.setAccountHidden(userId, accountId, setAccountHiddenRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * Updates a specific account of the user with metadata.
@@ -12688,6 +12886,17 @@ export interface AccountsApiInterface {
     getAccount(accountId: string, userId: string, options?: RawAxiosRequestConfig): AxiosPromise<GetAccountResponse>;
 
     /**
+     * Counts what deleting the account would erase and rewrite.
+     * @summary Get Account Deletion Preview
+     * @param {string} userId 
+     * @param {string} accountId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AccountsApiInterface
+     */
+    getAccountDeletionPreview(userId: string, accountId: string, options?: RawAxiosRequestConfig): AxiosPromise<GetAccountDeletionPreviewResponse>;
+
+    /**
      * Retrieves all available account liquidity types
      * @summary Get Account Liquidity Types
      * @param {*} [options] Override http request option.
@@ -12714,6 +12923,18 @@ export interface AccountsApiInterface {
      * @memberof AccountsApiInterface
      */
     getAccounts(userId: string, options?: RawAxiosRequestConfig): AxiosPromise<GetAccountsResponse>;
+
+    /**
+     * Hides the account from account lists and pickers, or shows it again. Its transactions keep counting everywhere.
+     * @summary Set Account Hidden
+     * @param {string} userId 
+     * @param {string} accountId 
+     * @param {SetAccountHiddenRequest} setAccountHiddenRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AccountsApiInterface
+     */
+    setAccountHidden(userId: string, accountId: string, setAccountHiddenRequest: SetAccountHiddenRequest, options?: RawAxiosRequestConfig): AxiosPromise<void>;
 
     /**
      * Updates a specific account of the user with metadata.
@@ -12776,6 +12997,19 @@ export class AccountsApi extends BaseAPI implements AccountsApiInterface {
     }
 
     /**
+     * Counts what deleting the account would erase and rewrite.
+     * @summary Get Account Deletion Preview
+     * @param {string} userId 
+     * @param {string} accountId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AccountsApi
+     */
+    public getAccountDeletionPreview(userId: string, accountId: string, options?: RawAxiosRequestConfig) {
+        return AccountsApiFp(this.configuration).getAccountDeletionPreview(userId, accountId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
      * Retrieves all available account liquidity types
      * @summary Get Account Liquidity Types
      * @param {*} [options] Override http request option.
@@ -12807,6 +13041,20 @@ export class AccountsApi extends BaseAPI implements AccountsApiInterface {
      */
     public getAccounts(userId: string, options?: RawAxiosRequestConfig) {
         return AccountsApiFp(this.configuration).getAccounts(userId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Hides the account from account lists and pickers, or shows it again. Its transactions keep counting everywhere.
+     * @summary Set Account Hidden
+     * @param {string} userId 
+     * @param {string} accountId 
+     * @param {SetAccountHiddenRequest} setAccountHiddenRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof AccountsApi
+     */
+    public setAccountHidden(userId: string, accountId: string, setAccountHiddenRequest: SetAccountHiddenRequest, options?: RawAxiosRequestConfig) {
+        return AccountsApiFp(this.configuration).setAccountHidden(userId, accountId, setAccountHiddenRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

@@ -35,7 +35,7 @@ final class AccountsViewModel {
     }
 
     var sections: [AccountTypeSection] {
-        let listed = state.accounts.filter { $0.linkedPropertyId == nil }
+        let listed = state.accounts.filter { $0.linkedPropertyId == nil && !$0.hidden }
         let grouped = Dictionary(grouping: listed, by: \.accountTypeId)
         return AccountTypeVisuals.orderedTypeIds(grouped.keys).compactMap { typeId in
             grouped[typeId].map { AccountTypeSection(typeId: typeId, accounts: $0) }

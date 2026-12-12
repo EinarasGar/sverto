@@ -17,6 +17,8 @@ pub struct GetAccountsResponseViewModelRow {
     pub ownership_share: OwnershipShare,
     pub liquidity_type: RequiredLiquidityTypeId,
     pub suggested_currency: AssetId,
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -32,6 +34,7 @@ impl From<FullAccountDto> for GetAccountsResponseViewModelRow {
             liquidity_type: RequiredLiquidityTypeId(account.liquidity_type.id),
             ownership_share: OwnershipShare::from_trusted(account.ownership_share),
             suggested_currency: AssetId(account.suggested_currency.as_ref().map(|c| c.id)),
+            hidden: account.hidden,
             account: account.into(),
         }
     }

@@ -35,19 +35,24 @@ export function usePortfolioFilter() {
             holdings,
             foldHoldings(holdings, properties),
             new Set(hidden),
-            accounts
+            accounts,
+            properties
           ),
     [holdings, properties, accounts, hidden]
   )
 
-  // Until holdings and properties are in, a saved property's loans are unknown and
-  // would count as standalone debt; the hero and the lists wait rather than show that.
+  // Until holdings, properties and accounts are in, a saved property's loans are unknown
+  // and would count as standalone debt, and an emptied account has no row to exclude; the
+  // hero and the lists wait rather than show that.
   const excludeAccountIds = useMemo(
     () =>
-      hidden.length > 0 && (holdings === undefined || properties === undefined)
+      hidden.length > 0 &&
+      (holdings === undefined ||
+        properties === undefined ||
+        accounts === undefined)
         ? null
         : excludedAccountIds(groups),
-    [hidden, holdings, properties, groups]
+    [hidden, holdings, properties, accounts, groups]
   )
 
   const setHidden = (next: string[]) => {

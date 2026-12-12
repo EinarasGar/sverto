@@ -47,6 +47,10 @@ struct RouteDestination: View {
             CreateTransactionScreen(typeKey: typeKey, quickUploadId: nil, groupChildMode: .edit(index: index))
         case let .accountDetail(accountId, accountName, accountTypeId):
             AccountDetailScreen(accountId: accountId, accountName: accountName, accountTypeId: accountTypeId)
+        case let .accountDeletion(accountId, accountName):
+            AccountDeletionScreen(accountId: accountId, accountName: accountName)
+        case .accountsSettings:
+            AccountsSettingsScreen()
         case let .accountAssetDetail(accountId, accountName, assetId):
             AccountAssetDetailScreen(accountId: accountId, accountName: accountName, assetId: assetId)
         case let .accountTransactions(accountId):

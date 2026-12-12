@@ -129,6 +129,7 @@ function AccountQuestion({
     asks.flatMap((ask) => ask.candidates.map((candidate) => candidate.id))
   )
   const options: PickerOption[] = (accounts.data?.accounts ?? [])
+    .filter((account) => !account.hidden || suggested.has(account.accountId))
     .map((account) => ({
       value: account.accountId,
       label: account.name,

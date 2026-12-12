@@ -277,6 +277,24 @@ impl PropertyService {
         Ok(())
     }
 
+    pub(crate) async fn delete_property_asset_inner(
+        &self,
+        user_id: Uuid,
+        account_id: Uuid,
+    ) -> anyhow::Result<()> {
+        let property = self
+            .get_properties(user_id)
+            .await?
+            .into_iter()
+            .find(|property| property.account_id == account_id);
+        if let Some(property) = property {
+            self.assets_service
+                .delete_asset_inner(user_id, property.asset_id)
+                .await?;
+        }
+        Ok(())
+    }
+
     async fn link_loans(
         &self,
         user_id: Uuid,

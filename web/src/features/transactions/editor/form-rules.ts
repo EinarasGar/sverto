@@ -42,7 +42,7 @@ export function withStartingAccount(
   references: EditorReferences
 ): EditorDraft {
   const [first] = view.slots
-  if (first === undefined || !references.hasAccount(accountId)) return draft
+  if (first === undefined || !references.offersAccount(accountId)) return draft
   if (draft.slots[first.key].accountId !== null) return draft
   const both =
     view.sharedAccount || followedBySecondSide(view.type).includes("accountId")

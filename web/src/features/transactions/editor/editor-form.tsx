@@ -169,7 +169,7 @@ function AccountControl({
       label={label}
       placeholder={ACCOUNT_PLACEHOLDER}
       value={draft.slots[first.key].accountId ?? ""}
-      options={references.accountOptions}
+      options={references.accountOptions(draft.slots[first.key].accountId)}
       errors={errorsAt(errors, slotPaths(slots, "account_id"))}
       onChange={(value) => {
         const accountId = value === "" ? null : value
@@ -499,7 +499,7 @@ function FeeFields({
         label={ACCOUNT_LABEL}
         placeholder={ACCOUNT_PLACEHOLDER}
         value={fee.accountId ?? ""}
-        options={references.accountOptions}
+        options={references.accountOptions(fee.accountId)}
         errors={errorsAt(errors, [`${path}.account_id`])}
         onChange={(value) => {
           const accountId = value === "" ? null : value

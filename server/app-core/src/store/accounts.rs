@@ -2,14 +2,17 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use super::infra::SharedInfra;
+use super::transactions::{evict_transaction_caches, refresh_transactions, TransactionsModule};
 use super::{ok_or_err, user_id};
 use crate::api::accounts::{extract_account_edit, extract_account_types, extract_accounts};
 use crate::api::holdings::extract_account_balances;
 use crate::api::properties::{attach_properties, extract_properties, fill_property_figures};
 use crate::error::{server_error, ApiError};
 use crate::models::{
-    AccountEditModel, AccountTypeItem, AccountsState, CreateAccountInput, UpdateAccountInput,
+    AccountDeletionPreview, AccountEditModel, AccountTypeItem, AccountsState, CreateAccountInput,
+    UpdateAccountInput,
 };
+use shared::view_models::accounts::get_account_deletion_preview::GetAccountDeletionPreviewResponseViewModel;
 
 #[uniffi::export(callback_interface)]
 pub trait AccountsObserver: Send + Sync {
@@ -263,6 +266,7 @@ pub async fn update_account(
 pub async fn delete_account(
     infra: &SharedInfra,
     module: &Mutex<AccountsModule>,
+    transactions: &Mutex<TransactionsModule>,
     account_id: &str,
     auth_token: Option<&str>,
 ) -> Result<(), ApiError> {
@@ -276,8 +280,53 @@ pub async fn delete_account(
         return Err(server_error(resp.status, &resp.body));
     }
 
+    evict_transaction_caches(infra, &user_id);
+    infra.evict_memory_cache_prefix(&format!("/api/users/{user_id}/connectors"));
+    refresh_transactions(infra, transactions, auth_token).await;
     refresh_accounts(infra, module, auth_token).await;
     Ok(())
+}
+
+pub async fn set_account_hidden(
+    infra: &SharedInfra,
+    module: &Mutex<AccountsModule>,
+    account_id: &str,
+    hidden: bool,
+    auth_token: Option<&str>,
+) -> Result<(), ApiError> {
+    let user_id = user_id(infra)?;
+    let path = format!("/api/users/{user_id}/accounts/{account_id}/hidden");
+    let body = serde_json::json!({ "hidden": hidden }).to_string();
+    let resp = infra.put(&path, &body, auth_token).await?;
+    if resp.status >= 400 {
+        return Err(server_error(resp.status, &resp.body));
+    }
+
+    refresh_accounts(infra, module, auth_token).await;
+    Ok(())
+}
+
+pub async fn get_account_deletion_preview(
+    infra: &SharedInfra,
+    account_id: &str,
+    auth_token: Option<&str>,
+) -> Result<AccountDeletionPreview, ApiError> {
+    let user_id = user_id(infra)?;
+    let path = format!("/api/users/{user_id}/accounts/{account_id}/deletion-preview");
+    infra.evict_memory_cache_prefix(&path);
+    let resp = infra.get(&path, auth_token).await?;
+    ok_or_err(resp.status, &resp.body)?;
+    let preview: GetAccountDeletionPreviewResponseViewModel = serde_json::from_str(&resp.body)
+        .map_err(|e| ApiError::Parse {
+            reason: e.to_string(),
+        })?;
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    Ok(AccountDeletionPreview {
+        erased_transactions: count(preview.erased_transactions),
+        replaced_transactions: count(preview.replaced_transactions),
+        repriced_transfers: count(preview.repriced_transfers),
+        deletes_property: preview.deletes_property,
+    })
 }
 
 pub async fn get_account(

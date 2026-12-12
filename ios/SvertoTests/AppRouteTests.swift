@@ -14,6 +14,8 @@ private let everyRoute: [AppRoute] = [
     .groupAddTransaction(typeKey: "cash_transfer_in"),
     .groupEditTransaction(typeKey: "cash_transfer_out", index: 2),
     .accountDetail(accountId: "acc-1", accountName: "Main", accountTypeId: 3),
+    .accountDeletion(accountId: "acc-1", accountName: "Main"),
+    .accountsSettings,
     .accountAssetDetail(accountId: "acc-1", accountName: "ISA", assetId: 12),
     .accountTransactions(accountId: "acc-1"),
     .assetTransactions(assetId: 12, accountId: nil, title: "AAPL", subtitle: nil),
@@ -59,8 +61,8 @@ struct AppRouteTests {
         }
     }
 
-    @Test func coversAllThirtyTwoCases() {
-        #expect(Set(everyRoute.map(caseName)).count == 32)
+    @Test func coversAllThirtyFourCases() {
+        #expect(Set(everyRoute.map(caseName)).count == 34)
     }
 
     @Test func routesAreDistinguishedByPayload() {

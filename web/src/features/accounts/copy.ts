@@ -1,3 +1,5 @@
 export const NEW_ACCOUNT = "Add account"
 export const EDIT_ACCOUNT = "Edit account"
-export const DEACTIVATE_ACCOUNT = "Deactivate account"
+export const DELETE_ACCOUNT = "Delete account"
+export const HIDE_ACCOUNT = "Hide account"
+export const SHOW_ACCOUNT = "Show account"

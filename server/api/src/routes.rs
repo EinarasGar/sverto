@@ -70,6 +70,8 @@ pub(crate) fn create_router(state: AppState) -> Router {
         .route("/accounts/{account_id}",                        get(handlers::accounts_handler::get_account)
                                                                     .put(handlers::accounts_handler::update_account)
                                                                     .delete(handlers::accounts_handler::delete_account))
+        .route("/accounts/{account_id}/hidden",                 put(handlers::accounts_handler::set_account_hidden))
+        .route("/accounts/{account_id}/deletion-preview",       get(handlers::accounts_handler::get_account_deletion_preview))
         .route("/accounts/{account_id}/portfolio/history",      get(handlers::account_portfolio_handler::get_account_networth_history))
         .route("/accounts/{account_id}/portfolio/overview",     get(handlers::account_portfolio_handler::get_account_portfolio_overview))
         .route("/accounts/{account_id}/portfolio/assets/{asset_id}/history", get(handlers::account_portfolio_handler::get_account_asset_history))

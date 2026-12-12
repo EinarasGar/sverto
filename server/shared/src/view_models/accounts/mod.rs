@@ -1,7 +1,9 @@
 pub mod add_account;
 pub mod base_models;
 pub mod get_account;
+pub mod get_account_deletion_preview;
 pub mod get_account_liquidity_types;
 pub mod get_account_types;
 pub mod get_accounts;
+pub mod set_account_hidden;
 pub mod update_account;

@@ -189,6 +189,7 @@ beforeEach(() => {
           liquidity_type: 1,
           ownership_share: 1,
           suggested_currency: null,
+          hidden: false,
         },
       ],
       lookup_tables: {

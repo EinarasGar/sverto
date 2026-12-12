@@ -44,7 +44,7 @@ fun AccountPickerSheet(
                 modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 12.dp),
             )
             LazyColumn {
-                items(accounts, key = { it.id }) { account ->
+                items(accounts.filterNot { it.hidden }, key = { it.id }) { account ->
                     ListItem(
                         modifier = Modifier.clickable { onSelect(account) },
                         colors =

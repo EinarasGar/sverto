@@ -346,7 +346,6 @@ pub fn insert_connector_bindings(
                 .equals((binding, Alias::new("column2"))),
         )
         .and_where(Expr::col((AccountIden::Table, AccountIden::UserId)).eq(user_id))
-        .and_where(Expr::col((AccountIden::Table, AccountIden::Active)).eq(true))
         .to_owned();
     Query::insert()
         .into_table(ConnectorBindingIden::Table)
@@ -842,7 +841,7 @@ pub fn mark_connector_transactions_edited(transaction_ids: Vec<Uuid>) -> DbQuery
                 ConnectorTransactionIden::Table,
                 ConnectorTransactionIden::TransactionId,
             ))
-            .is_in(transaction_ids),
+            .eq(PgFunc::any(Expr::val(transaction_ids))),
         )
         .build_sqlx(PostgresQueryBuilder)
         .into()

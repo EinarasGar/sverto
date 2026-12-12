@@ -19,6 +19,7 @@ const response: GetAccountsResponse = {
       name: "Halifax Mortgage",
       ownership_share: 0.5,
       suggested_currency: 1,
+      hidden: false,
     },
     {
       account_id: ISA,
@@ -27,6 +28,7 @@ const response: GetAccountsResponse = {
       name: "Trading 212 ISA",
       ownership_share: 1,
       suggested_currency: null,
+      hidden: false,
     },
     {
       account_id: HOUSE,
@@ -35,6 +37,7 @@ const response: GetAccountsResponse = {
       name: "Home",
       ownership_share: 0.5,
       suggested_currency: 99,
+      hidden: false,
     },
     {
       account_id: JOINT,
@@ -43,6 +46,7 @@ const response: GetAccountsResponse = {
       name: "Joint Bills",
       ownership_share: 0.5,
       suggested_currency: 1,
+      hidden: false,
     },
     {
       account_id: CURRENT,
@@ -51,6 +55,7 @@ const response: GetAccountsResponse = {
       name: "Amex Card",
       ownership_share: 1,
       suggested_currency: 1,
+      hidden: false,
     },
   ],
   lookup_tables: {
@@ -109,6 +114,7 @@ describe("buildAccountsView", () => {
           name: "Trading 212 ISA",
           ownership_share: 1,
           suggested_currency: null,
+          hidden: false,
         },
       ],
       lookup_tables: {
@@ -184,6 +190,7 @@ describe("buildAccountDetail", () => {
     account_type: { id: 7, name: "Mortgage" },
     liquidity_type: { id: 1, name: "Liquid" },
     ownership_share: 0.5,
+    hidden: false,
     identifiers: [{ kind: "iban", value: "GB00 0000 0000" }],
   }
 

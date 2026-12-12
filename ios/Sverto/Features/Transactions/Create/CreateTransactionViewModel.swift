@@ -83,7 +83,7 @@ final class CreateTransactionViewModel {
         loadError = nil
         defer { isLoading = false }
         do {
-            accounts = try await store.getAccountsList()
+            let allAccounts = try await store.getAccountsList()
             switch mode {
             case .new, .groupAdd:
                 formState = TransactionFormState(
@@ -110,6 +110,8 @@ final class CreateTransactionViewModel {
             case let .groupEdit(item):
                 initForGroupEdit(item)
             }
+            let selectedIds = [formState.primaryEntry.accountId, formState.secondaryEntry.accountId]
+            accounts = allAccounts.filter { !$0.hidden || selectedIds.contains($0.id) }
             initialFormState = formState
             initialTypeKey = typeKey
         } catch {

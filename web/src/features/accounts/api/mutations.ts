@@ -1,4 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import {
+  partialMatchKey,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query"
 
 import type { UpdateAccount } from "@/api"
 import { AccountsApiFactory } from "@/api"
@@ -13,7 +17,12 @@ import {
   ownershipSharePercent,
 } from "@/lib/domain/accounts"
 import type { AccountId, UserId } from "@/lib/query"
-import { mutationKeys, optimisticMutationOptions, queryKeys } from "@/lib/query"
+import {
+  mutationKeys,
+  optimisticMutationOptions,
+  queryKeys,
+  withNormalizedErrors,
+} from "@/lib/query"
 
 import type { AccountDetail, AccountSummary, AccountsView } from "./accounts"
 import { compareAccounts } from "./accounts"
@@ -30,6 +39,11 @@ export interface UpdateAccountVariables {
 
 export interface DeleteAccountVariables {
   accountId: AccountId
+}
+
+export interface SetAccountHiddenVariables {
+  accountId: AccountId
+  hidden: boolean
 }
 
 function accountInvalidations(userId: UserId) {
@@ -65,6 +79,7 @@ function summaryFrom(
     isJoint: isJointAccount(body.ownership_share),
     suggestedCurrencyAssetId: previous?.suggestedCurrencyAssetId ?? null,
     suggestedCurrency: previous?.suggestedCurrency ?? null,
+    hidden: previous?.hidden ?? false,
   }
 }
 
@@ -213,40 +228,69 @@ export function useUpdateAccount(
   )
 }
 
-export function useDeleteAccount(userId: UserId) {
+export function useSetAccountHidden(userId: UserId) {
   const queryClient = useQueryClient()
+  const keys = queryKeys.user(userId)
   return useMutation(
-    optimisticMutationOptions<void, DeleteAccountVariables>({
+    optimisticMutationOptions<void, SetAccountHiddenVariables>({
       queryClient,
       mutationKey: mutationKeys.user(userId).accounts(),
-      mutationFn: async ({ accountId }) => {
-        await api(AccountsApiFactory).deleteAccount(accountId, userId)
+      mutationFn: async ({ accountId, hidden }) => {
+        await api(AccountsApiFactory).setAccountHidden(userId, accountId, {
+          hidden,
+        })
       },
       updates: [
         {
           queryKey: listKey(userId),
-          apply: (client, { accountId }) => {
+          apply: (client, { accountId, hidden }) => {
             client.setQueryData<AccountsView>(listKey(userId), (previous) =>
               previous === undefined
                 ? previous
                 : withAccounts(
                     previous,
-                    previous.accounts.filter(
-                      (account) => account.accountId !== accountId
+                    previous.accounts.map((account) =>
+                      account.accountId === accountId
+                        ? { ...account, hidden }
+                        : account
                     )
                   )
             )
           },
         },
       ],
-      // The page of the account being deactivated is still mounted while this settles;
-      // refetching its detail would ask for an account the server no longer returns.
-      invalidate: [
-        queryKeys.user(userId).accounts.list(),
-        queryKeys.user(userId).portfolio.all(),
-        queryKeys.user(userId).properties.all(),
-      ],
-      meta: { errorContext: "The account could not be deactivated" },
+      invalidate: [keys.accounts.all(), keys.properties.all()],
+      meta: { errorContext: "The account could not be updated" },
     })
   )
+}
+
+export function useDeleteAccount(userId: UserId) {
+  const queryClient = useQueryClient()
+  const keys = queryKeys.user(userId)
+  return useMutation({
+    mutationKey: mutationKeys.user(userId).accounts(),
+    mutationFn: ({ accountId }: DeleteAccountVariables) =>
+      withNormalizedErrors(async () => {
+        await api(AccountsApiFactory).deleteAccount(accountId, userId)
+      }),
+    onSuccess: (_data, { accountId }) => {
+      const deleted = keys.accounts.detail(accountId)
+      void queryClient.invalidateQueries({
+        queryKey: keys.accounts.all(),
+        predicate: (query) => !partialMatchKey(query.queryKey, deleted),
+      })
+      for (const queryKey of [
+        keys.portfolio.all(),
+        keys.properties.all(),
+        keys.transactions.all(),
+        keys.connectors.all(),
+        keys.assets.all(),
+        queryKeys.reference.assets.all(),
+      ]) {
+        void queryClient.invalidateQueries({ queryKey })
+      }
+    },
+    meta: { errorContext: "The account could not be deleted" },
+  })
 }

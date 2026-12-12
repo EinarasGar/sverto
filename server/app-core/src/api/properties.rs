@@ -244,6 +244,7 @@ mod tests {
             suggested_currency: None,
             property: None,
             linked_property_id: None,
+            hidden: false,
         }
     }
 

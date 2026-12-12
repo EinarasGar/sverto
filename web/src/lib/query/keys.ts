@@ -171,6 +171,8 @@ export const queryKeys = {
         list: () => [...accountsRoot, "list"] as const,
         detail: (accountId: AccountId) =>
           [...accountsRoot, "detail", accountId] as const,
+        deletionPreview: (accountId: AccountId) =>
+          [...accountsRoot, "detail", accountId, "deletion-preview"] as const,
         portfolioOverview: (accountId: AccountId, params: DenominatedParams) =>
           [
             ...accountsRoot,

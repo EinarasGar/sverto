@@ -15,8 +15,12 @@ use itertools::Itertools;
 use mockall::automock;
 use uuid::Uuid;
 
+use super::{
+    property_service::PropertyService, transaction_management_service::TransactionManagementService,
+};
 use crate::dtos::accounts::{
     account_amendment_dto::AccountAmendmentDto,
+    account_deletion_preview_dto::AccountDeletionPreviewDto,
     account_dto::AccountDto,
     account_identifier_dto::{AccountIdentifierDto, AccountIdentifierKind},
     account_liquidity_type_dto::AccountLiquidityTypeDto,
@@ -27,6 +31,7 @@ use crate::dynamic_enums::{asset_types::AssetTypes, DynamicEnum};
 
 pub struct AccountsService {
     db: MyraDb,
+    providers: super::ServiceProviders,
 }
 
 #[automock]
@@ -34,6 +39,7 @@ impl AccountsService {
     pub fn new(providers: &super::ServiceProviders) -> Self {
         Self {
             db: providers.db.clone(),
+            providers: providers.clone(),
         }
     }
 
@@ -163,7 +169,7 @@ impl AccountsService {
         let model = self.db.fetch_optional::<AccountWithMetadata>(query).await?;
 
         let Some(model) = model else {
-            return Err(anyhow::anyhow!("Account not found"));
+            return Err(account_not_found());
         };
         let mut dto: FullAccountDto = model.into();
         let mut map = self.load_identifiers(vec![dto.id]).await?;
@@ -246,27 +252,72 @@ impl AccountsService {
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id, account_id = %account_id))]
-    pub async fn deactivate_user_account(
+    pub async fn set_account_hidden(
         &self,
         user_id: Uuid,
         account_id: Uuid,
+        hidden: bool,
     ) -> anyhow::Result<()> {
-        self.db.start_transaction().await?;
         let rows = self
             .db
-            .execute_with_rows_affected(account_queries::deactivate_account(user_id, account_id))
-            .await?;
-        if rows == 0 {
-            return Err(crate::dtos::not_found_error_dto::BusinessNotFoundError {
-                message: "Account not found.".to_string(),
-            }
-            .into());
-        }
-        self.db
-            .execute(account_identifier_queries::delete_account_identifiers(
-                account_id,
+            .execute_with_rows_affected(account_queries::set_account_hidden(
+                user_id, account_id, hidden,
             ))
             .await?;
+        if rows == 0 {
+            return Err(account_not_found());
+        }
+        Ok(())
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id, account_id = %account_id))]
+    pub async fn get_account_deletion_preview(
+        &self,
+        user_id: Uuid,
+        account_id: Uuid,
+    ) -> anyhow::Result<AccountDeletionPreviewDto> {
+        let account = self.get_account_with_metadata(user_id, account_id).await?;
+        let transactions = TransactionManagementService::new(&self.providers);
+        let erased_transactions = transactions
+            .count_transactions_only_in_account(user_id, account_id)
+            .await?;
+        let plan = transactions
+            .plan_account_removal(user_id, account_id, &account.account_name)
+            .await?;
+        let deletes_property = PropertyService::new(&self.providers)
+            .get_properties(user_id)
+            .await?
+            .iter()
+            .any(|property| property.account_id == account_id);
+        Ok(AccountDeletionPreviewDto {
+            erased_transactions,
+            replaced_transactions: plan.replace.len(),
+            repriced_transfers: plan.repriced,
+            deletes_property,
+        })
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id, account_id = %account_id))]
+    pub async fn delete_user_account(&self, user_id: Uuid, account_id: Uuid) -> anyhow::Result<()> {
+        let account = self.get_account_with_metadata(user_id, account_id).await?;
+        let transactions = TransactionManagementService::new(&self.providers);
+        self.db.start_transaction().await?;
+        let plan = transactions
+            .plan_account_removal(user_id, account_id, &account.account_name)
+            .await?;
+        transactions
+            .apply_account_removal_inner(user_id, account_id, plan)
+            .await?;
+        PropertyService::new(&self.providers)
+            .delete_property_asset_inner(user_id, account_id)
+            .await?;
+        let rows = self
+            .db
+            .execute_with_rows_affected(account_queries::delete_account(user_id, account_id))
+            .await?;
+        if rows == 0 {
+            return Err(account_not_found());
+        }
         self.db.commit_transaction().await?;
         Ok(())
     }
@@ -395,4 +446,11 @@ impl AccountsService {
         .await?;
         Ok(new_id)
     }
+}
+
+fn account_not_found() -> anyhow::Error {
+    crate::dtos::not_found_error_dto::BusinessNotFoundError {
+        message: "Account not found.".to_string(),
+    }
+    .into()
 }

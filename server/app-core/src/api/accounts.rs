@@ -61,6 +61,7 @@ pub fn extract_accounts(body: &str) -> Result<Vec<AccountListItem>, String> {
                 .and_then(|id| currencies.get(&id).cloned()),
             property: None,
             linked_property_id: None,
+            hidden: row.hidden,
         })
         .collect();
     items.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
@@ -85,6 +86,7 @@ pub fn extract_account_edit(account_id: &str, body: &str) -> Result<AccountEditM
         serde_json::from_str(body).map_err(|e| e.to_string())?;
     Ok(AccountEditModel {
         id: account_id.to_string(),
+        hidden: resp.hidden,
         name: resp.account.name.into_inner(),
         account_type_id: resp.account.account_type.id.0,
         liquidity_type_id: resp.liquidity_type.id.0,
@@ -114,10 +116,10 @@ mod tests {
         "accounts": [
             { "account_id": "11111111-1111-1111-1111-111111111111", "name": "UK Bank",
               "account_type": 1, "ownership_share": "1", "liquidity_type": 1,
-              "suggested_currency": 1 },
+              "suggested_currency": 1, "hidden": false },
             { "account_id": "22222222-2222-2222-2222-222222222222", "name": "New Account",
               "account_type": 1, "ownership_share": "1", "liquidity_type": 1,
-              "suggested_currency": null }
+              "suggested_currency": null, "hidden": false }
         ],
         "lookup_tables": {
             "account_types": [{ "id": 1, "name": "Bank" }],

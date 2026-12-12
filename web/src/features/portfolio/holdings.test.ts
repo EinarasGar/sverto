@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { buildAccountsView } from "@/features/accounts/api"
 import { buildHoldingsView, foldHoldings } from "@/features/portfolio/api"
 
 import {
@@ -24,6 +25,7 @@ import {
 import { buildHoldingRows, summariseHoldings } from "./holdings"
 import { buildFilterGroups, excludedAccountIds } from "./portfolio-filter"
 
+const EMPTIED = "abababab-0000-0000-0000-000000000000"
 const holdings = holdingsFixture()
 const overview = overviewFixture()
 const rows = buildHoldingRows(foldHoldings(holdings), overview, new Set())
@@ -206,7 +208,7 @@ describe("filter exclusions", () => {
     const folded = foldHoldings(view, propertiesFixture())
     const excluded = (saved: string[]) =>
       excludedAccountIds(
-        buildFilterGroups(view, folded, new Set(saved), undefined)
+        buildFilterGroups(view, folded, new Set(saved), undefined, undefined)
       )
 
     expect(excluded([HOUSE_ACCOUNT])).toEqual(
@@ -216,5 +218,36 @@ describe("filter exclusions", () => {
     expect(
       excluded([LINKED_MORTGAGE, "dddddddd-0000-0000-0000-000000000000"])
     ).toEqual([])
+  })
+
+  it("excludes an unticked account that holds nothing today, so its past leaves the chart", () => {
+    const view = foldableHoldingsFixture()
+    const properties = propertiesFixture()
+    const accounts = buildAccountsView({
+      accounts: [
+        {
+          account_id: EMPTIED,
+          account_type: 5,
+          liquidity_type: 1,
+          name: "Old pension",
+          ownership_share: 1,
+          suggested_currency: null,
+          hidden: true,
+        },
+      ],
+      lookup_tables: {
+        account_types: [{ id: 5, name: "Personal Pension" }],
+        account_liquidity_types: [],
+        assets: [],
+      },
+    })
+    const groups = buildFilterGroups(
+      view,
+      foldHoldings(view, properties),
+      new Set([EMPTIED]),
+      accounts,
+      properties
+    )
+    expect(excludedAccountIds(groups)).toEqual([EMPTIED])
   })
 })

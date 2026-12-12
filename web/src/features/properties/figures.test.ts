@@ -23,6 +23,7 @@ function account(account_id: string, name: string, account_type: number) {
     liquidity_type: 1,
     ownership_share: 0.5,
     suggested_currency: null,
+    hidden: false,
   }
 }
 

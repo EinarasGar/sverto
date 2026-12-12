@@ -15,6 +15,7 @@ pub struct FullAccountDto {
     pub account_type: AccountTypeDto,
     pub liquidity_type: AccountLiquidityTypeDto,
     pub ownership_share: Decimal,
+    pub hidden: bool,
     pub identifiers: Vec<AccountIdentifierDto>,
     pub suggested_currency: Option<SuggestedCurrencyDto>,
 }
@@ -49,6 +50,7 @@ impl From<AccountWithMetadata> for FullAccountDto {
                 name: account.liquidity_type_name,
             },
             ownership_share: account.ownership_share,
+            hidden: account.hidden,
             identifiers: Vec::new(),
             suggested_currency,
         }

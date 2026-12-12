@@ -9,6 +9,8 @@ enum AppRoute: Hashable {
     case groupAddTransaction(typeKey: String)
     case groupEditTransaction(typeKey: String, index: Int)
     case accountDetail(accountId: String, accountName: String, accountTypeId: Int32)
+    case accountDeletion(accountId: String, accountName: String)
+    case accountsSettings
     case accountAssetDetail(accountId: String, accountName: String, assetId: Int32)
     case accountTransactions(accountId: String)
     case assetTransactions(assetId: Int32, accountId: String?, title: String, subtitle: String?)

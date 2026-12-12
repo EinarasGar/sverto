@@ -91,6 +91,7 @@ import com.sverto.app.core.ui.OfflineBanner
 import com.sverto.app.feature.accounts.AccountDetailScreen
 import com.sverto.app.feature.accounts.AddAccountScreen
 import com.sverto.app.feature.accounts.AssetDetailScreen
+import com.sverto.app.feature.accounts.DeleteAccountScreen
 import com.sverto.app.feature.aichat.AiChatScreen
 import com.sverto.app.feature.aichat.AiChatViewModel
 import com.sverto.app.feature.aichat.ConversationDrawer
@@ -117,6 +118,7 @@ import com.sverto.app.feature.properties.AddPropertyScreen
 import com.sverto.app.feature.properties.PropertyDetailScreen
 import com.sverto.app.feature.properties.PropertyValuationsScreen
 import com.sverto.app.feature.server.AppSessionViewModel
+import com.sverto.app.feature.settings.AccountsSettingsScreen
 import com.sverto.app.feature.settings.ApiTokensScreen
 import com.sverto.app.feature.settings.SettingsScreen
 import com.sverto.app.feature.transactions.ScopedTransactionsScreen
@@ -178,6 +180,8 @@ private const val CONNECT_ENABLEBANKING_ROUTE =
 private const val BINDING_SETUP_ROUTE = "bindingSetup/{connectionId}"
 private const val IMPORTS_ROUTE = "imports"
 private const val API_TOKENS_ROUTE = "apiTokens"
+private const val ACCOUNTS_SETTINGS_ROUTE = "accountsSettings"
+private const val DELETE_ACCOUNT_ROUTE = "deleteAccount/{accountId}"
 private const val IMPORT_SESSION_ROUTE = "importSession/{sessionId}?pickFiles={pickFiles}"
 private const val IMPORT_ITEMS_ROUTE = "importItems/{sessionId}?filter={filter}"
 private const val PROVIDER_ACCOUNT_DETAIL_ROUTE =
@@ -1265,8 +1269,26 @@ private fun MainNavGraph(
                 },
                 onTransactionClick = { tx -> onNavigateToDetail(tx, false) },
                 onEdit = onEdit,
+                onDelete = { id -> navController.navigate("deleteAccount/$id") },
                 sharedTransitionScope = sharedScope,
                 animatedVisibilityScope = this@composable,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        slideComposable(
+            DELETE_ACCOUNT_ROUTE,
+            slideSpec,
+            arguments = listOf(navArgument("accountId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val accountId = backStackEntry.arguments?.getString("accountId") ?: return@slideComposable
+            DeleteAccountScreen(
+                accountId = accountId,
+                onBack = { navController.popBackStack() },
+                onDeleted = {
+                    if (!navController.popBackStack(ACCOUNT_DETAIL_ROUTE, inclusive = true)) {
+                        navController.popBackStack()
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1381,6 +1403,7 @@ private fun MainNavGraph(
                 onConnectors = { navController.navigate(CONNECTORS_ROUTE) },
                 onImports = { navController.navigate(IMPORTS_ROUTE) },
                 onApiTokens = { navController.navigate(API_TOKENS_ROUTE) },
+                onAccounts = { navController.navigate(ACCOUNTS_SETTINGS_ROUTE) },
                 aiFeaturesGate = aiFeaturesGate,
                 sessionViewModel = sessionViewModel,
             )
@@ -1470,6 +1493,16 @@ private fun MainNavGraph(
                 sessionId = sessionId,
                 initialFilter = entry.arguments?.getString("filter"),
                 onBack = { navController.popBackStack() },
+            )
+        }
+        slideComposable(ACCOUNTS_SETTINGS_ROUTE, slideSpec) {
+            AccountsSettingsScreen(
+                onBack = { navController.popBackStack() },
+                onAccountClick = { account ->
+                    navController.navigate(
+                        "accountDetail/${account.id}/${Uri.encode(account.name)}/${account.accountTypeId}",
+                    )
+                },
             )
         }
         slideComposable(API_TOKENS_ROUTE, slideSpec) {

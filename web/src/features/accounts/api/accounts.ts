@@ -23,8 +23,6 @@ import type { AssetRef, AssetRefIndex } from "@/lib/domain/refs"
 import { indexAssets } from "@/lib/domain/refs"
 import { apiQueryOptions, queryKeys, STALE_TIMES } from "@/lib/query"
 
-// `GET /accounts` returns active accounts only, while `/portfolio/holdings` keeps the
-// holdings of deactivated ones: see `AccountBalancesView.deactivated`.
 export interface AccountSummary {
   accountId: string
   name: string
@@ -40,6 +38,7 @@ export interface AccountSummary {
   isJoint: boolean
   suggestedCurrencyAssetId: number | null
   suggestedCurrency: AssetRef | null
+  hidden: boolean
 }
 
 export interface AccountClassGroup {
@@ -117,6 +116,7 @@ export function buildAccountsView(response: GetAccountsResponse): AccountsView {
           row.suggested_currency === null
             ? null
             : (assetsById[row.suggested_currency] ?? null),
+        hidden: row.hidden ?? false,
       }
     })
     .sort(compareAccounts)
@@ -178,6 +178,7 @@ export interface AccountDetail {
   ownershipSharePercent: number
   isJoint: boolean
   identifiers: AccountIdentifier[]
+  hidden: boolean
 }
 
 export function buildAccountDetail(
@@ -199,6 +200,7 @@ export function buildAccountDetail(
     ownershipSharePercent: ownershipSharePercent(response.ownership_share),
     isJoint: isJointAccount(response.ownership_share),
     identifiers: response.identifiers ?? [],
+    hidden: response.hidden ?? false,
   }
 }
 
@@ -225,6 +227,37 @@ export function accountQueryOptions({ userId, accountId }: AccountQueryParams) {
 
 export function useAccountSuspense(params: AccountQueryParams): AccountDetail {
   return useSuspenseQuery(accountQueryOptions(params)).data
+}
+
+export interface AccountDeletionPreview {
+  erasedTransactions: number
+  replacedTransactions: number
+  repricedTransfers: number
+  deletesProperty: boolean
+}
+
+export function accountDeletionPreviewQueryOptions({
+  userId,
+  accountId,
+}: AccountQueryParams) {
+  return apiQueryOptions({
+    queryKey: queryKeys.user(userId).accounts.deletionPreview(accountId),
+    staleTime: STALE_TIMES.realtime,
+    fetch: async ({ signal }): Promise<AccountDeletionPreview> => {
+      const { data } = await api(AccountsApiFactory).getAccountDeletionPreview(
+        userId,
+        accountId,
+        { signal }
+      )
+      return {
+        erasedTransactions: data.erased_transactions,
+        replacedTransactions: data.replaced_transactions,
+        repricedTransfers: data.repriced_transfers,
+        deletesProperty: data.deletes_property,
+      }
+    },
+    meta: { suppressGlobalError: true },
+  })
 }
 
 export function accountTypesQueryOptions() {

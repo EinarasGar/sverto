@@ -1,7 +1,14 @@
-import { Suspense, useState } from "react"
+import { Suspense } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Button } from "@ui-sdk/react/button"
-import { InfoIcon } from "lucide-react"
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@ui-sdk/react/menu"
+import { EllipsisIcon, InfoIcon } from "lucide-react"
 
 import { useBaseCurrency, useUserId } from "@/auth"
 import { PanelBoundary } from "@/components/layout/route-boundaries"
@@ -19,6 +26,7 @@ import { AccountEditor } from "./account-editor"
 import { AccountFacts } from "./account-facts"
 import { AccountHero } from "./account-hero"
 import { AccountHoldings } from "./account-holdings"
+import { accountHiddenToast } from "./account-toasts"
 import { AccountRecentTransactions } from "./account-recent"
 import { AccountsNotFound } from "./accounts-not-found"
 import type { AccountDetail as AccountDetailView } from "./api"
@@ -26,8 +34,14 @@ import {
   useAccountConnectorsSuspense,
   useAccountsSuspense,
   useAccountSuspense,
+  useSetAccountHidden,
 } from "./api"
-import { EDIT_ACCOUNT } from "./copy"
+import {
+  DELETE_ACCOUNT,
+  EDIT_ACCOUNT,
+  HIDE_ACCOUNT,
+  SHOW_ACCOUNT,
+} from "./copy"
 import { holdingsBalance, ratelessNotice } from "./presentation"
 import { useAccountEditor } from "./use-account-editor"
 
@@ -107,6 +121,19 @@ function AccountScreen({ accountId }: { accountId: string }) {
   const account = useAccountSuspense({ userId, accountId })
   const editor = useAccountEditor()
   const navigate = useNavigate()
+  const setHidden = useSetAccountHidden(userId)
+
+  const toggleHidden = () => {
+    const hidden = !account.hidden
+    setHidden.mutate(
+      { accountId, hidden },
+      {
+        onSuccess: () => {
+          accountHiddenToast(account.name, hidden)
+        },
+      }
+    )
+  }
 
   return (
     <Stack gap={6}>
@@ -119,15 +146,46 @@ function AccountScreen({ accountId }: { accountId: string }) {
           </PageHeaderBackLink>
         }
         title={account.name}
-        description={account.accountTypeName}
+        description={
+          account.hidden
+            ? `${account.accountTypeName} · Hidden`
+            : account.accountTypeName
+        }
         actions={
-          <Button
-            onClick={() => {
-              editor.openEdit(accountId)
-            }}
-          >
-            {EDIT_ACCOUNT}
-          </Button>
+          <>
+            <Button
+              onClick={() => {
+                editor.openEdit(accountId)
+              }}
+            >
+              {EDIT_ACCOUNT}
+            </Button>
+            <Menu>
+              <MenuTrigger aria-label={`More for ${account.name}`}>
+                <EllipsisIcon aria-hidden />
+              </MenuTrigger>
+              <MenuContent className="min-w-44" align="end" sideOffset={4}>
+                <MenuItem
+                  disabled={setHidden.isPending}
+                  onSelect={toggleHidden}
+                >
+                  {account.hidden ? SHOW_ACCOUNT : HIDE_ACCOUNT}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  data-variant="destructive"
+                  onSelect={() => {
+                    void navigate({
+                      to: "/accounts/$accountId/delete",
+                      params: { accountId },
+                    })
+                  }}
+                >
+                  {DELETE_ACCOUNT}
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          </>
         }
       />
       <PanelBoundary pending={<></>}>
@@ -141,25 +199,17 @@ function AccountScreen({ accountId }: { accountId: string }) {
         mode={editor.mode}
         open={editor.open}
         onOpenChange={editor.setOpen}
-        onDeleted={() => {
-          void navigate({ to: "/accounts" })
-        }}
       />
     </Stack>
   )
 }
 
-// `GET /accounts/{id}` answers 500 for an unknown or deactivated account, so the active
-// list decides. Deactivating from this page drops the account from the list before the
-// page navigates away, so an account listed on arrival stays found.
 function AccountLookup({ accountId }: { accountId: string }) {
   const accounts = useAccountsSuspense(useUserId())
-  const listed = accounts.byId[accountId] !== undefined
-  const [listedOnArrival] = useState(listed)
-  return listed || listedOnArrival ? (
-    <AccountScreen accountId={accountId} />
-  ) : (
+  return accounts.byId[accountId] === undefined ? (
     <AccountsNotFound thing="Account" />
+  ) : (
+    <AccountScreen accountId={accountId} />
   )
 }
 

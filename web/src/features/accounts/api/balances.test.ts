@@ -15,7 +15,8 @@ import { buildAccountBalances } from "./balances"
 const CURRENT = "11111111-1111-1111-1111-111111111111"
 const ISA = "33333333-3333-3333-3333-333333333333"
 const MORTGAGE = "55555555-5555-5555-5555-555555555555"
-const DEACTIVATED = "66666666-6666-6666-6666-666666666666"
+const HIDDEN = "66666666-6666-6666-6666-666666666666"
+const UNLISTED = "99999999-9999-9999-9999-999999999999"
 
 const accountsResponse: GetAccountsResponse = {
   accounts: [
@@ -26,6 +27,7 @@ const accountsResponse: GetAccountsResponse = {
       name: "Lloyds Current",
       ownership_share: 1,
       suggested_currency: 1,
+      hidden: false,
     },
     {
       account_id: ISA,
@@ -34,6 +36,7 @@ const accountsResponse: GetAccountsResponse = {
       name: "Trading 212 ISA",
       ownership_share: 1,
       suggested_currency: 1,
+      hidden: false,
     },
     {
       account_id: MORTGAGE,
@@ -42,6 +45,16 @@ const accountsResponse: GetAccountsResponse = {
       name: "Halifax Mortgage",
       ownership_share: 1,
       suggested_currency: 1,
+      hidden: false,
+    },
+    {
+      account_id: HIDDEN,
+      account_type: 1,
+      liquidity_type: 1,
+      name: "Revolut Current",
+      ownership_share: 1,
+      suggested_currency: 1,
+      hidden: true,
     },
   ],
   lookup_tables: {
@@ -63,14 +76,14 @@ const holdingsResponse: GetHoldingsResponse = {
     { account_id: ISA, asset_id: 2, units: 10, value: 12000 },
     { account_id: ISA, asset_id: 3, units: 1, value: null },
     { account_id: MORTGAGE, asset_id: 1, units: -144722, value: -144722 },
-    { account_id: DEACTIVATED, asset_id: 1, units: 300, value: 300 },
+    { account_id: HIDDEN, asset_id: 1, units: 300, value: 300 },
   ],
   lookup_tables: {
     accounts: [
       { account_id: CURRENT, account_type: 1, name: "Lloyds Current" },
       { account_id: ISA, account_type: 3, name: "Trading 212 ISA" },
       { account_id: MORTGAGE, account_type: 7, name: "Halifax Mortgage" },
-      { account_id: DEACTIVATED, account_type: 1, name: "Revolut Current" },
+      { account_id: HIDDEN, account_type: 1, name: "Revolut Current" },
     ],
     assets: [
       { asset_id: 1, asset_type: 1, name: "Pound Sterling", ticker: "GBP" },
@@ -82,10 +95,6 @@ const noProperties = buildPropertiesView({ properties: [] })
 
 function listedTotal(view: AccountBalancesView): number {
   return view.groups.reduce((sum, group) => sum + group.subtotal, 0)
-}
-
-function deactivatedTotal(view: AccountBalancesView): number {
-  return view.deactivated.reduce((sum, account) => sum + account.value, 0)
 }
 
 const balances = buildAccountBalances(
@@ -100,6 +109,7 @@ describe("buildAccountBalances", () => {
       balances.accounts.map((account) => [account.name, account.value])
     ).toEqual([
       ["Lloyds Current", 4200],
+      ["Revolut Current", 300],
       ["Trading 212 ISA", 12000],
       ["Halifax Mortgage", -144722],
     ])
@@ -117,19 +127,12 @@ describe("buildAccountBalances", () => {
     ])
   })
 
-  it("lists the holdings of a deactivated account so the groups reach net worth", () => {
-    expect(balances.deactivated).toEqual([
-      {
-        accountId: DEACTIVATED,
-        name: "Account 66666666",
-        value: 300,
-        holdingCount: 1,
-        ratelessCount: 0,
-      },
+  it("leaves a hidden account out of its group's rows and subtotal", () => {
+    const cash = balances.groups.find((group) => group.accountClass === "cash")
+    expect(cash?.accounts.map((account) => account.accountId)).toEqual([
+      CURRENT,
     ])
-    expect(listedTotal(balances) + deactivatedTotal(balances)).toBe(
-      balances.netWorth
-    )
+    expect(cash?.subtotal).toBe(4200)
   })
 
   it("carries the rateless count so a screen can say the total is incomplete", () => {
@@ -151,7 +154,6 @@ describe("buildAccountBalances", () => {
     expect(
       withoutHoldings.accounts.every((account) => account.value === 0)
     ).toBe(true)
-    expect(withoutHoldings.deactivated).toEqual([])
   })
 })
 
@@ -170,6 +172,7 @@ describe("buildAccountBalances with properties", () => {
         name: "Flat 12",
         ownership_share: 0.5,
         suggested_currency: null,
+        hidden: false,
       },
       {
         account_id: LOAN,
@@ -178,6 +181,7 @@ describe("buildAccountBalances with properties", () => {
         name: "Car Loan",
         ownership_share: 1,
         suggested_currency: 1,
+        hidden: false,
       },
     ],
     lookup_tables: {
@@ -224,6 +228,7 @@ describe("buildAccountBalances with properties", () => {
   it("leaves a linked loan off the list and folds it into the property row", () => {
     expect(folded.accounts.map((account) => account.name)).toEqual([
       "Lloyds Current",
+      "Revolut Current",
       "Trading 212 ISA",
       "Flat 12",
       "Car Loan",
@@ -253,12 +258,6 @@ describe("buildAccountBalances with properties", () => {
     expect(folded.netWorth).toBe(plain.netWorth)
   })
 
-  it("does not report a hidden loan as a deactivated account", () => {
-    expect(folded.deactivated.map((account) => account.accountId)).toEqual([
-      DEACTIVATED,
-    ])
-  })
-
   it("keeps a loan listed when its property's own account is not in the list", () => {
     const orphaned = buildAccountBalances(
       accounts,
@@ -267,7 +266,7 @@ describe("buildAccountBalances with properties", () => {
         properties: [
           {
             ...properties.properties[0]!,
-            account_id: DEACTIVATED,
+            account_id: UNLISTED,
             loan_account_ids: [LOAN],
           },
         ],
@@ -287,7 +286,7 @@ describe("buildAccountBalances with properties", () => {
         properties: [
           {
             ...properties.properties[0]!,
-            loan_account_ids: [MORTGAGE, DEACTIVATED],
+            loan_account_ids: [MORTGAGE, UNLISTED],
           },
         ],
       })
@@ -295,10 +294,7 @@ describe("buildAccountBalances with properties", () => {
     const house = stale.accounts.find((account) => account.accountId === HOUSE)
     expect(house?.value).toBe(164000 - 144722)
     expect(house?.property?.loanAccountIds).toEqual([MORTGAGE])
-    expect(stale.deactivated.map((account) => account.accountId)).toEqual([
-      DEACTIVATED,
-    ])
-    expect(listedTotal(stale) + deactivatedTotal(stale)).toBe(stale.netWorth)
+    expect(listedTotal(stale)).toBe(listedTotal(plain))
   })
 
   it("rounds each holding to cents so the group totals add up to net worth on screen", () => {

@@ -31,20 +31,9 @@ export interface AccountClassBalanceGroup {
   ratelessCount: number
 }
 
-// `GET /accounts` drops deactivated accounts, but their holdings still count toward net
-// worth, and the holdings call never names them.
-export interface DeactivatedAccount {
-  accountId: string
-  name: string
-  value: number
-  holdingCount: number
-  ratelessCount: number
-}
-
 export interface AccountBalancesView {
   accounts: AccountBalance[]
   groups: AccountClassBalanceGroup[]
-  deactivated: DeactivatedAccount[]
   netWorth: number
 }
 
@@ -99,21 +88,10 @@ export function buildAccountBalances(
       }
     })
 
-  const deactivated = holdingsView.byAccount
-    .filter((entry) => accountsView.byId[entry.accountId] === undefined)
-    .map((entry): DeactivatedAccount => ({
-      accountId: entry.accountId,
-      name: `Account ${entry.accountId.slice(0, 8)}`,
-      value: valueInCents(entry.holdings),
-      holdingCount: entry.holdings.length,
-      ratelessCount: entry.ratelessCount,
-    }))
-    .sort((a, b) => b.value - a.value)
-
   const groups = ACCOUNT_CLASS_ORDER.map(
     (accountClass): AccountClassBalanceGroup => {
       const members = accounts.filter(
-        (account) => account.accountClass === accountClass
+        (account) => account.accountClass === accountClass && !account.hidden
       )
       return {
         accountClass,
@@ -135,7 +113,6 @@ export function buildAccountBalances(
   return {
     accounts,
     groups,
-    deactivated,
     netWorth: valueInCents(holdingsView.holdings),
   }
 }

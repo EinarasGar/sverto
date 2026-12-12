@@ -72,7 +72,8 @@ nonisolated func makeAccount(
         holdingsCount: nil,
         suggestedCurrency: nil,
         property: property,
-        linkedPropertyId: linkedPropertyId
+        linkedPropertyId: linkedPropertyId,
+        hidden: false
     )
 }
 
@@ -133,7 +134,8 @@ nonisolated private final class AccountsListStore: AppStore, @unchecked Sendable
             liquidityTypeId: 1,
             ownershipShare: 0.5,
             identifiers: [],
-            belongsToProperty: accountId == "mortgage"
+            belongsToProperty: accountId == "mortgage",
+            hidden: false
         )
     }
 }

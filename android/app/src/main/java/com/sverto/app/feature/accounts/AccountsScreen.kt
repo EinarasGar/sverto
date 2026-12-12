@@ -245,7 +245,7 @@ private fun AccountsContent(
         remember(state.accounts) {
             val grouped =
                 state.accounts
-                    .filter { it.linkedPropertyId == null }
+                    .filter { it.linkedPropertyId == null && !it.hidden }
                     .groupBy { it.accountTypeId }
             val orderedTypeIds =
                 accountTypeDisplayOrder.filter(grouped::containsKey) +

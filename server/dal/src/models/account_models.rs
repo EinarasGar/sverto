@@ -19,6 +19,7 @@ pub struct AccountWithMetadata {
     pub liquidity_type: i32,
     pub liquidity_type_name: String,
     pub ownership_share: Decimal,
+    pub hidden: bool,
     #[sqlx(default)]
     pub suggested_currency_id: Option<i32>,
     #[sqlx(default)]

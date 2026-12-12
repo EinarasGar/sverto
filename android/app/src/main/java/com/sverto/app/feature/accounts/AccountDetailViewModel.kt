@@ -58,6 +58,9 @@ class AccountDetailViewModel(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    private val _hidden = MutableStateFlow<Boolean?>(null)
+    val hidden: StateFlow<Boolean?> = _hidden.asStateFlow()
+
     private val _syncState = MutableStateFlow(AccountSyncUiState())
     val syncState: StateFlow<AccountSyncUiState> = _syncState.asStateFlow()
 
@@ -89,18 +92,30 @@ class AccountDetailViewModel(
         viewModelScope.launch { store.refreshAccountDetail() }
     }
 
-    fun delete(
-        accountId: String,
-        onDeleted: () -> Unit,
-    ) {
-        viewModelScope.launch {
-            val result =
-                withContext(Dispatchers.IO) {
-                    runCatching { store.deleteAccount(accountId) }
-                }
-            result.onSuccess { onDeleted() }
+    fun loadHidden(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _hidden.value = store.getAccount(accountId).hidden
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: ApiException) {
+            }
         }
     }
+
+    suspend fun setHidden(
+        accountId: String,
+        hidden: Boolean,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                store.setAccountHidden(accountId, hidden)
+                _hidden.value = hidden
+                true
+            } catch (_: ApiException) {
+                false
+            }
+        }
 
     fun loadSyncInfo(accountId: String) {
         viewModelScope.launch(Dispatchers.IO) {

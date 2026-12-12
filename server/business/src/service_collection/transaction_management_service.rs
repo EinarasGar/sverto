@@ -39,6 +39,7 @@ use crate::{
     dynamic_enums::account_types::AccountTypes,
     entities::entries::entry::Entry,
     entities::transactions::{
+        account_removal::{plan_account_removal, AccountRemovalPlan},
         metadata::{MetadataField, MetadataKinds},
         transaction::Transaction,
         transaction_types::{
@@ -771,6 +772,66 @@ impl TransactionManagementService {
         let query = transaction_data_queries::delete_transactions_by_ids(transaction_ids.clone());
         self.db.execute(query).await?;
 
+        Ok(())
+    }
+
+    pub(crate) async fn plan_account_removal(
+        &self,
+        user_id: Uuid,
+        account_id: Uuid,
+        account_name: &str,
+    ) -> anyhow::Result<AccountRemovalPlan> {
+        let shared = self
+            .read_transactions(
+                user_id,
+                GetTransactionWithEntriesParams::shared_with_other_accounts(user_id, account_id),
+            )
+            .await?;
+        plan_account_removal(shared, account_id, account_name)
+    }
+
+    pub(crate) async fn count_transactions_only_in_account(
+        &self,
+        user_id: Uuid,
+        account_id: Uuid,
+    ) -> anyhow::Result<usize> {
+        let count: i64 = self
+            .db
+            .fetch_one_scalar(
+                transaction_data_queries::count_transactions_only_in_account(user_id, account_id),
+            )
+            .await?;
+        Ok(usize::try_from(count)?)
+    }
+
+    pub(crate) async fn apply_account_removal_inner(
+        &self,
+        user_id: Uuid,
+        account_id: Uuid,
+        plan: AccountRemovalPlan,
+    ) -> anyhow::Result<()> {
+        let mut group_ids: Vec<Uuid> = self
+            .db
+            .fetch_all_scalar::<Option<Uuid>>(
+                transaction_data_queries::delete_transactions_only_in_account(user_id, account_id),
+            )
+            .await?
+            .into_iter()
+            .flatten()
+            .collect();
+        group_ids.sort();
+        group_ids.dedup();
+        if !group_ids.is_empty() {
+            self.db
+                .execute(transaction_group_queries::delete_empty_transaction_groups(
+                    group_ids,
+                ))
+                .await?;
+        }
+        for (transaction_id, transaction) in plan.replace {
+            self.update_individual_transaction_inner(user_id, transaction_id, transaction)
+                .await?;
+        }
         Ok(())
     }
 }

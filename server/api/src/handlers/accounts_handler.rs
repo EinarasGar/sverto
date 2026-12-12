@@ -27,9 +27,11 @@ use crate::{
             metadata_lookup::AccountMetadataLookupTables,
         },
         get_account::GetAccountResponseViewModel,
+        get_account_deletion_preview::GetAccountDeletionPreviewResponseViewModel,
         get_account_liquidity_types::GetAccountLiquidityTypesResponseViewModel,
         get_account_types::GetAccountTypesResponseViewModel,
         get_accounts::GetAccountsResponseViewModel,
+        set_account_hidden::SetAccountHiddenRequestViewModel,
         update_account::UpdateAccountViewModel,
     },
     view_models::assets::base_models::{
@@ -76,6 +78,7 @@ pub async fn get_account(
     let ret = GetAccountResponseViewModel {
         liquidity_type: account.liquidity_type.clone().into(),
         ownership_share: OwnershipShare::from_trusted(account.ownership_share),
+        hidden: account.hidden,
         identifiers: account
             .identifiers
             .iter()
@@ -262,7 +265,7 @@ pub async fn add_account(
     path = "/api/users/{user_id}/accounts/{account_id}",
     tag = "Accounts",
     responses(
-        (status = 200, description = "Account marked as deactivated."),
+        (status = 200, description = "Account deleted. Its own transactions are erased; transactions shared with other accounts keep only their side."),
         DeleteResponses
     ),
     params(
@@ -281,10 +284,78 @@ pub async fn delete_account(
     AccountsServiceState(account_service): AccountsServiceState,
 ) -> Result<(), ApiError> {
     account_service
-        .deactivate_user_account(user_id, account_id)
+        .delete_user_account(user_id, account_id)
         .await
         .map_err(ApiError::from_anyhow)?;
     Ok(())
+}
+
+/// Get Account Deletion Preview
+///
+/// Counts what deleting the account would erase and rewrite.
+#[utoipa::path(
+    get,
+    path = "/api/users/{user_id}/accounts/{account_id}/deletion-preview",
+    tag = "Accounts",
+    responses(
+        (status = 200, description = "Deletion preview.", body = GetAccountDeletionPreviewResponseViewModel),
+        GetResponses
+    ),
+    params(
+        ("user_id" = Uuid, Path, description = "Unique Identifier of the user."),
+        ("account_id" = Uuid, Path, description = "Id of the account."),
+    ),
+    security(
+        ("auth_token" = [])
+    )
+)]
+#[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id, account_id = %account_id))]
+pub async fn get_account_deletion_preview(
+    AuthenticatedUserId(user_id): AuthenticatedUserId,
+    Path(AccountIdPath { account_id }): Path<AccountIdPath>,
+    AccountsServiceState(account_service): AccountsServiceState,
+) -> Result<Json<GetAccountDeletionPreviewResponseViewModel>, ApiError> {
+    let preview = account_service
+        .get_account_deletion_preview(user_id, account_id)
+        .await
+        .map_err(ApiError::from_anyhow)?;
+    Ok(Json(preview.into()))
+}
+
+/// Set Account Hidden
+///
+/// Hides the account from account lists and pickers, or shows it again. Its transactions keep
+/// counting everywhere.
+#[utoipa::path(
+    put,
+    path = "/api/users/{user_id}/accounts/{account_id}/hidden",
+    tag = "Accounts",
+    request_body(
+        content = SetAccountHiddenRequestViewModel,
+    ),
+    responses(
+        (status = 200, description = "Account visibility updated."),
+        UpdateResponses
+    ),
+    params(
+        ("user_id" = Uuid, Path, description = "Unique Identifier of the user."),
+        ("account_id" = Uuid, Path, description = "Id of the account."),
+    ),
+    security(
+        ("auth_token" = [])
+    )
+)]
+#[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id, account_id = %account_id))]
+pub async fn set_account_hidden(
+    AuthenticatedUserId(user_id): AuthenticatedUserId,
+    Path(AccountIdPath { account_id }): Path<AccountIdPath>,
+    AccountsServiceState(account_service): AccountsServiceState,
+    ValidatedJson(body): ValidatedJson<SetAccountHiddenRequestViewModel>,
+) -> Result<(), ApiError> {
+    account_service
+        .set_account_hidden(user_id, account_id, body.hidden)
+        .await
+        .map_err(ApiError::from_anyhow)
 }
 
 /// Get Account Types

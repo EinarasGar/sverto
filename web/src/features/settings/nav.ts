@@ -1,5 +1,6 @@
 export const SETTINGS_SECTIONS = [
   "general",
+  "accounts",
   "categories",
   "connections",
   "myra",
@@ -17,6 +18,7 @@ export interface SettingsSectionMeta {
 
 const SETTINGS_SECTION_META: Record<SettingsSection, SettingsSectionMeta> = {
   general: { id: "general", label: "General", title: "General" },
+  accounts: { id: "accounts", label: "Accounts", title: "Accounts" },
   categories: {
     id: "categories",
     label: "Categories & assets",
