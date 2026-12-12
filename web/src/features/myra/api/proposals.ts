@@ -41,6 +41,8 @@ const TOOL_TITLES: Record<string, string> = {
   record_asset_swap: "Record a swap",
   record_dividend: "Record a dividend",
   record_fee: "Record a fee",
+  record_interest: "Record interest",
+  record_currency_exchange: "Record a currency exchange",
   create_custom_asset: "Create a custom asset",
   update_asset_valuation: "Value a custom asset",
 }

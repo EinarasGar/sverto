@@ -528,6 +528,8 @@ private fun SingleEntrySections(
         value = formState.primaryEntry.amount,
         onValueChange = onChangeAmount,
         sign = mode.amountSign,
+        negativeLabel = mode.negativeLabel,
+        positiveLabel = mode.positiveLabel,
     )
 
     Spacer(Modifier.height(16.dp))

@@ -67,6 +67,13 @@ pub fn transaction_dtos_to_asset_ids_hashset(transactions: &[&TransactionDto]) -
                 asset_ids.insert(m.outgoing_change.asset_id);
                 asset_ids.insert(m.incoming_change.asset_id);
             }
+            TransactionTypeDto::CurrencyExchange(m) => {
+                asset_ids.insert(m.outgoing_entry.asset_id);
+                asset_ids.insert(m.incoming_entry.asset_id);
+            }
+            TransactionTypeDto::Interest(m) => {
+                asset_ids.insert(m.entry.asset_id);
+            }
         }
     }
     asset_ids
@@ -122,6 +129,13 @@ pub fn transaction_dtos_to_account_ids_hashset(transactions: &[&TransactionDto])
             TransactionTypeDto::CashBalanceTransfer(m) => {
                 account_ids.insert(m.outgoing_change.account_id);
                 account_ids.insert(m.incoming_change.account_id);
+            }
+            TransactionTypeDto::CurrencyExchange(m) => {
+                account_ids.insert(m.outgoing_entry.account_id);
+                account_ids.insert(m.incoming_entry.account_id);
+            }
+            TransactionTypeDto::Interest(m) => {
+                account_ids.insert(m.entry.account_id);
             }
         }
     }

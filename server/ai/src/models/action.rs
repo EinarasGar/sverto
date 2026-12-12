@@ -138,6 +138,22 @@ pub struct RecordAssetSwapResult {
     pub message: String,
 }
 
+pub struct RecordCurrencyExchangeParams {
+    pub from_account_id: Uuid,
+    pub to_account_id: Uuid,
+    pub from_asset_id: i32,
+    pub from_amount: Decimal,
+    pub to_asset_id: i32,
+    pub to_amount: Decimal,
+    pub date: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct RecordCurrencyExchangeResult {
+    pub transaction_id: Uuid,
+    pub message: String,
+}
+
 pub struct UpdateAssetValuationParams {
     pub asset_id: i32,
     pub value: Decimal,
@@ -182,6 +198,19 @@ pub struct RecordFeeParams {
 
 #[derive(Serialize)]
 pub struct RecordFeeResult {
+    pub transaction_id: Uuid,
+    pub message: String,
+}
+
+pub struct RecordInterestParams {
+    pub account_id: Uuid,
+    pub asset_id: i32,
+    pub amount: Decimal,
+    pub date: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct RecordInterestResult {
     pub transaction_id: Uuid,
     pub message: String,
 }

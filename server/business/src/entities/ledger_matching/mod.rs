@@ -431,9 +431,10 @@ impl LedgerMatching {
         {
             match types.get(&target.id) {
                 Some(DatabaseTransactionTypes::AccountFees) => target.is_fee = true,
-                Some(DatabaseTransactionTypes::RegularTransaction) => {
-                    target.takes_either_sign = true
-                }
+                Some(
+                    DatabaseTransactionTypes::RegularTransaction
+                    | DatabaseTransactionTypes::Interest,
+                ) => target.takes_either_sign = true,
                 _ => {}
             }
         }

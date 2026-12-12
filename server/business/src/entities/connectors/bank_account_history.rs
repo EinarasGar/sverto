@@ -42,7 +42,7 @@ pub(crate) fn lines(
 
 #[cfg(test)]
 mod tests {
-    use connectors::models::transaction::ProviderTransaction;
+    use connectors::models::transaction::{ProviderCashKind, ProviderTransaction};
     use rust_decimal::Decimal;
     use rust_decimal_macros::dec;
     use time::macros::{date, datetime};
@@ -66,7 +66,7 @@ mod tests {
             counterparty_iban: None,
             counterparty_name: None,
             instrument: None,
-            is_transfer: false,
+            cash_kind: ProviderCashKind::Other,
         }
     }
 

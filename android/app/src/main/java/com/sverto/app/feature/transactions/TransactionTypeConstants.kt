@@ -5,7 +5,9 @@ import androidx.compose.material.icons.automirrored.outlined.CallMade
 import androidx.compose.material.icons.automirrored.outlined.CallReceived
 import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Percent
 import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -39,6 +41,12 @@ val TransactionTypeGroups =
                         label = "Account Fees",
                         description = "Service or maintenance fees",
                         icon = Icons.Outlined.Receipt,
+                    ),
+                    TransactionTypeDefinition(
+                        key = "interest",
+                        label = "Interest",
+                        description = "Interest earned or charged",
+                        icon = Icons.Outlined.Percent,
                     ),
                 ),
         ),
@@ -105,6 +113,12 @@ val TransactionTypeGroups =
                         label = "Cash Balance Transfer",
                         description = "Move cash between accounts",
                         icon = Icons.Outlined.CurrencyExchange,
+                    ),
+                    TransactionTypeDefinition(
+                        key = "currency_exchange",
+                        label = "Currency Exchange",
+                        description = "Convert one currency into another",
+                        icon = Icons.Outlined.Repeat,
                     ),
                     TransactionTypeDefinition(
                         key = "asset_transfer_in",

@@ -8,5 +8,6 @@ pub use account::ProviderAccount;
 pub use aspsp::Aspsp;
 pub use sync::{FetchedPage, RawPage, SyncCursor};
 pub use transaction::{
-    MappedTransaction, ProviderInstrument, ProviderTransaction, SkippedTransaction,
+    MappedTransaction, ProviderCashKind, ProviderInstrument, ProviderTransaction,
+    SkippedTransaction,
 };

@@ -114,11 +114,13 @@ export function describeTransaction(
         )
       )
     }
-    case "asset_trade": {
+    case "asset_trade":
+    case "currency_exchange": {
       const outgoing = resolveAsset(lookup, transaction.outgoing_entry.asset_id)
       const incoming = resolveAsset(lookup, transaction.incoming_entry.asset_id)
+      const verb = transaction.type === "asset_trade" ? "Trade" : "Exchange"
       return synthesised(
-        `Trade ${readableAssetLabel(outgoing)} ${ARROW} ${readableAssetLabel(incoming)}`,
+        `${verb} ${readableAssetLabel(outgoing)} ${ARROW} ${readableAssetLabel(incoming)}`,
         `${formatUnits(Math.abs(transaction.outgoing_entry.amount), {
           ticker: readableAssetLabel(outgoing),
         })} ${ARROW} ${formatUnits(
@@ -177,6 +179,7 @@ export function describeTransaction(
         null
       )
     case "account_fees":
+    case "interest":
       return synthesised(transactionTypeName(transaction.type), null)
   }
 }

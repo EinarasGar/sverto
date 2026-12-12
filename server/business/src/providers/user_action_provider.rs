@@ -9,8 +9,9 @@ use ai::models::action::{
     GroupTransactionsParams, GroupTransactionsResult, RecordAssetSwapParams, RecordAssetSwapResult,
     RecordAssetTradeParams, RecordAssetTradeResult, RecordAssetTransferParams,
     RecordAssetTransferResult, RecordCashTransferParams, RecordCashTransferResult,
-    RecordDividendParams, RecordDividendResult, RecordFeeParams, RecordFeeResult,
-    RecordTransferParams, RecordTransferResult, UpdateAssetValuationParams,
+    RecordCurrencyExchangeParams, RecordCurrencyExchangeResult, RecordDividendParams,
+    RecordDividendResult, RecordFeeParams, RecordFeeResult, RecordInterestParams,
+    RecordInterestResult, RecordTransferParams, RecordTransferResult, UpdateAssetValuationParams,
     UpdateAssetValuationResult, UpdateTransactionParams, UpdateTransactionResult,
 };
 use anyhow::Result;
@@ -102,6 +103,19 @@ impl AiActionProvider for UserActionProvider {
 
     async fn record_fee(&self, params: RecordFeeParams) -> Result<RecordFeeResult> {
         self.service.record_fee(self.user_id, params).await
+    }
+
+    async fn record_interest(&self, params: RecordInterestParams) -> Result<RecordInterestResult> {
+        self.service.record_interest(self.user_id, params).await
+    }
+
+    async fn record_currency_exchange(
+        &self,
+        params: RecordCurrencyExchangeParams,
+    ) -> Result<RecordCurrencyExchangeResult> {
+        self.service
+            .record_currency_exchange(self.user_id, params)
+            .await
     }
 
     async fn update_transaction(

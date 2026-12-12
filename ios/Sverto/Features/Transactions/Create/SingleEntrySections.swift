@@ -11,7 +11,14 @@ struct SingleEntrySections: View {
 
     var body: some View {
         Section {
-            HeroAmountInput(value: form.primaryEntry.amount, sign: mode.amountSign, autofocus: !model.mode.loadsRemotely, focus: focus) {
+            HeroAmountInput(
+                value: form.primaryEntry.amount,
+                sign: mode.amountSign,
+                negativeLabel: mode.negativeLabel,
+                positiveLabel: mode.positiveLabel,
+                autofocus: !model.mode.loadsRemotely,
+                focus: focus
+            ) {
                 model.updatePrimaryAmount($0)
             }
             TransactionFieldFeedback(message: model.validationMessage(for: .primaryAmount))

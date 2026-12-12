@@ -44,7 +44,7 @@ describe("the editor's type view", () => {
     const withToggle = TRANSACTION_TYPES.filter(
       (type) => editorTypeView(type).showsFlowToggle
     )
-    expect(withToggle).toEqual(["regular"])
+    expect(withToggle).toEqual(["regular", "interest"])
   })
 
   it("shows a category on exactly one type", () => {

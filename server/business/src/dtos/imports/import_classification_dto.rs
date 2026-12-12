@@ -98,12 +98,13 @@ pub enum ImportLineTypeDto {
     CashTransferOut,
     CashTransferIn,
     CashDividend,
-    AssetTrade,
+    CurrencyExchange,
     AssetSale,
     AssetPurchase,
     AccountFees,
     AssetTransferIn,
     AssetTransferOut,
+    Interest,
 }
 
 impl From<ImportLineTypeDto> for DatabaseTransactionTypes {
@@ -113,12 +114,13 @@ impl From<ImportLineTypeDto> for DatabaseTransactionTypes {
             ImportLineTypeDto::CashTransferOut => Self::CashTransferOut,
             ImportLineTypeDto::CashTransferIn => Self::CashTransferIn,
             ImportLineTypeDto::CashDividend => Self::CashDividend,
-            ImportLineTypeDto::AssetTrade => Self::AssetTrade,
+            ImportLineTypeDto::CurrencyExchange => Self::CurrencyExchange,
             ImportLineTypeDto::AssetSale => Self::AssetSale,
             ImportLineTypeDto::AssetPurchase => Self::AssetPurchase,
             ImportLineTypeDto::AccountFees => Self::AccountFees,
             ImportLineTypeDto::AssetTransferIn => Self::AssetTransferIn,
             ImportLineTypeDto::AssetTransferOut => Self::AssetTransferOut,
+            ImportLineTypeDto::Interest => Self::Interest,
         }
     }
 }
@@ -132,12 +134,13 @@ impl TryFrom<DatabaseTransactionTypes> for ImportLineTypeDto {
             DatabaseTransactionTypes::CashTransferOut => Self::CashTransferOut,
             DatabaseTransactionTypes::CashTransferIn => Self::CashTransferIn,
             DatabaseTransactionTypes::CashDividend => Self::CashDividend,
-            DatabaseTransactionTypes::AssetTrade => Self::AssetTrade,
+            DatabaseTransactionTypes::CurrencyExchange => Self::CurrencyExchange,
             DatabaseTransactionTypes::AssetSale => Self::AssetSale,
             DatabaseTransactionTypes::AssetPurchase => Self::AssetPurchase,
             DatabaseTransactionTypes::AccountFees => Self::AccountFees,
             DatabaseTransactionTypes::AssetTransferIn => Self::AssetTransferIn,
             DatabaseTransactionTypes::AssetTransferOut => Self::AssetTransferOut,
+            DatabaseTransactionTypes::Interest => Self::Interest,
             other => anyhow::bail!("Classification never assigns {other:?}"),
         })
     }

@@ -1,3 +1,4 @@
+use dal::enums::transaction_types::DatabaseTransactionTypes;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -56,6 +57,8 @@ pub enum TransactionTypeDto {
     AssetBalanceTransfer(AssetBalanceTransferMetadataDto),
     AccountFees(AccountFeesMetadataDto),
     CashBalanceTransfer(CashBalanceTransferMetadataDto),
+    Interest(InterestMetadataDto),
+    CurrencyExchange(CurrencyExchangeMetadataDto),
 }
 
 impl TransactionTypeDto {
@@ -147,6 +150,17 @@ pub struct CashBalanceTransferMetadataDto {
     pub incoming_change: EntryDto,
 }
 
+#[derive(Clone, Debug)]
+pub struct InterestMetadataDto {
+    pub entry: EntryDto,
+}
+
+#[derive(Clone, Debug)]
+pub struct CurrencyExchangeMetadataDto {
+    pub outgoing_entry: EntryDto,
+    pub incoming_entry: EntryDto,
+}
+
 impl From<TransactionTypeDto> for TransactionTypes {
     fn from(value: TransactionTypeDto) -> Self {
         match value {
@@ -163,6 +177,30 @@ impl From<TransactionTypeDto> for TransactionTypes {
             TransactionTypeDto::AssetBalanceTransfer(_) => TransactionTypes::AssetBalanceTransfer,
             TransactionTypeDto::AccountFees(_) => TransactionTypes::AccountFees,
             TransactionTypeDto::CashBalanceTransfer(_) => TransactionTypes::CashBalanceTransfer,
+            TransactionTypeDto::Interest(_) => TransactionTypes::Interest,
+            TransactionTypeDto::CurrencyExchange(_) => TransactionTypes::CurrencyExchange,
+        }
+    }
+}
+
+impl From<&TransactionTypeDto> for DatabaseTransactionTypes {
+    fn from(value: &TransactionTypeDto) -> Self {
+        match value {
+            TransactionTypeDto::Regular(_) => Self::RegularTransaction,
+            TransactionTypeDto::AssetPurchase(_) => Self::AssetPurchase,
+            TransactionTypeDto::AssetSale(_) => Self::AssetSale,
+            TransactionTypeDto::CashTransferIn(_) => Self::CashTransferIn,
+            TransactionTypeDto::CashTransferOut(_) => Self::CashTransferOut,
+            TransactionTypeDto::CashDividend(_) => Self::CashDividend,
+            TransactionTypeDto::AssetDividend(_) => Self::AssetDividend,
+            TransactionTypeDto::AssetTransferOut(_) => Self::AssetTransferOut,
+            TransactionTypeDto::AssetTransferIn(_) => Self::AssetTransferIn,
+            TransactionTypeDto::AssetTrade(_) => Self::AssetTrade,
+            TransactionTypeDto::AssetBalanceTransfer(_) => Self::AssetBalanceTransfer,
+            TransactionTypeDto::AccountFees(_) => Self::AccountFees,
+            TransactionTypeDto::CashBalanceTransfer(_) => Self::CashBalanceTransfer,
+            TransactionTypeDto::Interest(_) => Self::Interest,
+            TransactionTypeDto::CurrencyExchange(_) => Self::CurrencyExchange,
         }
     }
 }

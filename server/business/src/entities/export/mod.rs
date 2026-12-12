@@ -92,6 +92,8 @@ pub enum ExportTransactionType {
     AssetDividend,
     AssetBalanceTransfer,
     AccountFees,
+    Interest,
+    CurrencyExchange,
 }
 
 impl ExportTransactionType {
@@ -110,6 +112,8 @@ impl ExportTransactionType {
             ExportTransactionType::AssetDividend => "asset_dividend",
             ExportTransactionType::AssetBalanceTransfer => "asset_balance_transfer",
             ExportTransactionType::AccountFees => "account_fees",
+            ExportTransactionType::Interest => "interest",
+            ExportTransactionType::CurrencyExchange => "currency_exchange",
         }
     }
 }
@@ -355,6 +359,8 @@ fn map_transaction_type(type_id: DatabaseTransactionTypes) -> ExportTransactionT
         }
         DatabaseTransactionTypes::AccountFees => ExportTransactionType::AccountFees,
         DatabaseTransactionTypes::CashBalanceTransfer => ExportTransactionType::CashBalanceTransfer,
+        DatabaseTransactionTypes::Interest => ExportTransactionType::Interest,
+        DatabaseTransactionTypes::CurrencyExchange => ExportTransactionType::CurrencyExchange,
     }
 }
 

@@ -11,10 +11,12 @@ use cash_balance_transfer::CashBalanceTransferTransaction;
 use cash_dividend::CashDividendTransaction;
 use cash_transfer_in::CashTransferInTransaction;
 use cash_transfer_out::CashTransferOutTransaction;
+use currency_exchange::CurrencyExchangeTransaction;
 use dal::{
     enums::transaction_types::DatabaseTransactionTypes,
     models::transaction_models::TransactionWithEntriesModel,
 };
+use interest::InterestTransaction;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -36,6 +38,8 @@ pub mod cash_balance_transfer;
 pub mod cash_dividend;
 pub mod cash_transfer_in;
 pub mod cash_transfer_out;
+pub mod currency_exchange;
+pub mod interest;
 pub mod regular_transaction;
 
 pub enum TransactionTypes {
@@ -52,6 +56,8 @@ pub enum TransactionTypes {
     AssetBalanceTransfer,
     AccountFees,
     CashBalanceTransfer,
+    Interest,
+    CurrencyExchange,
 }
 
 impl From<DatabaseTransactionTypes> for TransactionTypes {
@@ -72,6 +78,8 @@ impl From<DatabaseTransactionTypes> for TransactionTypes {
             }
             DatabaseTransactionTypes::AccountFees => TransactionTypes::AccountFees,
             DatabaseTransactionTypes::CashBalanceTransfer => TransactionTypes::CashBalanceTransfer,
+            DatabaseTransactionTypes::Interest => TransactionTypes::Interest,
+            DatabaseTransactionTypes::CurrencyExchange => TransactionTypes::CurrencyExchange,
         }
     }
 }
@@ -93,6 +101,8 @@ fn get_dto_constructor(
         TransactionTypes::AssetBalanceTransfer => &AssetBalanceTransferTransaction::try_from_dto,
         TransactionTypes::AccountFees => &AccountFeesTransaction::try_from_dto,
         TransactionTypes::CashBalanceTransfer => &CashBalanceTransferTransaction::try_from_dto,
+        TransactionTypes::Interest => &InterestTransaction::try_from_dto,
+        TransactionTypes::CurrencyExchange => &CurrencyExchangeTransaction::try_from_dto,
     }
 }
 
@@ -136,6 +146,10 @@ fn get_model_constructor(
         }
         TransactionTypes::CashBalanceTransfer => {
             &CashBalanceTransferTransaction::from_transaction_with_entries_models
+        }
+        TransactionTypes::Interest => &InterestTransaction::from_transaction_with_entries_models,
+        TransactionTypes::CurrencyExchange => {
+            &CurrencyExchangeTransaction::from_transaction_with_entries_models
         }
     }
 }
@@ -211,6 +225,7 @@ mod tests {
     const OTHER_ACCOUNT: Uuid = Uuid::from_u128(2);
     const GBP: i32 = 1;
     const VUSA: i32 = 2;
+    const EUR: i32 = 3;
 
     fn entry(asset_id: i32, quantity: &str) -> EntryDto {
         EntryDto::new(asset_id, ACCOUNT, quantity.parse::<Decimal>().unwrap())
@@ -263,6 +278,12 @@ mod tests {
             entry: entry(GBP, "25"),
             category_id: 76,
         }));
+        assert_accepted(TransactionTypeDto::Interest(InterestMetadataDto {
+            entry: entry(GBP, "1.5"),
+        }));
+        assert_accepted(TransactionTypeDto::Interest(InterestMetadataDto {
+            entry: entry(GBP, "-1.5"),
+        }));
 
         let rejected = [
             TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
@@ -295,6 +316,9 @@ mod tests {
                 description: None,
                 entry: entry(GBP, "0"),
                 category_id: 76,
+            }),
+            TransactionTypeDto::Interest(InterestMetadataDto {
+                entry: entry(GBP, "0"),
             }),
         ];
         for transaction_type in rejected {
@@ -368,5 +392,24 @@ mod tests {
                 incoming_change: EntryDto::new(GBP, OTHER_ACCOUNT, "100".parse().unwrap()),
             },
         ));
+        assert_accepted(TransactionTypeDto::CurrencyExchange(
+            CurrencyExchangeMetadataDto {
+                outgoing_entry: entry(GBP, "-100"),
+                incoming_entry: EntryDto::new(EUR, OTHER_ACCOUNT, "115".parse().unwrap()),
+            },
+        ));
+        assert_eq!(
+            rejected_fields(TransactionTypeDto::CurrencyExchange(
+                CurrencyExchangeMetadataDto {
+                    outgoing_entry: entry(GBP, "100"),
+                    incoming_entry: entry(GBP, "100"),
+                }
+            )),
+            vec![
+                "outgoing_entry.amount",
+                "outgoing_entry.asset_id",
+                "incoming_entry.asset_id"
+            ]
+        );
     }
 }

@@ -5217,6 +5217,250 @@ export type CredentialMode = typeof CredentialMode[keyof typeof CredentialMode];
 
 
 /**
+ * 
+ * @export
+ * @interface CurrencyExchangeIdentifiableTransaction
+ */
+export interface CurrencyExchangeIdentifiableTransaction {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof CurrencyExchangeIdentifiableTransaction
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItemWithEntryId>}
+     * @memberof CurrencyExchangeIdentifiableTransaction
+     */
+    'fees'?: Array<TransactionFeeItemWithEntryId> | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof CurrencyExchangeIdentifiableTransaction
+     */
+    'transaction_id': string | null;
+    /**
+     * Whether the transaction is shown normally, pending review (ghost), or hidden.
+     * @type {TransactionVisibility}
+     * @memberof CurrencyExchangeIdentifiableTransaction
+     */
+    'visibility'?: TransactionVisibility;
+    /**
+     * 
+     * @type {TransactionEntryWithEntryId}
+     * @memberof CurrencyExchangeIdentifiableTransaction
+     */
+    'incoming_entry': TransactionEntryWithEntryId;
+    /**
+     * 
+     * @type {TransactionEntryWithEntryId}
+     * @memberof CurrencyExchangeIdentifiableTransaction
+     */
+    'outgoing_entry': TransactionEntryWithEntryId;
+    /**
+     * 
+     * @type {string}
+     * @memberof CurrencyExchangeIdentifiableTransaction
+     */
+    'type': CurrencyExchangeIdentifiableTransactionTypeEnum;
+}
+
+export const CurrencyExchangeIdentifiableTransactionTypeEnum = {
+    CurrencyExchange: 'currency_exchange'
+} as const;
+
+export type CurrencyExchangeIdentifiableTransactionTypeEnum = typeof CurrencyExchangeIdentifiableTransactionTypeEnum[keyof typeof CurrencyExchangeIdentifiableTransactionTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface CurrencyExchangeRequiredIdentifiableTransaction
+ */
+export interface CurrencyExchangeRequiredIdentifiableTransaction {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof CurrencyExchangeRequiredIdentifiableTransaction
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItemWithRequiredEntryId>}
+     * @memberof CurrencyExchangeRequiredIdentifiableTransaction
+     */
+    'fees'?: Array<TransactionFeeItemWithRequiredEntryId> | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof CurrencyExchangeRequiredIdentifiableTransaction
+     */
+    'transaction_id': string;
+    /**
+     * Whether the transaction is shown normally, pending review (ghost), or hidden.
+     * @type {TransactionVisibility}
+     * @memberof CurrencyExchangeRequiredIdentifiableTransaction
+     */
+    'visibility'?: TransactionVisibility;
+    /**
+     * 
+     * @type {TransactionEntryWithRequiredEntryId}
+     * @memberof CurrencyExchangeRequiredIdentifiableTransaction
+     */
+    'incoming_entry': TransactionEntryWithRequiredEntryId;
+    /**
+     * 
+     * @type {TransactionEntryWithRequiredEntryId}
+     * @memberof CurrencyExchangeRequiredIdentifiableTransaction
+     */
+    'outgoing_entry': TransactionEntryWithRequiredEntryId;
+    /**
+     * 
+     * @type {string}
+     * @memberof CurrencyExchangeRequiredIdentifiableTransaction
+     */
+    'type': CurrencyExchangeRequiredIdentifiableTransactionTypeEnum;
+}
+
+export const CurrencyExchangeRequiredIdentifiableTransactionTypeEnum = {
+    CurrencyExchange: 'currency_exchange'
+} as const;
+
+export type CurrencyExchangeRequiredIdentifiableTransactionTypeEnum = typeof CurrencyExchangeRequiredIdentifiableTransactionTypeEnum[keyof typeof CurrencyExchangeRequiredIdentifiableTransactionTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface CurrencyExchangeRequiredTransaction
+ */
+export interface CurrencyExchangeRequiredTransaction {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof CurrencyExchangeRequiredTransaction
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItemWithRequiredEntryId>}
+     * @memberof CurrencyExchangeRequiredTransaction
+     */
+    'fees'?: Array<TransactionFeeItemWithRequiredEntryId> | null;
+    /**
+     * 
+     * @type {TransactionEntryWithRequiredEntryId}
+     * @memberof CurrencyExchangeRequiredTransaction
+     */
+    'incoming_entry': TransactionEntryWithRequiredEntryId;
+    /**
+     * 
+     * @type {TransactionEntryWithRequiredEntryId}
+     * @memberof CurrencyExchangeRequiredTransaction
+     */
+    'outgoing_entry': TransactionEntryWithRequiredEntryId;
+    /**
+     * 
+     * @type {string}
+     * @memberof CurrencyExchangeRequiredTransaction
+     */
+    'type': CurrencyExchangeRequiredTransactionTypeEnum;
+}
+
+export const CurrencyExchangeRequiredTransactionTypeEnum = {
+    CurrencyExchange: 'currency_exchange'
+} as const;
+
+export type CurrencyExchangeRequiredTransactionTypeEnum = typeof CurrencyExchangeRequiredTransactionTypeEnum[keyof typeof CurrencyExchangeRequiredTransactionTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface CurrencyExchangeTransactionInput
+ */
+export interface CurrencyExchangeTransactionInput {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof CurrencyExchangeTransactionInput
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItem>}
+     * @memberof CurrencyExchangeTransactionInput
+     */
+    'fees'?: Array<TransactionFeeItem> | null;
+    /**
+     * 
+     * @type {TransactionEntry}
+     * @memberof CurrencyExchangeTransactionInput
+     */
+    'incoming_entry': TransactionEntry;
+    /**
+     * 
+     * @type {TransactionEntry}
+     * @memberof CurrencyExchangeTransactionInput
+     */
+    'outgoing_entry': TransactionEntry;
+    /**
+     * 
+     * @type {string}
+     * @memberof CurrencyExchangeTransactionInput
+     */
+    'type': CurrencyExchangeTransactionInputTypeEnum;
+}
+
+export const CurrencyExchangeTransactionInputTypeEnum = {
+    CurrencyExchange: 'currency_exchange'
+} as const;
+
+export type CurrencyExchangeTransactionInputTypeEnum = typeof CurrencyExchangeTransactionInputTypeEnum[keyof typeof CurrencyExchangeTransactionInputTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface CurrencyExchangeTransactionWithEntryIds
+ */
+export interface CurrencyExchangeTransactionWithEntryIds {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof CurrencyExchangeTransactionWithEntryIds
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItemWithEntryId>}
+     * @memberof CurrencyExchangeTransactionWithEntryIds
+     */
+    'fees'?: Array<TransactionFeeItemWithEntryId> | null;
+    /**
+     * 
+     * @type {TransactionEntryWithEntryId}
+     * @memberof CurrencyExchangeTransactionWithEntryIds
+     */
+    'incoming_entry': TransactionEntryWithEntryId;
+    /**
+     * 
+     * @type {TransactionEntryWithEntryId}
+     * @memberof CurrencyExchangeTransactionWithEntryIds
+     */
+    'outgoing_entry': TransactionEntryWithEntryId;
+    /**
+     * 
+     * @type {string}
+     * @memberof CurrencyExchangeTransactionWithEntryIds
+     */
+    'type': CurrencyExchangeTransactionWithEntryIdsTypeEnum;
+}
+
+export const CurrencyExchangeTransactionWithEntryIdsTypeEnum = {
+    CurrencyExchange: 'currency_exchange'
+} as const;
+
+export type CurrencyExchangeTransactionWithEntryIdsTypeEnum = typeof CurrencyExchangeTransactionWithEntryIdsTypeEnum[keyof typeof CurrencyExchangeTransactionWithEntryIdsTypeEnum];
+
+/**
  * @type DecideHeldTransactionRequest
  * @export
  */
@@ -6637,7 +6881,7 @@ export type IdentifiableStagedTransactionAmendRefusalEnum = typeof IdentifiableS
  * @type IdentifiableTransaction
  * @export
  */
-export type IdentifiableTransaction = { type: 'account_fees' } & AccountFeesIdentifiableTransaction | { type: 'asset_balance_transfer' } & AssetBalanceTransferIdentifiableTransaction | { type: 'asset_dividend' } & AssetDividendIdentifiableTransaction | { type: 'asset_purchase' } & AssetPurchaseIdentifiableTransaction | { type: 'asset_sale' } & AssetSaleIdentifiableTransaction | { type: 'asset_trade' } & AssetTradeIdentifiableTransaction | { type: 'asset_transfer_in' } & AssetTransferInIdentifiableTransaction | { type: 'asset_transfer_out' } & AssetTransferOutIdentifiableTransaction | { type: 'cash_balance_transfer' } & CashBalanceTransferIdentifiableTransaction | { type: 'cash_dividend' } & CashDividendIdentifiableTransaction | { type: 'cash_transfer_in' } & CashTransferInIdentifiableTransaction | { type: 'cash_transfer_out' } & CashTransferOutIdentifiableTransaction | { type: 'regular' } & RegularIdentifiableTransaction;
+export type IdentifiableTransaction = { type: 'account_fees' } & AccountFeesIdentifiableTransaction | { type: 'asset_balance_transfer' } & AssetBalanceTransferIdentifiableTransaction | { type: 'asset_dividend' } & AssetDividendIdentifiableTransaction | { type: 'asset_purchase' } & AssetPurchaseIdentifiableTransaction | { type: 'asset_sale' } & AssetSaleIdentifiableTransaction | { type: 'asset_trade' } & AssetTradeIdentifiableTransaction | { type: 'asset_transfer_in' } & AssetTransferInIdentifiableTransaction | { type: 'asset_transfer_out' } & AssetTransferOutIdentifiableTransaction | { type: 'cash_balance_transfer' } & CashBalanceTransferIdentifiableTransaction | { type: 'cash_dividend' } & CashDividendIdentifiableTransaction | { type: 'cash_transfer_in' } & CashTransferInIdentifiableTransaction | { type: 'cash_transfer_out' } & CashTransferOutIdentifiableTransaction | { type: 'currency_exchange' } & CurrencyExchangeIdentifiableTransaction | { type: 'interest' } & InterestIdentifiableTransaction | { type: 'regular' } & RegularIdentifiableTransaction;
 
 /**
  * @type ImportAnswer
@@ -7599,6 +7843,220 @@ export interface IngestTransactionsResponse {
      */
     'report'?: SyncReport | null;
 }
+/**
+ * 
+ * @export
+ * @interface InterestIdentifiableTransaction
+ */
+export interface InterestIdentifiableTransaction {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof InterestIdentifiableTransaction
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItemWithEntryId>}
+     * @memberof InterestIdentifiableTransaction
+     */
+    'fees'?: Array<TransactionFeeItemWithEntryId> | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InterestIdentifiableTransaction
+     */
+    'transaction_id': string | null;
+    /**
+     * Whether the transaction is shown normally, pending review (ghost), or hidden.
+     * @type {TransactionVisibility}
+     * @memberof InterestIdentifiableTransaction
+     */
+    'visibility'?: TransactionVisibility;
+    /**
+     * 
+     * @type {TransactionEntryWithEntryId}
+     * @memberof InterestIdentifiableTransaction
+     */
+    'entry': TransactionEntryWithEntryId;
+    /**
+     * 
+     * @type {string}
+     * @memberof InterestIdentifiableTransaction
+     */
+    'type': InterestIdentifiableTransactionTypeEnum;
+}
+
+export const InterestIdentifiableTransactionTypeEnum = {
+    Interest: 'interest'
+} as const;
+
+export type InterestIdentifiableTransactionTypeEnum = typeof InterestIdentifiableTransactionTypeEnum[keyof typeof InterestIdentifiableTransactionTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface InterestRequiredIdentifiableTransaction
+ */
+export interface InterestRequiredIdentifiableTransaction {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof InterestRequiredIdentifiableTransaction
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItemWithRequiredEntryId>}
+     * @memberof InterestRequiredIdentifiableTransaction
+     */
+    'fees'?: Array<TransactionFeeItemWithRequiredEntryId> | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof InterestRequiredIdentifiableTransaction
+     */
+    'transaction_id': string;
+    /**
+     * Whether the transaction is shown normally, pending review (ghost), or hidden.
+     * @type {TransactionVisibility}
+     * @memberof InterestRequiredIdentifiableTransaction
+     */
+    'visibility'?: TransactionVisibility;
+    /**
+     * 
+     * @type {TransactionEntryWithRequiredEntryId}
+     * @memberof InterestRequiredIdentifiableTransaction
+     */
+    'entry': TransactionEntryWithRequiredEntryId;
+    /**
+     * 
+     * @type {string}
+     * @memberof InterestRequiredIdentifiableTransaction
+     */
+    'type': InterestRequiredIdentifiableTransactionTypeEnum;
+}
+
+export const InterestRequiredIdentifiableTransactionTypeEnum = {
+    Interest: 'interest'
+} as const;
+
+export type InterestRequiredIdentifiableTransactionTypeEnum = typeof InterestRequiredIdentifiableTransactionTypeEnum[keyof typeof InterestRequiredIdentifiableTransactionTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface InterestRequiredTransaction
+ */
+export interface InterestRequiredTransaction {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof InterestRequiredTransaction
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItemWithRequiredEntryId>}
+     * @memberof InterestRequiredTransaction
+     */
+    'fees'?: Array<TransactionFeeItemWithRequiredEntryId> | null;
+    /**
+     * 
+     * @type {TransactionEntryWithRequiredEntryId}
+     * @memberof InterestRequiredTransaction
+     */
+    'entry': TransactionEntryWithRequiredEntryId;
+    /**
+     * 
+     * @type {string}
+     * @memberof InterestRequiredTransaction
+     */
+    'type': InterestRequiredTransactionTypeEnum;
+}
+
+export const InterestRequiredTransactionTypeEnum = {
+    Interest: 'interest'
+} as const;
+
+export type InterestRequiredTransactionTypeEnum = typeof InterestRequiredTransactionTypeEnum[keyof typeof InterestRequiredTransactionTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface InterestTransactionInput
+ */
+export interface InterestTransactionInput {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof InterestTransactionInput
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItem>}
+     * @memberof InterestTransactionInput
+     */
+    'fees'?: Array<TransactionFeeItem> | null;
+    /**
+     * 
+     * @type {TransactionEntry}
+     * @memberof InterestTransactionInput
+     */
+    'entry': TransactionEntry;
+    /**
+     * 
+     * @type {string}
+     * @memberof InterestTransactionInput
+     */
+    'type': InterestTransactionInputTypeEnum;
+}
+
+export const InterestTransactionInputTypeEnum = {
+    Interest: 'interest'
+} as const;
+
+export type InterestTransactionInputTypeEnum = typeof InterestTransactionInputTypeEnum[keyof typeof InterestTransactionInputTypeEnum];
+
+/**
+ * 
+ * @export
+ * @interface InterestTransactionWithEntryIds
+ */
+export interface InterestTransactionWithEntryIds {
+    /**
+     * Date when the transaction occured.
+     * @type {number}
+     * @memberof InterestTransactionWithEntryIds
+     */
+    'date': number;
+    /**
+     * Any other fees related to the transaction, such as transfer or conversion fees.
+     * @type {Array<TransactionFeeItemWithEntryId>}
+     * @memberof InterestTransactionWithEntryIds
+     */
+    'fees'?: Array<TransactionFeeItemWithEntryId> | null;
+    /**
+     * 
+     * @type {TransactionEntryWithEntryId}
+     * @memberof InterestTransactionWithEntryIds
+     */
+    'entry': TransactionEntryWithEntryId;
+    /**
+     * 
+     * @type {string}
+     * @memberof InterestTransactionWithEntryIds
+     */
+    'type': InterestTransactionWithEntryIdsTypeEnum;
+}
+
+export const InterestTransactionWithEntryIdsTypeEnum = {
+    Interest: 'interest'
+} as const;
+
+export type InterestTransactionWithEntryIdsTypeEnum = typeof InterestTransactionWithEntryIdsTypeEnum[keyof typeof InterestTransactionWithEntryIdsTypeEnum];
+
 /**
  * 
  * @export
@@ -8581,13 +9039,13 @@ export type RegularTransactionWithEntryIdsTypeEnum = typeof RegularTransactionWi
  * @type RequiredIdentifiableTransaction
  * @export
  */
-export type RequiredIdentifiableTransaction = { type: 'account_fees' } & AccountFeesRequiredIdentifiableTransaction | { type: 'asset_balance_transfer' } & AssetBalanceTransferRequiredIdentifiableTransaction | { type: 'asset_dividend' } & AssetDividendRequiredIdentifiableTransaction | { type: 'asset_purchase' } & AssetPurchaseRequiredIdentifiableTransaction | { type: 'asset_sale' } & AssetSaleRequiredIdentifiableTransaction | { type: 'asset_trade' } & AssetTradeRequiredIdentifiableTransaction | { type: 'asset_transfer_in' } & AssetTransferInRequiredIdentifiableTransaction | { type: 'asset_transfer_out' } & AssetTransferOutRequiredIdentifiableTransaction | { type: 'cash_balance_transfer' } & CashBalanceTransferRequiredIdentifiableTransaction | { type: 'cash_dividend' } & CashDividendRequiredIdentifiableTransaction | { type: 'cash_transfer_in' } & CashTransferInRequiredIdentifiableTransaction | { type: 'cash_transfer_out' } & CashTransferOutRequiredIdentifiableTransaction | { type: 'regular' } & RegularRequiredIdentifiableTransaction;
+export type RequiredIdentifiableTransaction = { type: 'account_fees' } & AccountFeesRequiredIdentifiableTransaction | { type: 'asset_balance_transfer' } & AssetBalanceTransferRequiredIdentifiableTransaction | { type: 'asset_dividend' } & AssetDividendRequiredIdentifiableTransaction | { type: 'asset_purchase' } & AssetPurchaseRequiredIdentifiableTransaction | { type: 'asset_sale' } & AssetSaleRequiredIdentifiableTransaction | { type: 'asset_trade' } & AssetTradeRequiredIdentifiableTransaction | { type: 'asset_transfer_in' } & AssetTransferInRequiredIdentifiableTransaction | { type: 'asset_transfer_out' } & AssetTransferOutRequiredIdentifiableTransaction | { type: 'cash_balance_transfer' } & CashBalanceTransferRequiredIdentifiableTransaction | { type: 'cash_dividend' } & CashDividendRequiredIdentifiableTransaction | { type: 'cash_transfer_in' } & CashTransferInRequiredIdentifiableTransaction | { type: 'cash_transfer_out' } & CashTransferOutRequiredIdentifiableTransaction | { type: 'currency_exchange' } & CurrencyExchangeRequiredIdentifiableTransaction | { type: 'interest' } & InterestRequiredIdentifiableTransaction | { type: 'regular' } & RegularRequiredIdentifiableTransaction;
 
 /**
  * @type RequiredTransaction
  * @export
  */
-export type RequiredTransaction = { type: 'account_fees' } & AccountFeesRequiredTransaction | { type: 'asset_balance_transfer' } & AssetBalanceTransferRequiredTransaction | { type: 'asset_dividend' } & AssetDividendRequiredTransaction | { type: 'asset_purchase' } & AssetPurchaseRequiredTransaction | { type: 'asset_sale' } & AssetSaleRequiredTransaction | { type: 'asset_trade' } & AssetTradeRequiredTransaction | { type: 'asset_transfer_in' } & AssetTransferInRequiredTransaction | { type: 'asset_transfer_out' } & AssetTransferOutRequiredTransaction | { type: 'cash_balance_transfer' } & CashBalanceTransferRequiredTransaction | { type: 'cash_dividend' } & CashDividendRequiredTransaction | { type: 'cash_transfer_in' } & CashTransferInRequiredTransaction | { type: 'cash_transfer_out' } & CashTransferOutRequiredTransaction | { type: 'regular' } & RegularRequiredTransaction;
+export type RequiredTransaction = { type: 'account_fees' } & AccountFeesRequiredTransaction | { type: 'asset_balance_transfer' } & AssetBalanceTransferRequiredTransaction | { type: 'asset_dividend' } & AssetDividendRequiredTransaction | { type: 'asset_purchase' } & AssetPurchaseRequiredTransaction | { type: 'asset_sale' } & AssetSaleRequiredTransaction | { type: 'asset_trade' } & AssetTradeRequiredTransaction | { type: 'asset_transfer_in' } & AssetTransferInRequiredTransaction | { type: 'asset_transfer_out' } & AssetTransferOutRequiredTransaction | { type: 'cash_balance_transfer' } & CashBalanceTransferRequiredTransaction | { type: 'cash_dividend' } & CashDividendRequiredTransaction | { type: 'cash_transfer_in' } & CashTransferInRequiredTransaction | { type: 'cash_transfer_out' } & CashTransferOutRequiredTransaction | { type: 'currency_exchange' } & CurrencyExchangeRequiredTransaction | { type: 'interest' } & InterestRequiredTransaction | { type: 'regular' } & RegularRequiredTransaction;
 
 /**
  * 
@@ -9286,7 +9744,7 @@ export interface TransactionGroupsPage {
  * @type TransactionInput
  * @export
  */
-export type TransactionInput = { type: 'account_fees' } & AccountFeesTransactionInput | { type: 'asset_balance_transfer' } & AssetBalanceTransferTransactionInput | { type: 'asset_dividend' } & AssetDividendTransactionInput | { type: 'asset_purchase' } & AssetPurchaseTransactionInput | { type: 'asset_sale' } & AssetSaleTransactionInput | { type: 'asset_trade' } & AssetTradeTransactionInput | { type: 'asset_transfer_in' } & AssetTransferInTransactionInput | { type: 'asset_transfer_out' } & AssetTransferOutTransactionInput | { type: 'cash_balance_transfer' } & CashBalanceTransferTransactionInput | { type: 'cash_dividend' } & CashDividendTransactionInput | { type: 'cash_transfer_in' } & CashTransferInTransactionInput | { type: 'cash_transfer_out' } & CashTransferOutTransactionInput | { type: 'regular' } & RegularTransactionInput;
+export type TransactionInput = { type: 'account_fees' } & AccountFeesTransactionInput | { type: 'asset_balance_transfer' } & AssetBalanceTransferTransactionInput | { type: 'asset_dividend' } & AssetDividendTransactionInput | { type: 'asset_purchase' } & AssetPurchaseTransactionInput | { type: 'asset_sale' } & AssetSaleTransactionInput | { type: 'asset_trade' } & AssetTradeTransactionInput | { type: 'asset_transfer_in' } & AssetTransferInTransactionInput | { type: 'asset_transfer_out' } & AssetTransferOutTransactionInput | { type: 'cash_balance_transfer' } & CashBalanceTransferTransactionInput | { type: 'cash_dividend' } & CashDividendTransactionInput | { type: 'cash_transfer_in' } & CashTransferInTransactionInput | { type: 'cash_transfer_out' } & CashTransferOutTransactionInput | { type: 'currency_exchange' } & CurrencyExchangeTransactionInput | { type: 'interest' } & InterestTransactionInput | { type: 'regular' } & RegularTransactionInput;
 
 /**
  * 
@@ -9307,7 +9765,9 @@ export const TransactionTypeFilter = {
     AssetDividend: 'asset_dividend',
     AssetBalanceTransfer: 'asset_balance_transfer',
     AccountFees: 'account_fees',
-    CashBalanceTransfer: 'cash_balance_transfer'
+    CashBalanceTransfer: 'cash_balance_transfer',
+    Interest: 'interest',
+    CurrencyExchange: 'currency_exchange'
 } as const;
 
 export type TransactionTypeFilter = typeof TransactionTypeFilter[keyof typeof TransactionTypeFilter];
@@ -9332,7 +9792,7 @@ export type TransactionVisibility = typeof TransactionVisibility[keyof typeof Tr
  * @type TransactionWithEntryIds
  * @export
  */
-export type TransactionWithEntryIds = { type: 'account_fees' } & AccountFeesTransactionWithEntryIds | { type: 'asset_balance_transfer' } & AssetBalanceTransferTransactionWithEntryIds | { type: 'asset_dividend' } & AssetDividendTransactionWithEntryIds | { type: 'asset_purchase' } & AssetPurchaseTransactionWithEntryIds | { type: 'asset_sale' } & AssetSaleTransactionWithEntryIds | { type: 'asset_trade' } & AssetTradeTransactionWithEntryIds | { type: 'asset_transfer_in' } & AssetTransferInTransactionWithEntryIds | { type: 'asset_transfer_out' } & AssetTransferOutTransactionWithEntryIds | { type: 'cash_balance_transfer' } & CashBalanceTransferTransactionWithEntryIds | { type: 'cash_dividend' } & CashDividendTransactionWithEntryIds | { type: 'cash_transfer_in' } & CashTransferInTransactionWithEntryIds | { type: 'cash_transfer_out' } & CashTransferOutTransactionWithEntryIds | { type: 'regular' } & RegularTransactionWithEntryIds;
+export type TransactionWithEntryIds = { type: 'account_fees' } & AccountFeesTransactionWithEntryIds | { type: 'asset_balance_transfer' } & AssetBalanceTransferTransactionWithEntryIds | { type: 'asset_dividend' } & AssetDividendTransactionWithEntryIds | { type: 'asset_purchase' } & AssetPurchaseTransactionWithEntryIds | { type: 'asset_sale' } & AssetSaleTransactionWithEntryIds | { type: 'asset_trade' } & AssetTradeTransactionWithEntryIds | { type: 'asset_transfer_in' } & AssetTransferInTransactionWithEntryIds | { type: 'asset_transfer_out' } & AssetTransferOutTransactionWithEntryIds | { type: 'cash_balance_transfer' } & CashBalanceTransferTransactionWithEntryIds | { type: 'cash_dividend' } & CashDividendTransactionWithEntryIds | { type: 'cash_transfer_in' } & CashTransferInTransactionWithEntryIds | { type: 'cash_transfer_out' } & CashTransferOutTransactionWithEntryIds | { type: 'currency_exchange' } & CurrencyExchangeTransactionWithEntryIds | { type: 'interest' } & InterestTransactionWithEntryIds | { type: 'regular' } & RegularTransactionWithEntryIds;
 
 /**
  * 

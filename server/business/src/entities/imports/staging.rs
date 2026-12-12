@@ -17,7 +17,8 @@ use crate::dtos::transaction_dto::{
     AccountFeesMetadataDto, AssetPurchaseMetadataDto, AssetSaleMetadataDto, AssetTradeMetadataDto,
     AssetTransferInMetadataDto, AssetTransferOutMetadataDto, CashBalanceTransferMetadataDto,
     CashDividendMetadataDto, CashTransferInMetadataDto, CashTransferOutMetadataDto,
-    RegularTransactionMetadataDto, TransactionDto, TransactionTypeDto, TransactionVisibilityDto,
+    CurrencyExchangeMetadataDto, InterestMetadataDto, RegularTransactionMetadataDto,
+    TransactionDto, TransactionTypeDto, TransactionVisibilityDto,
 };
 use crate::dtos::validation_error_dto::BusinessValidationErrorDto;
 use crate::entities::connectors::provider_transaction_import::IMPORT_CATEGORY_ID;
@@ -392,7 +393,7 @@ impl SessionStaging {
                             .iter()
                             .filter(|(line, _)| has_main_leg(line))
                             .all(|(line, _)| {
-                                self.line_type(line) == Some(ImportLineTypeDto::AssetTrade)
+                                self.line_type(line) == Some(ImportLineTypeDto::CurrencyExchange)
                             })
                 }
             }
@@ -416,7 +417,7 @@ impl SessionStaging {
         let (Some(&(line, account_id)), None) = (main_lines.next(), main_lines.next()) else {
             return None;
         };
-        if self.line_type(line) != Some(ImportLineTypeDto::AssetTrade)
+        if self.line_type(line) != Some(ImportLineTypeDto::CurrencyExchange)
             || line.date.to_offset(UtcOffset::UTC).time() == Time::MIDNIGHT
         {
             return None;
@@ -643,12 +644,14 @@ impl SessionStaging {
                 Some(ImportLineTypeDto::Regular | ImportLineTypeDto::AccountFees) | None => {
                     DatabaseTransactionTypes::RegularTransaction
                 }
+                Some(ImportLineTypeDto::Interest) => DatabaseTransactionTypes::Interest,
                 Some(_) if leg.quantity > Decimal::ZERO => DatabaseTransactionTypes::CashTransferIn,
                 Some(_) => DatabaseTransactionTypes::CashTransferOut,
             },
             ([a, b], []) if a.asset_id == b.asset_id => {
                 DatabaseTransactionTypes::CashBalanceTransfer
             }
+            ([_, _], []) => DatabaseTransactionTypes::CurrencyExchange,
             (_, [security]) if security.quantity > Decimal::ZERO => {
                 DatabaseTransactionTypes::AssetPurchase
             }
@@ -682,6 +685,11 @@ impl SessionStaging {
             }
             DatabaseTransactionTypes::AccountFees => {
                 TransactionTypeDto::AccountFees(AccountFeesMetadataDto {
+                    entry: single_leg(&legs, AssetKind::Currency)?.entry(),
+                })
+            }
+            DatabaseTransactionTypes::Interest => {
+                TransactionTypeDto::Interest(InterestMetadataDto {
                     entry: single_leg(&legs, AssetKind::Currency)?.entry(),
                 })
             }
@@ -722,6 +730,13 @@ impl SessionStaging {
             DatabaseTransactionTypes::AssetTrade => {
                 let (outgoing, incoming) = out_and_in(&legs)?;
                 TransactionTypeDto::AssetTrade(AssetTradeMetadataDto {
+                    outgoing_entry: outgoing.entry(),
+                    incoming_entry: incoming.entry(),
+                })
+            }
+            DatabaseTransactionTypes::CurrencyExchange => {
+                let (outgoing, incoming) = out_and_in(&legs)?;
+                TransactionTypeDto::CurrencyExchange(CurrencyExchangeMetadataDto {
                     outgoing_entry: outgoing.entry(),
                     incoming_entry: incoming.entry(),
                 })
@@ -1052,6 +1067,9 @@ mod tests {
                     ("cash transfer out", vec![entry(&transfer.entry)])
                 }
                 TransactionTypeDto::AccountFees(fees) => ("account fees", vec![entry(&fees.entry)]),
+                TransactionTypeDto::Interest(interest) => {
+                    ("interest", vec![entry(&interest.entry)])
+                }
                 TransactionTypeDto::CashDividend(dividend) => {
                     ("cash dividend", vec![entry(&dividend.entry)])
                 }
@@ -1071,6 +1089,13 @@ mod tests {
                 TransactionTypeDto::AssetTrade(trade) => (
                     "asset trade",
                     vec![entry(&trade.outgoing_entry), entry(&trade.incoming_entry)],
+                ),
+                TransactionTypeDto::CurrencyExchange(exchange) => (
+                    "currency exchange",
+                    vec![
+                        entry(&exchange.outgoing_entry),
+                        entry(&exchange.incoming_entry),
+                    ],
                 ),
                 TransactionTypeDto::CashBalanceTransfer(transfer) => (
                     "cash balance transfer",
@@ -1142,7 +1167,7 @@ mod tests {
     }
 
     #[test]
-    fn exchange_sides_pair_into_a_trade_and_a_lone_side_is_a_transfer() {
+    fn exchange_sides_pair_into_an_exchange_and_a_lone_side_is_a_transfer() {
         let gbp_source = Uuid::now_v7();
         let eur_source = Uuid::now_v7();
         let out = line(
@@ -1170,16 +1195,16 @@ mod tests {
         let mut staging = staging(gbp_source, vec![out.clone(), back.clone(), lone.clone()]);
         staging.add_account_mappings(&[account(eur_source, "Current", Some(CURRENT))]);
         staging.add_classifications(vec![
-            typed(&out, ImportLineTypeDto::AssetTrade),
-            typed(&back, ImportLineTypeDto::AssetTrade),
-            typed(&lone, ImportLineTypeDto::AssetTrade),
+            typed(&out, ImportLineTypeDto::CurrencyExchange),
+            typed(&back, ImportLineTypeDto::CurrencyExchange),
+            typed(&lone, ImportLineTypeDto::CurrencyExchange),
         ]);
 
         let stage = staging.stage().unwrap();
         assert_eq!(stage.staged.len(), 2);
         assert!(matches!(
             stage.staged[0].transaction.transaction_type,
-            TransactionTypeDto::AssetTrade(_)
+            TransactionTypeDto::CurrencyExchange(_)
         ));
         assert_eq!(stage.staged[0].source_ids.len(), 2);
         assert!(matches!(
@@ -1208,9 +1233,9 @@ mod tests {
         let second = line(source, "Current", None, "Exchanged", vec![leg("EUR", "57")]);
         let mut staging = staging(source, vec![out.clone(), first.clone(), second.clone()]);
         staging.add_classifications(vec![
-            typed(&out, ImportLineTypeDto::AssetTrade),
-            typed(&first, ImportLineTypeDto::AssetTrade),
-            typed(&second, ImportLineTypeDto::AssetTrade),
+            typed(&out, ImportLineTypeDto::CurrencyExchange),
+            typed(&first, ImportLineTypeDto::CurrencyExchange),
+            typed(&second, ImportLineTypeDto::CurrencyExchange),
         ]);
 
         let stage = staging.stage().unwrap();
@@ -1253,8 +1278,8 @@ mod tests {
             back.date = back_date;
             let mut staging = staging(source, vec![out.clone(), back.clone()]);
             staging.add_classifications(vec![
-                typed(&out, ImportLineTypeDto::AssetTrade),
-                typed(&back, ImportLineTypeDto::AssetTrade),
+                typed(&out, ImportLineTypeDto::CurrencyExchange),
+                typed(&back, ImportLineTypeDto::CurrencyExchange),
             ]);
             staging.stage().unwrap()
         };
@@ -1319,13 +1344,13 @@ mod tests {
         );
         let mut one = staging(source, vec![inline_out.clone(), back.clone()]);
         one.add_classifications(vec![
-            typed(&inline_out, ImportLineTypeDto::AssetTrade),
-            typed(&back, ImportLineTypeDto::AssetTrade),
+            typed(&inline_out, ImportLineTypeDto::CurrencyExchange),
+            typed(&back, ImportLineTypeDto::CurrencyExchange),
         ]);
         let mut two = staging(source, vec![keyed_out.clone(), fee_row, back.clone()]);
         two.add_classifications(vec![
-            typed(&keyed_out, ImportLineTypeDto::AssetTrade),
-            typed(&back, ImportLineTypeDto::AssetTrade),
+            typed(&keyed_out, ImportLineTypeDto::CurrencyExchange),
+            typed(&back, ImportLineTypeDto::CurrencyExchange),
         ]);
 
         let one = first_staged(one);
@@ -1336,7 +1361,7 @@ mod tests {
         };
         assert!(matches!(
             two.transaction.transaction_type,
-            TransactionTypeDto::AssetTrade(_)
+            TransactionTypeDto::CurrencyExchange(_)
         ));
         assert_eq!(two.transaction.fee_entries.len(), 1);
         assert_eq!(content(&one), content(&two));
@@ -1785,7 +1810,7 @@ mod tests {
     }
 
     #[test]
-    fn two_currencies_are_a_trade_on_one_account_and_across_two_only_as_a_named_exchange() {
+    fn two_currencies_are_an_exchange_on_one_account_and_across_two_only_as_a_named_exchange() {
         let source = Uuid::now_v7();
         let out = line(
             source,
@@ -1823,8 +1848,8 @@ mod tests {
         staging.add_classifications(vec![
             typed(&out, ImportLineTypeDto::CashTransferOut),
             typed(&into, ImportLineTypeDto::CashTransferIn),
-            typed(&sent, ImportLineTypeDto::AssetTrade),
-            typed(&arrived, ImportLineTypeDto::AssetTrade),
+            typed(&sent, ImportLineTypeDto::CurrencyExchange),
+            typed(&arrived, ImportLineTypeDto::CurrencyExchange),
         ]);
 
         let stage = staging.stage().unwrap();
@@ -1833,11 +1858,11 @@ mod tests {
             shapes(&stage),
             vec![
                 shape(
-                    "asset trade",
+                    "currency exchange",
                     &[(CURRENT, GBP, "-100"), (CURRENT, EUR, "115")]
                 ),
                 shape(
-                    "asset trade",
+                    "currency exchange",
                     &[(CURRENT, GBP, "-50"), (SAVINGS, EUR, "57")]
                 ),
             ]
@@ -1871,7 +1896,7 @@ mod tests {
             vec![leg("GBP", "1.20")],
         );
         let mut staging = staging(source, vec![dividend, reversal, interest.clone()]);
-        staging.add_classifications(vec![typed(&interest, ImportLineTypeDto::CashTransferIn)]);
+        staging.add_classifications(vec![typed(&interest, ImportLineTypeDto::Interest)]);
 
         let stage = staging.stage().unwrap();
         assert_eq!(
@@ -1879,7 +1904,7 @@ mod tests {
             vec![
                 shape("cash dividend", &[(CURRENT, GBP, "4.20")]),
                 shape("regular", &[(CURRENT, GBP, "-4.20")]),
-                shape("cash transfer in", &[(CURRENT, GBP, "1.20")]),
+                shape("interest", &[(CURRENT, GBP, "1.20")]),
             ]
         );
         match &stage.staged[0].transaction.transaction_type {
@@ -2150,7 +2175,7 @@ mod tests {
                     &[(CURRENT, VUSA, "3"), (CURRENT, EUR, "-500")]
                 ),
                 shape(
-                    "asset trade",
+                    "currency exchange",
                     &[(CURRENT, GBP, "-400"), (CURRENT, EUR, "500.37")]
                 ),
             ]

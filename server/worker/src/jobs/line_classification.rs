@@ -82,17 +82,15 @@ fn type_of(kind: ClassifiedKind, money_in: bool) -> ImportLineTypeDto {
     match (kind, money_in) {
         (ClassifiedKind::Expense | ClassifiedKind::Refund, _) => ImportLineTypeDto::Regular,
         (ClassifiedKind::BankFee, true) => ImportLineTypeDto::Regular,
-        (ClassifiedKind::BankFee | ClassifiedKind::Interest, false) => {
-            ImportLineTypeDto::AccountFees
+        (ClassifiedKind::BankFee, false) => ImportLineTypeDto::AccountFees,
+        (ClassifiedKind::Interest, _) => ImportLineTypeDto::Interest,
+        (ClassifiedKind::TransferIn | ClassifiedKind::TransferOut, true) => {
+            ImportLineTypeDto::CashTransferIn
         }
-        (
-            ClassifiedKind::TransferIn | ClassifiedKind::TransferOut | ClassifiedKind::Interest,
-            true,
-        ) => ImportLineTypeDto::CashTransferIn,
         (ClassifiedKind::TransferIn | ClassifiedKind::TransferOut, false) => {
             ImportLineTypeDto::CashTransferOut
         }
-        (ClassifiedKind::CurrencyExchange, _) => ImportLineTypeDto::AssetTrade,
+        (ClassifiedKind::CurrencyExchange, _) => ImportLineTypeDto::CurrencyExchange,
     }
 }
 

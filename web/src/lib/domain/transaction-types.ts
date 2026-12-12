@@ -29,7 +29,11 @@ type TransactionDirection = "incoming" | "outgoing" | "both" | "internal"
 type TransactionTypeGroupId = "everyday" | "transfers" | "investments"
 
 export type TransactionRuleKind =
-  "sameAccount" | "differentAccounts" | "sameAsset" | "equalMagnitude"
+  | "sameAccount"
+  | "differentAccounts"
+  | "sameAsset"
+  | "differentAssets"
+  | "equalMagnitude"
 
 interface TransactionEntrySlot<T extends TransactionTypeTag> {
   field: TransactionEntryField<T>
@@ -136,6 +140,37 @@ export const TRANSACTION_TYPE_CONFIG: {
       counterparty: false,
     },
     direction: "outgoing",
+    figureIntent: "spending",
+    rules: NO_RULES,
+  },
+
+  interest: {
+    type: "interest",
+    name: "Interest",
+    group: "everyday",
+    entries: [
+      {
+        field: "entry",
+        placement: "single",
+        sign: "nonZero",
+        amountKind: "cash",
+        label: "Amount",
+        accountLabel: "Account",
+      },
+    ],
+    primaryEntry: "entry",
+    fields: {
+      accounts: 1,
+      category: false,
+      description: false,
+      asset: false,
+      units: false,
+      unitPrice: false,
+      fees: true,
+      originAsset: false,
+      counterparty: false,
+    },
+    direction: "both",
     figureIntent: "spending",
     rules: NO_RULES,
   },
@@ -248,6 +283,47 @@ export const TRANSACTION_TYPE_CONFIG: {
         kind: "differentAccounts",
         fields: ["outgoing_change", "incoming_change"],
       },
+    ],
+  },
+
+  currency_exchange: {
+    type: "currency_exchange",
+    name: "Currency exchange",
+    group: "transfers",
+    entries: [
+      {
+        field: "outgoing_entry",
+        placement: "outgoing",
+        sign: "negative",
+        amountKind: "cash",
+        label: "Given",
+        accountLabel: "Account debited",
+      },
+      {
+        field: "incoming_entry",
+        placement: "incoming",
+        sign: "positive",
+        amountKind: "cash",
+        label: "Received",
+        accountLabel: "Account credited",
+      },
+    ],
+    primaryEntry: "incoming_entry",
+    fields: {
+      accounts: 2,
+      category: false,
+      description: false,
+      asset: false,
+      units: false,
+      unitPrice: true,
+      fees: true,
+      originAsset: false,
+      counterparty: false,
+    },
+    direction: "internal",
+    figureIntent: "neutral",
+    rules: [
+      { kind: "differentAssets", fields: ["outgoing_entry", "incoming_entry"] },
     ],
   },
 
@@ -540,9 +616,11 @@ export const TRANSACTION_TYPE_CONFIG: {
 export const TRANSACTION_TYPES: readonly TransactionTypeTag[] = [
   "regular",
   "account_fees",
+  "interest",
   "cash_transfer_in",
   "cash_transfer_out",
   "cash_balance_transfer",
+  "currency_exchange",
   "asset_transfer_in",
   "asset_transfer_out",
   "asset_balance_transfer",
@@ -638,6 +716,7 @@ const RULE_PROPERTY: Record<
   sameAccount: "account_id",
   differentAccounts: "account_id",
   sameAsset: "asset_id",
+  differentAssets: "asset_id",
   equalMagnitude: "amount",
 }
 
@@ -650,6 +729,8 @@ function ruleMessage(kind: TransactionRuleKind, a: string, b: string): string {
       return `${a}.${property} and ${b}.${property} must reference different accounts.`
     case "sameAsset":
       return `${a}.${property} and ${b}.${property} must reference the same asset.`
+    case "differentAssets":
+      return `${a}.${property} and ${b}.${property} must reference different assets.`
     case "equalMagnitude":
       return `${a}.${property} and ${b}.${property} must have equal magnitude.`
   }
@@ -696,6 +777,9 @@ function ruleSatisfied(
     case "sameAsset":
       if (a.asset_id === undefined || b.asset_id === undefined) return null
       return a.asset_id === b.asset_id
+    case "differentAssets":
+      if (a.asset_id === undefined || b.asset_id === undefined) return null
+      return a.asset_id !== b.asset_id
     case "equalMagnitude":
       if (typeof a.amount !== "number" || typeof b.amount !== "number") {
         return null
@@ -825,6 +909,14 @@ export const transactionInputSchemas = {
       entry: transactionEntrySchema,
     })
   ),
+  interest: withDomainRules(
+    "interest",
+    z.object({
+      ...singleEntry,
+      type: z.literal("interest"),
+      entry: transactionEntrySchema,
+    })
+  ),
   cash_transfer_in: withDomainRules(
     "cash_transfer_in",
     z.object({
@@ -895,6 +987,15 @@ export const transactionInputSchemas = {
       type: z.literal("asset_sale"),
       sale_entry: transactionEntrySchema,
       proceeds_entry: transactionEntrySchema,
+    })
+  ),
+  currency_exchange: withDomainRules(
+    "currency_exchange",
+    z.object({
+      ...singleEntry,
+      type: z.literal("currency_exchange"),
+      outgoing_entry: transactionEntrySchema,
+      incoming_entry: transactionEntrySchema,
     })
   ),
   asset_trade: withDomainRules(

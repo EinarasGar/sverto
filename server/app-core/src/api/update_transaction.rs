@@ -15,6 +15,8 @@ use shared::view_models::transactions::transaction_types::{
     cash_dividend::CashDividendWithIdentifiableEntriesViewModel,
     cash_transfer_in::CashTransferInWithIdentifiableEntriesViewModel,
     cash_transfer_out::CashTransferOutWithIdentifiableEntriesViewModel,
+    currency_exchange::CurrencyExchangeWithIdentifiableEntriesViewModel,
+    interest::InterestWithIdentifiableEntriesViewModel,
     regular_transaction::RegularTransactionWithIdentifiableEntriesViewModel,
     TransactionWithIdentifiableEntries,
 };
@@ -67,6 +69,13 @@ pub fn build_update_request_body(input: CreateTransactionInput) -> Result<String
                 entry: primary_entry,
             },
         ),
+        "interest" => {
+            TransactionWithIdentifiableEntries::Interest(InterestWithIdentifiableEntriesViewModel {
+                r#type: Default::default(),
+                base,
+                entry: primary_entry,
+            })
+        }
         "cash_transfer_in" => TransactionWithIdentifiableEntries::CashTransferIn(
             CashTransferInWithIdentifiableEntriesViewModel {
                 r#type: Default::default(),
@@ -137,6 +146,14 @@ pub fn build_update_request_body(input: CreateTransactionInput) -> Result<String
         ),
         "asset_trade" => TransactionWithIdentifiableEntries::AssetTrade(
             AssetTradeWithIdentifiableEntriesViewModel {
+                r#type: Default::default(),
+                base,
+                outgoing_entry: primary_entry,
+                incoming_entry: secondary_entry(&input)?,
+            },
+        ),
+        "currency_exchange" => TransactionWithIdentifiableEntries::CurrencyExchange(
+            CurrencyExchangeWithIdentifiableEntriesViewModel {
                 r#type: Default::default(),
                 base,
                 outgoing_entry: primary_entry,

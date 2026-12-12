@@ -8,7 +8,9 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Percent
 import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Icon
@@ -39,7 +41,9 @@ fun transactionTypeIcon(type: String): ImageVector =
         "asset_transfer_out" -> Icons.AutoMirrored.Outlined.CallMade
         "asset_balance_transfer" -> Icons.Outlined.SwapHoriz
         "cash_balance_transfer" -> Icons.Outlined.CurrencyExchange
+        "currency_exchange" -> Icons.Outlined.Repeat
         "account_fees" -> Icons.Outlined.Receipt
+        "interest" -> Icons.Outlined.Percent
         "group" -> Icons.Outlined.Layers
         else -> Icons.Outlined.AccountBalance
     }

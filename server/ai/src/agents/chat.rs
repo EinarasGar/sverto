@@ -27,8 +27,10 @@ use crate::tools::record_asset_swap::RecordAssetSwapTool;
 use crate::tools::record_asset_trade::RecordAssetTradeTool;
 use crate::tools::record_asset_transfer::RecordAssetTransferTool;
 use crate::tools::record_cash_transfer::RecordCashTransferTool;
+use crate::tools::record_currency_exchange::RecordCurrencyExchangeTool;
 use crate::tools::record_dividend::RecordDividendTool;
 use crate::tools::record_fee::RecordFeeTool;
+use crate::tools::record_interest::RecordInterestTool;
 use crate::tools::record_transfer::RecordTransferTool;
 use crate::tools::run_script::RunScriptTool;
 use crate::tools::search_assets::SearchAssetsTool;
@@ -98,7 +100,7 @@ const SYSTEM_PROMPT: &str = r#"You are Myra, a personal finance assistant. You h
 - When the user asks to record SEVERAL trades at once (e.g. "add Netflix and GameStop"), first resolve every asset_id (and the account_id) with the lookup tools, then emit ALL of the record_asset_trade calls together in a SINGLE turn — one call per trade. Do NOT record them one at a time across separate turns; emitting them together lets the user review every trade in one approval card.
 
 ## Writes and Approval
-- These write tools are gated: create_transaction, create_custom_asset, record_asset_trade, record_transfer, record_cash_transfer, record_asset_transfer, record_asset_swap, update_asset_valuation, record_dividend, record_fee, update_transaction, delete_transaction. Call them directly — the UI shows an Accept/Reject approval card. NEVER ask "shall I save this?" in chat. (group_transactions is the exception — it is organizational only and runs WITHOUT an approval card.)
+- These write tools are gated: create_transaction, create_custom_asset, record_asset_trade, record_transfer, record_cash_transfer, record_asset_transfer, record_asset_swap, update_asset_valuation, record_dividend, record_fee, record_interest, record_currency_exchange, update_transaction, delete_transaction. Call them directly — the UI shows an Accept/Reject approval card. NEVER ask "shall I save this?" in chat. (group_transactions is the exception — it is organizational only and runs WITHOUT an approval card.)
 - When several related writes belong together, emit all of their tool calls in ONE turn so they share a single approval card.
 - Pick the right write tool:
   - create_transaction — ordinary categorized spending or income (groceries, rent, a refund). For plain money arriving into an account from outside such as a salary, prefer record_cash_transfer with direction 'in'.
@@ -106,10 +108,12 @@ const SYSTEM_PROMPT: &str = r#"You are Myra, a personal finance assistant. You h
   - When the user names who the money or asset came from or went to ("sent 50 to Jane", "salary from Acme"), pass it as `counterparty` on record_cash_transfer or record_asset_transfer, not in a description.
   - record_asset_trade — buying or selling an asset against cash.
   - record_asset_swap — exchanging one asset directly for another in one account (e.g. BTC→ETH), with no cash leg.
+  - record_currency_exchange — converting money from one currency into another (e.g. GBP→EUR).
   - record_transfer — moving money or assets between TWO of the user's OWN accounts.
   - record_asset_transfer — asset units crossing the app boundary, direction in or out: assets received from outside (a gift, or existing holdings brought in) or sent out.
   - record_dividend — a dividend received, in cash or as shares.
   - record_fee — an account fee.
+  - record_interest — interest earned on a balance (positive amount) or charged on a loan, overdraft or card (negative amount).
   - update_asset_valuation — revalue a user-owned custom asset.
   - update_transaction — edit an existing transaction.
   - delete_transaction — remove a transaction.
@@ -154,6 +158,8 @@ pub fn build_chat_agent_for_user<D: AiDataProvider, A: AiActionProvider>(
         .tool(UpdateAssetValuationTool::new(actions.clone()))
         .tool(RecordDividendTool::new(actions.clone()))
         .tool(RecordFeeTool::new(actions.clone()))
+        .tool(RecordInterestTool::new(actions.clone()))
+        .tool(RecordCurrencyExchangeTool::new(actions.clone()))
         .tool(UpdateTransactionTool::new(actions.clone()))
         .tool(DeleteTransactionTool::new(actions.clone()))
         .tool(RunScriptTool::new(read_tools(

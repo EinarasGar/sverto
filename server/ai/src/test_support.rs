@@ -274,6 +274,8 @@ impl AiActionProvider for FeeActions {
         record_asset_swap(RecordAssetSwapParams) -> RecordAssetSwapResult;
         update_asset_valuation(UpdateAssetValuationParams) -> UpdateAssetValuationResult;
         record_dividend(RecordDividendParams) -> RecordDividendResult;
+        record_interest(RecordInterestParams) -> RecordInterestResult;
+        record_currency_exchange(RecordCurrencyExchangeParams) -> RecordCurrencyExchangeResult;
         update_transaction(UpdateTransactionParams) -> UpdateTransactionResult;
         delete_transaction(DeleteTransactionParams) -> DeleteTransactionResult;
     }

@@ -9,7 +9,9 @@ nonisolated func transactionTypeSymbol(_ transactionType: String) -> String {
     case "cash_transfer_out", "asset_transfer_out": "arrow.up.right"
     case "asset_trade", "asset_balance_transfer": "arrow.left.arrow.right"
     case "cash_balance_transfer": "arrow.triangle.2.circlepath"
+    case "currency_exchange": "dollarsign.arrow.circlepath"
     case "account_fees": "receipt"
+    case "interest": "percent"
     case "group": "square.3.layers.3d"
     default: "building.columns"
     }

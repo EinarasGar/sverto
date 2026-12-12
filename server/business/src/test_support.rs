@@ -36,6 +36,8 @@ pub(crate) fn load_dynamic_enums() {
         DatabaseTransactionTypeCategories::CashBalanceTransfer,
         CASH_BALANCE_TRANSFER_CATEGORY,
     );
+    categories.insert(DatabaseTransactionTypeCategories::Interest, 16);
+    categories.insert(DatabaseTransactionTypeCategories::CurrencyExchange, 17);
     TransactionTypeCategories::set_static_map(Some(categories));
 
     let mut fees = HashMap::new();

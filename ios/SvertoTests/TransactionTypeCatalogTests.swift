@@ -4,20 +4,20 @@ import Testing
 private let allDefinitions = TransactionTypeCatalog.groups.flatMap(\.types)
 
 private let expectedKeys: Set<String> = [
-    "regular_transaction", "account_fees",
+    "regular_transaction", "account_fees", "interest",
     "asset_purchase", "asset_sale", "asset_trade", "cash_dividend", "asset_dividend", "asset_balance_transfer",
-    "cash_transfer_in", "cash_transfer_out", "cash_balance_transfer", "asset_transfer_in", "asset_transfer_out",
+    "cash_transfer_in", "cash_transfer_out", "cash_balance_transfer", "currency_exchange", "asset_transfer_in", "asset_transfer_out",
 ]
 
 struct TransactionTypeCatalogTests {
-    @Test func hasThirteenUniqueKeys() {
-        #expect(allDefinitions.count == 13)
+    @Test func hasFifteenUniqueKeys() {
+        #expect(allDefinitions.count == 15)
         #expect(Set(allDefinitions.map(\.key)) == expectedKeys)
     }
 
     @Test func hasThreeGroupsInEverydayInvestmentsTransfersOrder() {
         #expect(TransactionTypeCatalog.groups.map(\.title) == ["Everyday", "Investments", "Transfers"])
-        #expect(TransactionTypeCatalog.groups.map { $0.types.count } == [2, 6, 5])
+        #expect(TransactionTypeCatalog.groups.map { $0.types.count } == [3, 6, 6])
         #expect(TransactionTypeCatalog.groups.first?.types.first == TransactionTypeCatalog.regular)
     }
 

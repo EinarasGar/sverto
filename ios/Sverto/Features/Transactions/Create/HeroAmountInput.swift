@@ -3,6 +3,8 @@ import SwiftUI
 struct HeroAmountInput: View {
     let value: String
     let sign: AmountSign
+    let negativeLabel: String
+    let positiveLabel: String
     let autofocus: Bool
     let focus: FocusState<FormField?>.Binding
     let onChange: (String) -> Void
@@ -11,9 +13,19 @@ struct HeroAmountInput: View {
     @State private var didAutofocus = false
     @Environment(\.isEnabled) private var isEnabled
 
-    init(value: String, sign: AmountSign, autofocus: Bool, focus: FocusState<FormField?>.Binding, onChange: @escaping (String) -> Void) {
+    init(
+        value: String,
+        sign: AmountSign,
+        negativeLabel: String,
+        positiveLabel: String,
+        autofocus: Bool,
+        focus: FocusState<FormField?>.Binding,
+        onChange: @escaping (String) -> Void
+    ) {
         self.value = value
         self.sign = sign
+        self.negativeLabel = negativeLabel
+        self.positiveLabel = positiveLabel
         self.autofocus = autofocus
         self.focus = focus
         self.onChange = onChange
@@ -99,7 +111,7 @@ struct HeroAmountInput: View {
             text = isNegative ? String(text.dropFirst()) : "-" + text
         } label: {
             Label {
-                Text(isNegative ? "Expense" : "Income")
+                Text(isNegative ? negativeLabel : positiveLabel)
                     .foregroundStyle(isNegative ? Color.loss : Color.gain)
             } icon: {
                 Image(systemName: isNegative ? "minus" : "plus")
@@ -113,6 +125,6 @@ struct HeroAmountInput: View {
         .tint(isNegative ? .loss : .gain)
         .accessibilityLabel("Amount sign")
         .accessibilityValue(isNegative ? "Negative" : "Positive")
-        .accessibilityHint("Toggles between expense and income")
+        .accessibilityHint("Toggles between \(negativeLabel.lowercased()) and \(positiveLabel.lowercased())")
     }
 }

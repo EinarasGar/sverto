@@ -9,14 +9,16 @@ export const EDIT_TRANSACTION = "Edit transaction"
 
 export const TYPE_LABEL = "Type"
 
-// One line per type, said the same way for all thirteen: what happened, for someone
+// One line per type, said the same way for all fifteen: what happened, for someone
 // deciding between two names.
 export const TYPE_HINTS: Readonly<Record<TransactionTypeTag, string>> = {
   regular: "Spending or a refund, with a category",
   account_fees: "A service or platform charge",
+  interest: "Interest an account earned or was charged",
   cash_transfer_in: "Salary and other money from outside",
   cash_transfer_out: "Money leaving for somewhere you do not track",
   cash_balance_transfer: "Money between two of your accounts",
+  currency_exchange: "One currency converted into another",
   asset_transfer_in: "Units arriving from outside",
   asset_transfer_out: "Units leaving for somewhere you do not track",
   asset_balance_transfer: "Units between two of your accounts",
@@ -47,8 +49,16 @@ export const UNITS_LABEL = "Units"
 export const GIVEN_LEGEND = "Given"
 export const RECEIVED_LEGEND = "Received"
 export const DIRECTION_LABEL = "Direction"
-export const EXPENSE = "Expense"
-export const INCOME = "Income"
+
+export function directionLabels(type: TransactionTypeTag): {
+  out: string
+  in: string
+} {
+  return type === "interest"
+    ? { out: "Charged", in: "Earned" }
+    : { out: "Expense", in: "Income" }
+}
+
 export const CATEGORY_LABEL = "Category"
 export const CATEGORY_PLACEHOLDER = "Search categories"
 export const DESCRIPTION_LABEL = "Description"

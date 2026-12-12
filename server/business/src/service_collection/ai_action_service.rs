@@ -7,10 +7,11 @@ use ai::models::action::{
     GroupTransactionsParams, GroupTransactionsResult, RecordAssetSwapParams, RecordAssetSwapResult,
     RecordAssetTradeParams, RecordAssetTradeResult, RecordAssetTradeSide,
     RecordAssetTransferParams, RecordAssetTransferResult, RecordCashTransferParams,
-    RecordCashTransferResult, RecordDividendParams, RecordDividendResult, RecordFeeParams,
-    RecordFeeResult, RecordTransferParams, RecordTransferResult, TransferDirection, TransferKind,
-    UpdateAssetValuationParams, UpdateAssetValuationResult, UpdateTransactionParams,
-    UpdateTransactionResult,
+    RecordCashTransferResult, RecordCurrencyExchangeParams, RecordCurrencyExchangeResult,
+    RecordDividendParams, RecordDividendResult, RecordFeeParams, RecordFeeResult,
+    RecordInterestParams, RecordInterestResult, RecordTransferParams, RecordTransferResult,
+    TransferDirection, TransferKind, UpdateAssetValuationParams, UpdateAssetValuationResult,
+    UpdateTransactionParams, UpdateTransactionResult,
 };
 use anyhow::Result;
 use rust_decimal::Decimal;
@@ -28,8 +29,8 @@ use crate::{
             AssetPurchaseMetadataDto, AssetSaleMetadataDto, AssetTradeMetadataDto,
             AssetTransferInMetadataDto, AssetTransferOutMetadataDto,
             CashBalanceTransferMetadataDto, CashDividendMetadataDto, CashTransferInMetadataDto,
-            CashTransferOutMetadataDto, RegularTransactionMetadataDto, TransactionDto,
-            TransactionTypeDto,
+            CashTransferOutMetadataDto, CurrencyExchangeMetadataDto, InterestMetadataDto,
+            RegularTransactionMetadataDto, TransactionDto, TransactionTypeDto,
         },
     },
     service_collection::{
@@ -446,6 +447,50 @@ impl AiActionService {
     }
 
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn record_currency_exchange(
+        &self,
+        user_id: Uuid,
+        params: RecordCurrencyExchangeParams,
+    ) -> Result<RecordCurrencyExchangeResult> {
+        if params.from_asset_id == params.to_asset_id {
+            return Err(anyhow::anyhow!(
+                "The two currencies in an exchange must be different."
+            ));
+        }
+        if params.from_amount <= Decimal::ZERO || params.to_amount <= Decimal::ZERO {
+            return Err(anyhow::anyhow!("Both exchange amounts must be positive."));
+        }
+
+        let dto = TransactionDto {
+            transaction_id: None,
+            visibility: crate::dtos::transaction_dto::TransactionVisibilityDto::Default,
+            date: parse_datetime_or_now(params.date.as_deref())?,
+            fee_entries: vec![],
+            transaction_type: TransactionTypeDto::CurrencyExchange(CurrencyExchangeMetadataDto {
+                outgoing_entry: EntryDto {
+                    entry_id: None,
+                    asset_id: params.from_asset_id,
+                    quantity: -params.from_amount,
+                    account_id: params.from_account_id,
+                },
+                incoming_entry: EntryDto {
+                    entry_id: None,
+                    asset_id: params.to_asset_id,
+                    quantity: params.to_amount,
+                    account_id: params.to_account_id,
+                },
+            }),
+        };
+
+        let transaction_id = self.insert_transaction(user_id, dto).await?;
+
+        Ok(RecordCurrencyExchangeResult {
+            transaction_id,
+            message: "Currency exchange recorded successfully.".to_string(),
+        })
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
     pub async fn update_asset_valuation(
         &self,
         user_id: Uuid,
@@ -625,6 +670,35 @@ impl AiActionService {
         Ok(RecordFeeResult {
             transaction_id,
             message: "Fee recorded successfully.".to_string(),
+        })
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn record_interest(
+        &self,
+        user_id: Uuid,
+        params: RecordInterestParams,
+    ) -> Result<RecordInterestResult> {
+        let dto = TransactionDto {
+            transaction_id: None,
+            visibility: crate::dtos::transaction_dto::TransactionVisibilityDto::Default,
+            date: parse_datetime_or_now(params.date.as_deref())?,
+            fee_entries: vec![],
+            transaction_type: TransactionTypeDto::Interest(InterestMetadataDto {
+                entry: EntryDto {
+                    entry_id: None,
+                    asset_id: params.asset_id,
+                    quantity: params.amount,
+                    account_id: params.account_id,
+                },
+            }),
+        };
+
+        let transaction_id = self.insert_transaction(user_id, dto).await?;
+
+        Ok(RecordInterestResult {
+            transaction_id,
+            message: "Interest recorded successfully.".to_string(),
         })
     }
 

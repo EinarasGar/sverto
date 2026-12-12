@@ -6,8 +6,9 @@ use crate::models::action::{
     GroupTransactionsParams, GroupTransactionsResult, RecordAssetSwapParams, RecordAssetSwapResult,
     RecordAssetTradeParams, RecordAssetTradeResult, RecordAssetTransferParams,
     RecordAssetTransferResult, RecordCashTransferParams, RecordCashTransferResult,
-    RecordDividendParams, RecordDividendResult, RecordFeeParams, RecordFeeResult,
-    RecordTransferParams, RecordTransferResult, UpdateAssetValuationParams,
+    RecordCurrencyExchangeParams, RecordCurrencyExchangeResult, RecordDividendParams,
+    RecordDividendResult, RecordFeeParams, RecordFeeResult, RecordInterestParams,
+    RecordInterestResult, RecordTransferParams, RecordTransferResult, UpdateAssetValuationParams,
     UpdateAssetValuationResult, UpdateTransactionParams, UpdateTransactionResult,
 };
 
@@ -69,6 +70,16 @@ pub trait AiActionProvider: Send + Sync + 'static {
         &self,
         params: RecordFeeParams,
     ) -> impl std::future::Future<Output = Result<RecordFeeResult>> + Send;
+
+    fn record_interest(
+        &self,
+        params: RecordInterestParams,
+    ) -> impl std::future::Future<Output = Result<RecordInterestResult>> + Send;
+
+    fn record_currency_exchange(
+        &self,
+        params: RecordCurrencyExchangeParams,
+    ) -> impl std::future::Future<Output = Result<RecordCurrencyExchangeResult>> + Send;
 
     fn update_transaction(
         &self,

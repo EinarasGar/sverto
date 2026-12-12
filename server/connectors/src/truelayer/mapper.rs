@@ -1,4 +1,4 @@
-use crate::models::{MappedTransaction, ProviderTransaction, SkippedTransaction};
+use crate::models::{MappedTransaction, ProviderCashKind, ProviderTransaction, SkippedTransaction};
 use serde_json::Value;
 
 fn parse_booking_date(s: &str) -> Option<time::OffsetDateTime> {
@@ -126,6 +126,6 @@ pub fn map_transaction(tx: &Value) -> MappedTransaction {
         counterparty_iban: None,
         counterparty_name: None,
         instrument: None,
-        is_transfer: false,
+        cash_kind: ProviderCashKind::Other,
     })
 }

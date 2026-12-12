@@ -65,6 +65,21 @@ pub(crate) fn same_asset(
     )
 }
 
+pub(crate) fn different_assets(
+    entry: &EntryDto,
+    field: &str,
+    other: &EntryDto,
+    other_field: &str,
+) -> [Option<BusinessFieldErrorDto>; 2] {
+    pair_error(
+        entry.asset_id == other.asset_id,
+        field,
+        other_field,
+        "asset_id",
+        format!("{field}.asset_id and {other_field}.asset_id must reference different assets."),
+    )
+}
+
 pub(crate) fn equal_magnitude(
     entry: &EntryDto,
     field: &str,

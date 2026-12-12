@@ -40,7 +40,7 @@ private struct HeroAmountHarness: View {
     @FocusState private var focus: FormField?
 
     var body: some View {
-        HeroAmountInput(value: value, sign: sign, autofocus: false, focus: $focus) { updated in
+        HeroAmountInput(value: value, sign: sign, negativeLabel: "Expense", positiveLabel: "Income", autofocus: false, focus: $focus) { updated in
             value = updated
             onChange(updated)
         }

@@ -22,7 +22,7 @@ const KINDS: [(ClassifiedKind, &str); 7] = [
     ),
     (
         ClassifiedKind::TransferIn,
-        "Money received from a person or from another account: salary or wages from an employer, payments from friends or family, money moved in from the holder's own accounts, top-ups.",
+        "Money received from a person or from another account: salary or wages from an employer, payments from friends or family, money moved in from the holder's own accounts, top-ups, dividends.",
     ),
     (
         ClassifiedKind::BankFee,
@@ -34,7 +34,7 @@ const KINDS: [(ClassifiedKind, &str); 7] = [
     ),
     (
         ClassifiedKind::Interest,
-        "Interest or a dividend paid into the account.",
+        "Interest the account earned, or interest charged on money owed or borrowed.",
     ),
 ];
 
@@ -55,10 +55,8 @@ fn fits(kind: ClassifiedKind, direction: MoneyDirection) -> bool {
         ClassifiedKind::Expense | ClassifiedKind::TransferOut | ClassifiedKind::BankFee => {
             direction == MoneyDirection::Out
         }
-        ClassifiedKind::Refund | ClassifiedKind::TransferIn | ClassifiedKind::Interest => {
-            direction == MoneyDirection::In
-        }
-        ClassifiedKind::CurrencyExchange => true,
+        ClassifiedKind::Refund | ClassifiedKind::TransferIn => direction == MoneyDirection::In,
+        ClassifiedKind::CurrencyExchange | ClassifiedKind::Interest => true,
     }
 }
 

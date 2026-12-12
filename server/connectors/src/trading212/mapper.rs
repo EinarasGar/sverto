@@ -1,5 +1,6 @@
 use crate::models::{
-    MappedTransaction, ProviderInstrument, ProviderTransaction, SkippedTransaction,
+    MappedTransaction, ProviderCashKind, ProviderInstrument, ProviderTransaction,
+    SkippedTransaction,
 };
 use serde_json::Value;
 
@@ -78,9 +79,10 @@ pub fn map_transaction(raw: &Value) -> MappedTransaction {
         );
     };
 
-    let is_transfer = match tx_type.to_lowercase().as_str() {
-        "deposit" | "withdrawal" | "withdraw" | "transfer" => true,
-        "interest" | "interest_on_free_cash" | "lending_interest" | "account_fee" | "fee" => false,
+    let cash_kind = match tx_type.to_lowercase().as_str() {
+        "deposit" | "withdrawal" | "withdraw" | "transfer" => ProviderCashKind::Transfer,
+        "interest" | "interest_on_free_cash" | "lending_interest" => ProviderCashKind::Interest,
+        "account_fee" | "fee" => ProviderCashKind::Fee,
         _ => return skipped(external_id, "needs asset mapping — not imported"),
     };
 
@@ -118,7 +120,7 @@ pub fn map_transaction(raw: &Value) -> MappedTransaction {
         counterparty_iban: None,
         counterparty_name: None,
         instrument: None,
-        is_transfer,
+        cash_kind,
     })
 }
 
@@ -209,7 +211,7 @@ pub fn map_order(raw: &Value) -> MappedTransaction {
         quantity: Some(quantity),
         counterparty_iban: None,
         counterparty_name: None,
-        is_transfer: false,
+        cash_kind: ProviderCashKind::Other,
     })
 }
 
@@ -260,6 +262,6 @@ pub fn map_dividend(raw: &Value) -> MappedTransaction {
         quantity: None,
         counterparty_iban: None,
         counterparty_name: None,
-        is_transfer: false,
+        cash_kind: ProviderCashKind::Other,
     })
 }

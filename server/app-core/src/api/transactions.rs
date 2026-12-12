@@ -101,7 +101,9 @@ fn tx_visibility(tx: &TxEnum) -> crate::models::TransactionVisibility {
         AssetDividend,
         AssetBalanceTransfer,
         AccountFees,
-        CashBalanceTransfer
+        CashBalanceTransfer,
+        Interest,
+        CurrencyExchange
     )
 }
 
@@ -243,6 +245,7 @@ fn flatten_required(tx: &ReqTxEnum) -> (i64, &str, Option<String>, Option<i32>, 
             base!(t, "asset_transfer_out", vec![entry(&t.entry, true)])
         }
         ReqTxEnum::AccountFees(t) => base!(t, "account_fees", vec![entry(&t.entry, true)]),
+        ReqTxEnum::Interest(t) => base!(t, "interest", vec![entry(&t.entry, false)]),
         ReqTxEnum::AssetPurchase(t) => base!(
             t,
             "asset_purchase",
@@ -259,6 +262,14 @@ fn flatten_required(tx: &ReqTxEnum) -> (i64, &str, Option<String>, Option<i32>, 
         ReqTxEnum::AssetTrade(t) => base!(
             t,
             "asset_trade",
+            vec![
+                entry(&t.outgoing_entry, true),
+                entry(&t.incoming_entry, false)
+            ]
+        ),
+        ReqTxEnum::CurrencyExchange(t) => base!(
+            t,
+            "currency_exchange",
             vec![
                 entry(&t.outgoing_entry, true),
                 entry(&t.incoming_entry, false)
@@ -325,6 +336,7 @@ pub(crate) fn flatten_identifiable(
             base!(t, "asset_transfer_out", vec![entry(&t.entry, true)])
         }
         TransactionWithId::AccountFees(t) => base!(t, "account_fees", vec![entry(&t.entry, true)]),
+        TransactionWithId::Interest(t) => base!(t, "interest", vec![entry(&t.entry, false)]),
         TransactionWithId::AssetPurchase(t) => base!(
             t,
             "asset_purchase",
@@ -341,6 +353,14 @@ pub(crate) fn flatten_identifiable(
         TransactionWithId::AssetTrade(t) => base!(
             t,
             "asset_trade",
+            vec![
+                entry(&t.outgoing_entry, true),
+                entry(&t.incoming_entry, false)
+            ]
+        ),
+        TransactionWithId::CurrencyExchange(t) => base!(
+            t,
+            "currency_exchange",
             vec![
                 entry(&t.outgoing_entry, true),
                 entry(&t.incoming_entry, false)
@@ -388,7 +408,9 @@ pub(crate) fn transaction_base(
         AssetDividend,
         AssetBalanceTransfer,
         AccountFees,
-        CashBalanceTransfer
+        CashBalanceTransfer,
+        Interest,
+        CurrencyExchange
     )
 }
 
@@ -446,6 +468,7 @@ fn flatten(tx: &TxEnum) -> (String, i64, &str, Option<String>, Option<i32>, Vec<
         TxEnum::AssetTransferIn(t) => base!(t, "asset_transfer_in", vec![entry(&t.entry, false)]),
         TxEnum::AssetTransferOut(t) => base!(t, "asset_transfer_out", vec![entry(&t.entry, true)]),
         TxEnum::AccountFees(t) => base!(t, "account_fees", vec![entry(&t.entry, true)]),
+        TxEnum::Interest(t) => base!(t, "interest", vec![entry(&t.entry, false)]),
         TxEnum::AssetPurchase(t) => base!(
             t,
             "asset_purchase",
@@ -462,6 +485,14 @@ fn flatten(tx: &TxEnum) -> (String, i64, &str, Option<String>, Option<i32>, Vec<
         TxEnum::AssetTrade(t) => base!(
             t,
             "asset_trade",
+            vec![
+                entry(&t.outgoing_entry, true),
+                entry(&t.incoming_entry, false)
+            ]
+        ),
+        TxEnum::CurrencyExchange(t) => base!(
+            t,
+            "currency_exchange",
             vec![
                 entry(&t.outgoing_entry, true),
                 entry(&t.incoming_entry, false)
@@ -661,6 +692,8 @@ pub(crate) fn type_label(t: &str) -> &str {
         "asset_balance_transfer" => "Balance Transfer",
         "cash_balance_transfer" => "Cash Balance Transfer",
         "account_fees" => "Fees",
+        "interest" => "Interest",
+        "currency_exchange" => "Currency Exchange",
         "regular" => "Transaction",
         other => other,
     }

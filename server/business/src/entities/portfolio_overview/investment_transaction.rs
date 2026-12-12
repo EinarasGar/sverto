@@ -10,4 +10,6 @@ pub mod cash_balance_transfer;
 pub mod cash_dividend;
 pub mod cash_transfer_in;
 pub mod cash_transfer_out;
+pub mod currency_exchange;
+pub mod interest;
 pub mod regular_cash_change;

@@ -21,6 +21,7 @@ nonisolated enum TransactionTypeCatalog {
         TransactionTypeGroup(title: "Everyday", types: [
             regular,
             TransactionTypeDefinition(key: "account_fees", label: "Account Fees", description: "Service or maintenance fees", systemImage: "receipt"),
+            TransactionTypeDefinition(key: "interest", label: "Interest", description: "Interest earned or charged", systemImage: "percent"),
         ]),
         TransactionTypeGroup(title: "Investments", types: [
             TransactionTypeDefinition(key: "asset_purchase", label: "Buy Asset", description: "Purchase stocks, ETFs, crypto", systemImage: "cart.badge.plus"),
@@ -34,6 +35,7 @@ nonisolated enum TransactionTypeCatalog {
             TransactionTypeDefinition(key: "cash_transfer_in", label: "Cash In", description: "Deposit cash into account", systemImage: "arrow.down.left"),
             TransactionTypeDefinition(key: "cash_transfer_out", label: "Cash Out", description: "Withdraw cash from account", systemImage: "arrow.up.right"),
             TransactionTypeDefinition(key: "cash_balance_transfer", label: "Cash Balance Transfer", description: "Move cash between accounts", systemImage: "arrow.triangle.2.circlepath"),
+            TransactionTypeDefinition(key: "currency_exchange", label: "Currency Exchange", description: "Convert one currency into another", systemImage: "dollarsign.arrow.circlepath"),
             TransactionTypeDefinition(key: "asset_transfer_in", label: "Asset Transfer In", description: "Receive assets into account", systemImage: "arrow.down.left.square"),
             TransactionTypeDefinition(key: "asset_transfer_out", label: "Asset Transfer Out", description: "Send assets from account", systemImage: "arrow.up.right.square"),
         ]),
@@ -67,6 +69,8 @@ nonisolated struct SingleEntryMode: Hashable {
     var hasDescription = false
     var hasOriginAsset = false
     var isCash = false
+    var negativeLabel = "Expense"
+    var positiveLabel = "Income"
 }
 
 nonisolated struct DualEntryMode: Hashable {
@@ -133,6 +137,11 @@ nonisolated struct TransactionTypeConfig: Hashable {
         switch typeKey {
         case "account_fees":
             TransactionTypeConfig(key: typeKey, entryMode: .single(SingleEntryMode(amountSign: .negative, isCash: true)))
+        case "interest":
+            TransactionTypeConfig(
+                key: typeKey,
+                entryMode: .single(SingleEntryMode(amountSign: .any, isCash: true, negativeLabel: "Charged", positiveLabel: "Earned"))
+            )
         case "cash_transfer_in":
             TransactionTypeConfig(key: typeKey, entryMode: .single(SingleEntryMode(amountSign: .positive, isCash: true)))
         case "cash_transfer_out":
@@ -166,6 +175,12 @@ nonisolated struct TransactionTypeConfig: Hashable {
             TransactionTypeConfig(key: typeKey, entryMode: .dual(DualEntryMode(
                 primaryLabel: "From", primarySign: .negative, primaryAmountLabel: "Units leaving",
                 secondaryLabel: "To", secondarySign: .positive, secondaryAmountLabel: "Units arriving"
+            )))
+        case "currency_exchange":
+            TransactionTypeConfig(key: typeKey, entryMode: .dual(DualEntryMode(
+                primaryLabel: "Paying", primarySign: .negative, primaryAmountLabel: "Amount out",
+                secondaryLabel: "Receiving", secondarySign: .positive, secondaryAmountLabel: "Amount in",
+                primaryIsCash: true
             )))
         case "cash_balance_transfer":
             TransactionTypeConfig(key: typeKey, entryMode: .dual(DualEntryMode(

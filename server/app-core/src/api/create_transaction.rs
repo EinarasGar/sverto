@@ -18,6 +18,7 @@ use shared::view_models::transactions::transaction_types::{
     cash_balance_transfer::CashBalanceTransferInputViewModel,
     cash_dividend::CashDividendInputViewModel, cash_transfer_in::CashTransferInInputViewModel,
     cash_transfer_out::CashTransferOutInputViewModel,
+    currency_exchange::CurrencyExchangeInputViewModel, interest::InterestInputViewModel,
     regular_transaction::RegularTransactionInputViewModel, TransactionWithEntries,
 };
 use shared::view_models::transactions::value_types::Amount;
@@ -81,6 +82,11 @@ pub fn build_transaction(
             })
         }
         "account_fees" => TransactionWithEntries::AccountFees(AccountFeesInputViewModel {
+            r#type: Default::default(),
+            base,
+            entry: primary_entry,
+        }),
+        "interest" => TransactionWithEntries::Interest(InterestInputViewModel {
             r#type: Default::default(),
             base,
             entry: primary_entry,
@@ -154,6 +160,15 @@ pub fn build_transaction(
         "asset_trade" => {
             let secondary = secondary_entry(&input)?;
             TransactionWithEntries::AssetTrade(AssetTradeInputViewModel {
+                r#type: Default::default(),
+                base,
+                outgoing_entry: primary_entry,
+                incoming_entry: secondary,
+            })
+        }
+        "currency_exchange" => {
+            let secondary = secondary_entry(&input)?;
+            TransactionWithEntries::CurrencyExchange(CurrencyExchangeInputViewModel {
                 r#type: Default::default(),
                 base,
                 outgoing_entry: primary_entry,

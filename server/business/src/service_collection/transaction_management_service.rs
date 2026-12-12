@@ -267,7 +267,12 @@ impl TransactionManagementService {
         let mut query_params = GetTransactionWithEntriesParams::by_user_id_individual_only(user_id);
         query_params.account_filter = filters.account_id;
         query_params.search_query = filters.search_query;
-        query_params.transaction_type_ids = filters.transaction_type_ids;
+        query_params.transaction_type_ids = filters.transaction_types.map(|types| {
+            types
+                .into_iter()
+                .map(|kind| DatabaseTransactionTypes::from(kind) as i32)
+                .collect()
+        });
         query_params.date_from = filters.date_from;
         query_params.date_to = filters.date_to;
 

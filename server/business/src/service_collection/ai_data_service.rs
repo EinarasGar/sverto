@@ -24,6 +24,7 @@ use anyhow::Result;
 #[mockall_double::double]
 use dal::database_context::MyraDb;
 use dal::enums::asset_types::DatabaseAssetTypes;
+use dal::enums::transaction_types::DatabaseTransactionTypes;
 use dal::models::ai_models::{AiCategoryModel, AiTransactionSearchModel};
 use dal::queries::{account_identifier_queries, ai_queries};
 use dal::query_params::ai_search_params;
@@ -38,6 +39,7 @@ use crate::dtos::assets::asset_dto::AssetDto;
 use crate::dtos::assets::asset_id_dto::AssetIdDto;
 use crate::dtos::assets::asset_pair_ids_dto::AssetPairIdsDto;
 use crate::dtos::assets::asset_search_result_dto::AssetSearchResultDto;
+use crate::dtos::combined_transaction_filters_dto::TransactionTypeFilterDto;
 use crate::dtos::entry_dto::EntryDto;
 use crate::dtos::fee_entry_types_dto::FeeEntryTypesDto;
 use crate::dtos::individual_transaction_filters_dto::IndividualTransactionFiltersDto;
@@ -787,12 +789,16 @@ impl AiDataService {
         params: QueryTransactionsParams,
         query_vector: Option<Vec<f64>>,
     ) -> Result<QueryTransactionsResult> {
-        let type_ids = params.transaction_types.as_ref().map(|types| {
-            types
-                .iter()
-                .filter_map(|t| transaction_type_name_to_id(t))
-                .collect::<Vec<i32>>()
-        });
+        let transaction_types = params
+            .transaction_types
+            .as_deref()
+            .map(|names| {
+                names
+                    .iter()
+                    .map(|name| transaction_type_filter(name))
+                    .collect::<Result<Vec<_>>>()
+            })
+            .transpose()?;
         let date_from = params
             .date_from
             .as_deref()
@@ -856,9 +862,12 @@ impl AiDataService {
             let filtered: Vec<TransactionDto> = dtos
                 .into_iter()
                 .filter(|d| {
-                    type_ids
-                        .as_ref()
-                        .is_none_or(|ids| ids.contains(&transaction_type_id(&d.transaction_type)))
+                    let kind = DatabaseTransactionTypes::from(&d.transaction_type);
+                    transaction_types.as_ref().is_none_or(|types| {
+                        types
+                            .iter()
+                            .any(|filter| DatabaseTransactionTypes::from(*filter) == kind)
+                    })
                 })
                 .take(limit as usize)
                 .collect();
@@ -881,7 +890,7 @@ impl AiDataService {
                     pagination,
                     IndividualTransactionFiltersDto {
                         account_id: params.account_id,
-                        transaction_type_ids: type_ids,
+                        transaction_types,
                         date_from,
                         date_to,
                         ..Default::default()
@@ -1058,23 +1067,27 @@ impl AiDataService {
     }
 }
 
-fn transaction_type_name_to_id(name: &str) -> Option<i32> {
-    match name.to_lowercase().as_str() {
-        "regular" => Some(1),
-        "cash_transfer_out" => Some(2),
-        "cash_transfer_in" => Some(3),
-        "cash_dividend" => Some(4),
-        "asset_transfer_out" => Some(5),
-        "asset_transfer_in" => Some(6),
-        "asset_trade" => Some(7),
-        "asset_sale" => Some(8),
-        "asset_purchase" => Some(9),
-        "asset_dividend" => Some(10),
-        "asset_balance_transfer" => Some(11),
-        "account_fees" => Some(12),
-        "cash_balance_transfer" => Some(13),
-        _ => None,
-    }
+fn transaction_type_filter(name: &str) -> Result<TransactionTypeFilterDto> {
+    Ok(match name.to_lowercase().as_str() {
+        "regular" => TransactionTypeFilterDto::Regular,
+        "cash_transfer_out" => TransactionTypeFilterDto::CashTransferOut,
+        "cash_transfer_in" => TransactionTypeFilterDto::CashTransferIn,
+        "cash_dividend" => TransactionTypeFilterDto::CashDividend,
+        "asset_transfer_out" => TransactionTypeFilterDto::AssetTransferOut,
+        "asset_transfer_in" => TransactionTypeFilterDto::AssetTransferIn,
+        "asset_trade" => TransactionTypeFilterDto::AssetTrade,
+        "asset_sale" => TransactionTypeFilterDto::AssetSale,
+        "asset_purchase" => TransactionTypeFilterDto::AssetPurchase,
+        "asset_dividend" => TransactionTypeFilterDto::AssetDividend,
+        "asset_balance_transfer" => TransactionTypeFilterDto::AssetBalanceTransfer,
+        "account_fees" => TransactionTypeFilterDto::AccountFees,
+        "cash_balance_transfer" => TransactionTypeFilterDto::CashBalanceTransfer,
+        "interest" => TransactionTypeFilterDto::Interest,
+        "currency_exchange" => TransactionTypeFilterDto::CurrencyExchange,
+        other => anyhow::bail!(
+            "Unknown transaction type '{other}'. Use one of the names listed for transaction_types."
+        ),
+    })
 }
 
 pub(crate) fn type_name(t: &TransactionTypeDto) -> &'static str {
@@ -1092,24 +1105,8 @@ pub(crate) fn type_name(t: &TransactionTypeDto) -> &'static str {
         TransactionTypeDto::AssetBalanceTransfer(_) => "Asset Balance Transfer",
         TransactionTypeDto::AccountFees(_) => "Account Fees",
         TransactionTypeDto::CashBalanceTransfer(_) => "Cash Balance Transfer",
-    }
-}
-
-fn transaction_type_id(t: &TransactionTypeDto) -> i32 {
-    match t {
-        TransactionTypeDto::Regular(_) => 1,
-        TransactionTypeDto::CashTransferOut(_) => 2,
-        TransactionTypeDto::CashTransferIn(_) => 3,
-        TransactionTypeDto::CashDividend(_) => 4,
-        TransactionTypeDto::AssetTransferOut(_) => 5,
-        TransactionTypeDto::AssetTransferIn(_) => 6,
-        TransactionTypeDto::AssetTrade(_) => 7,
-        TransactionTypeDto::AssetSale(_) => 8,
-        TransactionTypeDto::AssetPurchase(_) => 9,
-        TransactionTypeDto::AssetDividend(_) => 10,
-        TransactionTypeDto::AssetBalanceTransfer(_) => 11,
-        TransactionTypeDto::AccountFees(_) => 12,
-        TransactionTypeDto::CashBalanceTransfer(_) => 13,
+        TransactionTypeDto::Interest(_) => "Interest",
+        TransactionTypeDto::CurrencyExchange(_) => "Currency Exchange",
     }
 }
 
@@ -1142,6 +1139,8 @@ fn primary_leg(t: &TransactionDto) -> (Decimal, i32, Uuid, Option<String>) {
         TransactionTypeDto::AssetBalanceTransfer(m) => single(&m.incoming_change),
         TransactionTypeDto::AccountFees(m) => single(&m.entry),
         TransactionTypeDto::CashBalanceTransfer(m) => single(&m.incoming_change),
+        TransactionTypeDto::Interest(m) => single(&m.entry),
+        TransactionTypeDto::CurrencyExchange(m) => single(&m.incoming_entry),
     }
 }
 
@@ -1174,6 +1173,11 @@ fn transaction_legs(t: &TransactionTypeDto) -> Vec<(EntryDto, Option<i32>)> {
         TransactionTypeDto::CashBalanceTransfer(m) => vec![
             (m.outgoing_change.clone(), None),
             (m.incoming_change.clone(), None),
+        ],
+        TransactionTypeDto::Interest(m) => vec![(m.entry.clone(), None)],
+        TransactionTypeDto::CurrencyExchange(m) => vec![
+            (m.outgoing_entry.clone(), None),
+            (m.incoming_entry.clone(), None),
         ],
     }
 }

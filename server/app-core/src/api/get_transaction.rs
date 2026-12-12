@@ -67,6 +67,15 @@ pub(crate) fn to_editable_transaction(
             &t.entry,
             tables,
         ),
+        TxEnum::Interest(t) => single_entry_transaction(
+            "interest",
+            String::new(),
+            &t.base,
+            None,
+            None,
+            &t.entry,
+            tables,
+        ),
         TxEnum::CashTransferIn(t) => single_entry_transaction(
             "cash_transfer_in",
             counterparty_name(&t.counterparty),
@@ -140,6 +149,13 @@ pub(crate) fn to_editable_transaction(
         ),
         TxEnum::AssetTrade(t) => dual_entry_transaction(
             "asset_trade",
+            &t.base,
+            &t.outgoing_entry,
+            &t.incoming_entry,
+            tables,
+        ),
+        TxEnum::CurrencyExchange(t) => dual_entry_transaction(
+            "currency_exchange",
             &t.base,
             &t.outgoing_entry,
             &t.incoming_entry,

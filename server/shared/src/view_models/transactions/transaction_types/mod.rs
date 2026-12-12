@@ -10,6 +10,8 @@ pub mod cash_balance_transfer;
 pub mod cash_dividend;
 pub mod cash_transfer_in;
 pub mod cash_transfer_out;
+pub mod currency_exchange;
+pub mod interest;
 pub mod regular_transaction;
 #[cfg(feature = "backend")]
 use business::dtos::transaction_dto::{TransactionDto, TransactionTypeDto};
@@ -34,14 +36,14 @@ use business::dtos::transaction_dto::{
     AssetPurchaseMetadataDto, AssetSaleMetadataDto, AssetTradeMetadataDto,
     AssetTransferInMetadataDto, AssetTransferOutMetadataDto, CashBalanceTransferMetadataDto,
     CashDividendMetadataDto, CashTransferInMetadataDto, CashTransferOutMetadataDto,
-    RegularTransactionMetadataDto,
+    CurrencyExchangeMetadataDto, InterestMetadataDto, RegularTransactionMetadataDto,
 };
 
 use self::{
     account_fees::*, asset_balance_transfer::*, asset_dividend::*, asset_purchase::*,
     asset_sale::*, asset_trade::*, asset_transfer_in::*, asset_transfer_out::*,
     cash_balance_transfer::*, cash_dividend::*, cash_transfer_in::*, cash_transfer_out::*,
-    regular_transaction::*,
+    currency_exchange::*, interest::*, regular_transaction::*,
 };
 
 macro_rules! generate_transaction_type_enums {
@@ -126,7 +128,9 @@ generate_transaction_type_enums!(
     AssetDividend,
     AssetBalanceTransfer,
     AccountFees,
-    CashBalanceTransfer
+    CashBalanceTransfer,
+    Interest,
+    CurrencyExchange
 );
 
 pub type TransactionInput = TransactionWithEntries;
@@ -200,6 +204,16 @@ impl From<TransactionDto> for IdentifiableTransactionWithIdentifiableEntries {
             TransactionTypeDto::CashBalanceTransfer(_) => {
                 IdentifiableTransactionWithIdentifiableEntries::CashBalanceTransfer(
                     IdentifiableCashBalanceTransferWithIdentifiableEntriesViewModel::from(value),
+                )
+            }
+            TransactionTypeDto::CurrencyExchange(_) => {
+                IdentifiableTransactionWithIdentifiableEntries::CurrencyExchange(
+                    IdentifiableCurrencyExchangeWithIdentifiableEntriesViewModel::from(value),
+                )
+            }
+            TransactionTypeDto::Interest(_) => {
+                IdentifiableTransactionWithIdentifiableEntries::Interest(
+                    IdentifiableInterestWithIdentifiableEntriesViewModel::from(value),
                 )
             }
         }
@@ -287,6 +301,18 @@ impl From<TransactionDto> for RequiredIdentifiableTransactionWithIdentifiableEnt
                     ),
                 )
             }
+            TransactionTypeDto::CurrencyExchange(_) => {
+                RequiredIdentifiableTransactionWithIdentifiableEntries::CurrencyExchange(
+                    RequiredIdentifiableCurrencyExchangeWithIdentifiableEntriesViewModel::from(
+                        value,
+                    ),
+                )
+            }
+            TransactionTypeDto::Interest(_) => {
+                RequiredIdentifiableTransactionWithIdentifiableEntries::Interest(
+                    RequiredIdentifiableInterestWithIdentifiableEntriesViewModel::from(value),
+                )
+            }
         }
     }
 }
@@ -358,6 +384,16 @@ impl From<TransactionDto> for RequiredTransactionWithIdentifiableEntries {
             TransactionTypeDto::CashBalanceTransfer(_) => {
                 RequiredTransactionWithIdentifiableEntries::CashBalanceTransfer(
                     RequiredCashBalanceTransferWithIdentifiableEntriesViewModel::from(value),
+                )
+            }
+            TransactionTypeDto::CurrencyExchange(_) => {
+                RequiredTransactionWithIdentifiableEntries::CurrencyExchange(
+                    RequiredCurrencyExchangeWithIdentifiableEntriesViewModel::from(value),
+                )
+            }
+            TransactionTypeDto::Interest(_) => {
+                RequiredTransactionWithIdentifiableEntries::Interest(
+                    RequiredInterestWithIdentifiableEntriesViewModel::from(value),
                 )
             }
         }
@@ -574,6 +610,33 @@ impl From<IdentifiableTransactionWithIdentifiableEntries> for TransactionDto {
                     ),
                 }
             }
+            IdentifiableTransactionWithIdentifiableEntries::CurrencyExchange(t) => {
+                let (transaction_id, date, fee_entries) = extract_identifiable_base(t.base);
+                TransactionDto {
+                    transaction_id,
+                    date,
+                    visibility: business::dtos::transaction_dto::TransactionVisibilityDto::Default,
+                    fee_entries,
+                    transaction_type: TransactionTypeDto::CurrencyExchange(
+                        CurrencyExchangeMetadataDto {
+                            outgoing_entry: t.outgoing_entry.into(),
+                            incoming_entry: t.incoming_entry.into(),
+                        },
+                    ),
+                }
+            }
+            IdentifiableTransactionWithIdentifiableEntries::Interest(t) => {
+                let (transaction_id, date, fee_entries) = extract_identifiable_base(t.base);
+                TransactionDto {
+                    transaction_id,
+                    date,
+                    visibility: business::dtos::transaction_dto::TransactionVisibilityDto::Default,
+                    fee_entries,
+                    transaction_type: TransactionTypeDto::Interest(InterestMetadataDto {
+                        entry: t.entry.into(),
+                    }),
+                }
+            }
         }
     }
 }
@@ -760,6 +823,33 @@ impl From<TransactionWithIdentifiableEntries> for TransactionDto {
                             incoming_change: t.incoming_change.into(),
                         },
                     ),
+                }
+            }
+            TransactionWithIdentifiableEntries::CurrencyExchange(t) => {
+                let (date, fee_entries) = extract_base_no_id(t.base);
+                TransactionDto {
+                    transaction_id: None,
+                    date,
+                    visibility: business::dtos::transaction_dto::TransactionVisibilityDto::Default,
+                    fee_entries,
+                    transaction_type: TransactionTypeDto::CurrencyExchange(
+                        CurrencyExchangeMetadataDto {
+                            outgoing_entry: t.outgoing_entry.into(),
+                            incoming_entry: t.incoming_entry.into(),
+                        },
+                    ),
+                }
+            }
+            TransactionWithIdentifiableEntries::Interest(t) => {
+                let (date, fee_entries) = extract_base_no_id(t.base);
+                TransactionDto {
+                    transaction_id: None,
+                    date,
+                    visibility: business::dtos::transaction_dto::TransactionVisibilityDto::Default,
+                    fee_entries,
+                    transaction_type: TransactionTypeDto::Interest(InterestMetadataDto {
+                        entry: t.entry.into(),
+                    }),
                 }
             }
         }

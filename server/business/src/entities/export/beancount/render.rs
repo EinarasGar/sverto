@@ -130,6 +130,51 @@ pub fn render_beancount(export: &LedgerExport) -> String {
                     reg_com(&mut commodity_first, &cur, &commodity_meta(entry.asset_id));
                 }
             }
+            ExportTransactionType::CurrencyExchange => {
+                let outgoing = tx.main_entries.iter().find(|e| e.quantity < Decimal::ZERO);
+                let incoming = tx.main_entries.iter().find(|e| e.quantity > Decimal::ZERO);
+                if let (Some(outgoing), Some(incoming)) = (outgoing, incoming) {
+                    let out_cur = naming.commodity(outgoing.asset_id);
+                    let in_cur = naming.commodity(incoming.asset_id);
+                    let out_account = acct(&outgoing.account_id);
+                    let in_account = acct(&incoming.account_id);
+                    postings.push(format!(
+                        "{} @@ {} {}",
+                        posting(&out_account, &outgoing.quantity, &out_cur),
+                        fmt_amount(&incoming.quantity),
+                        in_cur
+                    ));
+                    postings.push(posting(&in_account, &incoming.quantity, &in_cur));
+                    reg_acc(&mut account_first, &out_account);
+                    reg_acc(&mut account_first, &in_account);
+                    reg_com(
+                        &mut commodity_first,
+                        &out_cur,
+                        &commodity_meta(outgoing.asset_id),
+                    );
+                    reg_com(
+                        &mut commodity_first,
+                        &in_cur,
+                        &commodity_meta(incoming.asset_id),
+                    );
+                }
+            }
+            ExportTransactionType::Interest => {
+                for entry in &tx.main_entries {
+                    let cur = naming.commodity(entry.asset_id);
+                    let account = acct(&entry.account_id);
+                    let counter = if entry.quantity < Decimal::ZERO {
+                        "Expenses:Interest"
+                    } else {
+                        "Income:Interest"
+                    };
+                    postings.push(posting(&account, &entry.quantity, &cur));
+                    postings.push(posting(counter, &neg(&entry.quantity), &cur));
+                    reg_acc(&mut account_first, &account);
+                    reg_acc(&mut account_first, counter);
+                    reg_com(&mut commodity_first, &cur, &commodity_meta(entry.asset_id));
+                }
+            }
             ExportTransactionType::CashDividend => {
                 let ticker = tx
                     .dividend_source_asset_ticker

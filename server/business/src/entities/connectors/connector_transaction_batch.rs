@@ -132,7 +132,7 @@ mod tests {
             counterparty_iban: None,
             counterparty_name: None,
             instrument: None,
-            is_transfer: false,
+            cash_kind: connectors::models::ProviderCashKind::Other,
         }
     }
 

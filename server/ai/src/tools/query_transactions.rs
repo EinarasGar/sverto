@@ -60,7 +60,7 @@ impl<D: AiDataProvider> Tool for QueryTransactionsTool<D> {
                 "properties": {
                     "query": {"type": "string", "description": "Optional keyword or natural-language phrase to search descriptions by text and meaning. Omit to browse chronologically. Note: meaning-search only matches transactions that have a description (ordinary income/expense and groups); keyword search also matches transfer counterparties."},
                     "account_id": {"type": "string", "description": "Optional account UUID to restrict to (from list_accounts)."},
-                    "transaction_types": {"type": "array", "items": {"type": "string"}, "description": "Optional list of transaction-type names to include: regular, asset_purchase, asset_sale, cash_dividend, asset_dividend, account_fees, cash_transfer_in, cash_transfer_out, asset_transfer_in, asset_transfer_out, asset_trade, asset_balance_transfer, cash_balance_transfer."},
+                    "transaction_types": {"type": "array", "items": {"type": "string"}, "description": "Optional list of transaction-type names to include: regular, asset_purchase, asset_sale, cash_dividend, asset_dividend, account_fees, cash_transfer_in, cash_transfer_out, asset_transfer_in, asset_transfer_out, asset_trade, asset_balance_transfer, cash_balance_transfer, interest, currency_exchange."},
                     "date_from": {"type": "string", "description": "Optional start date (YYYY-MM-DD or RFC3339)."},
                     "date_to": {"type": "string", "description": "Optional end date (YYYY-MM-DD or RFC3339); inclusive."},
                     "limit": {"type": "integer", "description": "Max rows to return (default 50)."},

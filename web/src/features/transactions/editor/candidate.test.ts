@@ -70,8 +70,8 @@ describe("the candidate assembler", () => {
     }
   )
 
-  it("covers all thirteen types, not the design's twelve", () => {
-    expect(TRANSACTION_TYPES).toHaveLength(13)
+  it("covers all fifteen types, not the design's twelve", () => {
+    expect(TRANSACTION_TYPES).toHaveLength(15)
     expect(TRANSACTION_TYPES).toContain("cash_balance_transfer")
   })
 

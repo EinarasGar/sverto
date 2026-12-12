@@ -2,6 +2,15 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProviderCashKind {
+    Transfer,
+    Interest,
+    Fee,
+    #[default]
+    Other,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProviderTransaction {
     pub external_id: String,
@@ -18,7 +27,7 @@ pub struct ProviderTransaction {
     #[serde(default)]
     pub instrument: Option<ProviderInstrument>,
     #[serde(default)]
-    pub is_transfer: bool,
+    pub cash_kind: ProviderCashKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

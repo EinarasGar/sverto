@@ -52,6 +52,8 @@ fun HeroAmountInput(
     value: String,
     onValueChange: (String) -> Unit,
     sign: AmountSign,
+    negativeLabel: String,
+    positiveLabel: String,
     modifier: Modifier = Modifier,
     label: String = "Amount",
 ) {
@@ -141,6 +143,8 @@ fun HeroAmountInput(
                 Spacer(Modifier.height(8.dp))
                 SignToggleChip(
                     isNegative = isNegative,
+                    negativeLabel = negativeLabel,
+                    positiveLabel = positiveLabel,
                     onToggle = { onValueChange(if (isNegative) magnitude else "-$magnitude") },
                 )
             }
@@ -151,12 +155,14 @@ fun HeroAmountInput(
 @Composable
 private fun SignToggleChip(
     isNegative: Boolean,
+    negativeLabel: String,
+    positiveLabel: String,
     onToggle: () -> Unit,
 ) {
     val color = if (isNegative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     AssistChip(
         onClick = onToggle,
-        label = { Text(if (isNegative) "Expense" else "Income") },
+        label = { Text(if (isNegative) negativeLabel else positiveLabel) },
         leadingIcon = {
             Icon(
                 imageVector = if (isNegative) Icons.Default.Remove else Icons.Default.Add,
@@ -173,7 +179,12 @@ private fun SignToggleChip(
         border = BorderStroke(1.dp, color.copy(alpha = 0.5f)),
         modifier =
             Modifier.semantics {
-                contentDescription = if (isNegative) "Expense, tap for income" else "Income, tap for expense"
+                contentDescription =
+                    if (isNegative) {
+                        "$negativeLabel, tap for ${positiveLabel.lowercase()}"
+                    } else {
+                        "$positiveLabel, tap for ${negativeLabel.lowercase()}"
+                    }
             },
     )
 }

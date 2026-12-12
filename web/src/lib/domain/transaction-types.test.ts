@@ -21,9 +21,9 @@ function entry(amount: number, accountId = ACCOUNT_A, assetId = 1) {
 }
 
 describe("transaction type inventory", () => {
-  it("covers all thirteen server types exactly once", () => {
-    expect(TRANSACTION_TYPES).toHaveLength(13)
-    expect(new Set(TRANSACTION_TYPES).size).toBe(13)
+  it("covers all fifteen server types exactly once", () => {
+    expect(TRANSACTION_TYPES).toHaveLength(15)
+    expect(new Set(TRANSACTION_TYPES).size).toBe(15)
     expect([...TRANSACTION_TYPES].sort()).toEqual(
       Object.keys(TRANSACTION_TYPE_CONFIG).sort()
     )
@@ -315,12 +315,16 @@ describe("input schemas", () => {
     for (const type of TRANSACTION_TYPES) {
       const config = TRANSACTION_TYPE_CONFIG[type]
       const draft: Record<string, unknown> = { type, date: DATE }
+      const differentAssets = config.rules.some(
+        (rule) => rule.kind === "differentAssets"
+      )
       config.entries.forEach((slot, index) => {
         const accountId =
           config.fields.accounts === 2 && index > 0 ? ACCOUNT_B : ACCOUNT_A
         draft[slot.field as string] = entry(
           slot.sign === "negative" ? -100 : 100,
-          accountId
+          accountId,
+          differentAssets && index > 0 ? 2 : 1
         )
       })
       if (config.fields.category) draft.category_id = 1

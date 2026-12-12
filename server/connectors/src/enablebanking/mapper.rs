@@ -1,4 +1,4 @@
-use crate::models::{MappedTransaction, ProviderTransaction, SkippedTransaction};
+use crate::models::{MappedTransaction, ProviderCashKind, ProviderTransaction, SkippedTransaction};
 use rust_decimal::Decimal;
 use serde_json::Value;
 
@@ -51,7 +51,7 @@ pub fn map_transaction(tx: &Value) -> MappedTransaction {
         counterparty_iban: counterparty_iban(tx),
         counterparty_name: counterparty_name(tx, amount),
         instrument: None,
-        is_transfer: false,
+        cash_kind: ProviderCashKind::Other,
     })
 }
 

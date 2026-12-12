@@ -20,8 +20,10 @@ use crate::tools::record_asset_swap::RecordAssetSwapTool;
 use crate::tools::record_asset_trade::RecordAssetTradeTool;
 use crate::tools::record_asset_transfer::RecordAssetTransferTool;
 use crate::tools::record_cash_transfer::RecordCashTransferTool;
+use crate::tools::record_currency_exchange::RecordCurrencyExchangeTool;
 use crate::tools::record_dividend::RecordDividendTool;
 use crate::tools::record_fee::RecordFeeTool;
+use crate::tools::record_interest::RecordInterestTool;
 use crate::tools::record_transfer::RecordTransferTool;
 use crate::tools::update_asset_valuation::UpdateAssetValuationTool;
 use crate::tools::update_transaction::UpdateTransactionTool;
@@ -45,6 +47,8 @@ pub(crate) fn build_gated_toolset<A: AiActionProvider>(actions: Arc<A>) -> Gated
     toolset.add_tool(UpdateAssetValuationTool::new(actions.clone()));
     toolset.add_tool(RecordDividendTool::new(actions.clone()));
     toolset.add_tool(RecordFeeTool::new(actions.clone()));
+    toolset.add_tool(RecordInterestTool::new(actions.clone()));
+    toolset.add_tool(RecordCurrencyExchangeTool::new(actions.clone()));
     toolset.add_tool(UpdateTransactionTool::new(actions.clone()));
     toolset.add_tool(DeleteTransactionTool::new(actions));
 
@@ -59,6 +63,8 @@ pub(crate) fn build_gated_toolset<A: AiActionProvider>(actions: Arc<A>) -> Gated
         UpdateAssetValuationTool::<A>::NAME,
         RecordDividendTool::<A>::NAME,
         RecordFeeTool::<A>::NAME,
+        RecordInterestTool::<A>::NAME,
+        RecordCurrencyExchangeTool::<A>::NAME,
         UpdateTransactionTool::<A>::NAME,
         DeleteTransactionTool::<A>::NAME,
     ]

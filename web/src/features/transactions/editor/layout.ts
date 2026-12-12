@@ -121,7 +121,7 @@ export function withSharedSlots(
 }
 
 // On a type whose two sides are saved apart, the second side starts as a copy of the first
-// wherever the two usually agree: a trade happens inside one account, and a transfer moves
+// wherever the two usually agree: a trade or exchange happens inside one account, and a transfer moves
 // the same units of the same asset. It stops following once the two differ.
 export function followedBySecondSide(
   type: TransactionTypeTag
@@ -129,7 +129,9 @@ export function followedBySecondSide(
   EditorEntryDraft,
   "accountId" | "assetId" | "amountText"
 >)[] {
-  if (type === "asset_trade") return ["accountId"]
+  if (type === "asset_trade" || type === "currency_exchange") {
+    return ["accountId"]
+  }
   if (type === "asset_balance_transfer") return ["assetId", "amountText"]
   return []
 }
@@ -185,10 +187,13 @@ export function impliedRateView(
   const unitSlots = view.slots.filter(
     (slot) => slot.shape.amountKind === "units"
   )
-  const cash = view.slots.find((slot) => slot.shape.amountKind === "cash")
-  const [given, received] = unitSlots
+  const cashSlots = view.slots.filter(
+    (slot) => slot.shape.amountKind === "cash"
+  )
+  const [cash] = cashSlots
+  const [given, received] = unitSlots.length === 0 ? cashSlots : unitSlots
 
-  if (given !== undefined && cash !== undefined) {
+  if (unitSlots.length === 1 && given !== undefined && cash !== undefined) {
     const value = impliedUnitPrice(
       magnitudeOf(draft.slots[given.key]),
       magnitudeOf(draft.slots[cash.key])

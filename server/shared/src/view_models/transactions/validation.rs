@@ -254,6 +254,13 @@ impl Validatable for TransactionWithEntries {
             TransactionWithEntries::CashBalanceTransfer(t) => {
                 validate_cash_balance_transfer(&t.outgoing_change, &t.incoming_change)
             }
+            TransactionWithEntries::Interest(t) => {
+                collect_errors(vec![validate_non_zero(&t.entry, "entry")])
+            }
+            TransactionWithEntries::CurrencyExchange(t) => collect_errors(vec![
+                validate_negative(&t.outgoing_entry, "outgoing_entry"),
+                validate_positive(&t.incoming_entry, "incoming_entry"),
+            ]),
         }
     }
 }
@@ -326,6 +333,15 @@ impl Validatable for IdentifiableTransactionWithIdentifiableEntries {
             IdentifiableTransactionWithIdentifiableEntries::CashBalanceTransfer(t) => {
                 validate_cash_balance_transfer(&t.outgoing_change.entry, &t.incoming_change.entry)
             }
+            IdentifiableTransactionWithIdentifiableEntries::Interest(t) => {
+                collect_errors(vec![validate_non_zero(&t.entry.entry, "entry")])
+            }
+            IdentifiableTransactionWithIdentifiableEntries::CurrencyExchange(t) => {
+                collect_errors(vec![
+                    validate_negative(&t.outgoing_entry.entry, "outgoing_entry"),
+                    validate_positive(&t.incoming_entry.entry, "incoming_entry"),
+                ])
+            }
         }
     }
 }
@@ -396,6 +412,13 @@ impl Validatable for TransactionWithIdentifiableEntries {
             TransactionWithIdentifiableEntries::CashBalanceTransfer(t) => {
                 validate_cash_balance_transfer(&t.outgoing_change.entry, &t.incoming_change.entry)
             }
+            TransactionWithIdentifiableEntries::Interest(t) => {
+                collect_errors(vec![validate_non_zero(&t.entry.entry, "entry")])
+            }
+            TransactionWithIdentifiableEntries::CurrencyExchange(t) => collect_errors(vec![
+                validate_negative(&t.outgoing_entry.entry, "outgoing_entry"),
+                validate_positive(&t.incoming_entry.entry, "incoming_entry"),
+            ]),
         }
     }
 }

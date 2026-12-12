@@ -19,6 +19,8 @@ use shared::view_models::transactions::transaction_types::{
     cash_dividend::IdentifiableCashDividendWithIdentifiableEntriesViewModel,
     cash_transfer_in::IdentifiableCashTransferInWithIdentifiableEntriesViewModel,
     cash_transfer_out::IdentifiableCashTransferOutWithIdentifiableEntriesViewModel,
+    currency_exchange::IdentifiableCurrencyExchangeWithIdentifiableEntriesViewModel,
+    interest::IdentifiableInterestWithIdentifiableEntriesViewModel,
     regular_transaction::IdentifiableRegularTransactionWithIdentifiableEntriesViewModel,
     IdentifiableTransactionWithIdentifiableEntries,
 };
@@ -121,6 +123,13 @@ fn build_child(
                 entry: primary,
             },
         ),
+        "interest" => IdentifiableTransactionWithIdentifiableEntries::Interest(
+            IdentifiableInterestWithIdentifiableEntriesViewModel {
+                r#type: Default::default(),
+                base,
+                entry: primary,
+            },
+        ),
         "cash_transfer_in" => IdentifiableTransactionWithIdentifiableEntries::CashTransferIn(
             IdentifiableCashTransferInWithIdentifiableEntriesViewModel {
                 r#type: Default::default(),
@@ -191,6 +200,14 @@ fn build_child(
         ),
         "asset_trade" => IdentifiableTransactionWithIdentifiableEntries::AssetTrade(
             IdentifiableAssetTradeWithIdentifiableEntriesViewModel {
+                r#type: Default::default(),
+                base,
+                outgoing_entry: primary,
+                incoming_entry: secondary_entry(&input)?,
+            },
+        ),
+        "currency_exchange" => IdentifiableTransactionWithIdentifiableEntries::CurrencyExchange(
+            IdentifiableCurrencyExchangeWithIdentifiableEntriesViewModel {
                 r#type: Default::default(),
                 base,
                 outgoing_entry: primary,

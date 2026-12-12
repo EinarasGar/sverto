@@ -14,4 +14,6 @@ pub enum DatabaseTransactionTypes {
     AssetBalanceTransfer = 11,
     AccountFees = 12,
     CashBalanceTransfer = 13,
+    Interest = 14,
+    CurrencyExchange = 15,
 }

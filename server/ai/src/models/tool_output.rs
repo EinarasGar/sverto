@@ -183,6 +183,19 @@ pub struct RecordAssetSwapArgs {
 }
 
 #[derive(Deserialize)]
+pub struct RecordCurrencyExchangeArgs {
+    pub from_account_id: String,
+    pub to_account_id: Option<String>,
+    pub from_asset_id: i32,
+    #[serde(with = "rust_decimal::serde::arbitrary_precision")]
+    pub from_amount: Decimal,
+    pub to_asset_id: i32,
+    #[serde(with = "rust_decimal::serde::arbitrary_precision")]
+    pub to_amount: Decimal,
+    pub date: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub struct UpdateAssetValuationArgs {
     pub asset_id: i32,
     #[serde(with = "rust_decimal::serde::arbitrary_precision")]
@@ -206,6 +219,15 @@ pub struct RecordDividendArgs {
 
 #[derive(Deserialize)]
 pub struct RecordFeeArgs {
+    pub account_id: String,
+    pub asset_id: i32,
+    #[serde(with = "rust_decimal::serde::arbitrary_precision")]
+    pub amount: Decimal,
+    pub date: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct RecordInterestArgs {
     pub account_id: String,
     pub asset_id: i32,
     #[serde(with = "rust_decimal::serde::arbitrary_precision")]

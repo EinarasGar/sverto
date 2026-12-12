@@ -73,6 +73,12 @@ const ASSEMBLERS: { [T in TransactionTypeTag]: Assembler<T> } = {
     fees: c.fees,
     entry: c.entry("entry"),
   }),
+  interest: (c) => ({
+    type: "interest",
+    date: c.date,
+    fees: c.fees,
+    entry: c.entry("entry"),
+  }),
   cash_transfer_in: (c) => ({
     type: "cash_transfer_in",
     date: c.date,
@@ -128,6 +134,13 @@ const ASSEMBLERS: { [T in TransactionTypeTag]: Assembler<T> } = {
     fees: c.fees,
     sale_entry: c.entry("sale_entry"),
     proceeds_entry: c.entry("proceeds_entry"),
+  }),
+  currency_exchange: (c) => ({
+    type: "currency_exchange",
+    date: c.date,
+    fees: c.fees,
+    outgoing_entry: c.entry("outgoing_entry"),
+    incoming_entry: c.entry("incoming_entry"),
   }),
   asset_trade: (c) => ({
     type: "asset_trade",

@@ -44,11 +44,10 @@ import {
   DESCRIPTION_MAX,
   DESCRIPTION_PLACEHOLDER,
   DIRECTION_LABEL,
+  directionLabels,
   FEE_KIND_LABEL,
   feeLegend,
   GIVEN_LEGEND,
-  EXPENSE,
-  INCOME,
   LATEST_PRICE,
   priceOn,
   PAID_BY_LABEL,
@@ -338,6 +337,7 @@ function DirectionControl({
   slot: EditorSlotView
 }) {
   const { draft, onDraft } = props
+  const labels = directionLabels(props.view.type)
   return (
     <Field>
       <SegmentedControl
@@ -352,8 +352,8 @@ function DirectionControl({
         }}
       >
         <SegmentedControlIndicator />
-        <SegmentedControlItem value="out">{EXPENSE}</SegmentedControlItem>
-        <SegmentedControlItem value="in">{INCOME}</SegmentedControlItem>
+        <SegmentedControlItem value="out">{labels.out}</SegmentedControlItem>
+        <SegmentedControlItem value="in">{labels.in}</SegmentedControlItem>
       </SegmentedControl>
     </Field>
   )
@@ -375,7 +375,11 @@ function SideFieldSet({
             : GIVEN_LEGEND
           : slot.shape.label}
       </FieldLegend>
-      <QuantityRow props={props} slots={[slot]} label={UNITS_LABEL} />
+      <QuantityRow
+        props={props}
+        slots={[slot]}
+        label={slot.shape.amountKind === "cash" ? AMOUNT_LABEL : UNITS_LABEL}
+      />
       <AccountControl props={props} slots={[slot]} label={ACCOUNT_LABEL} />
     </FieldSet>
   )

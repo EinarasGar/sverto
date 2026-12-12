@@ -1,11 +1,12 @@
-use connectors::models::{ProviderInstrument, ProviderTransaction};
+use connectors::models::{ProviderCashKind, ProviderInstrument, ProviderTransaction};
 use uuid::Uuid;
 
 use crate::dtos::entry_dto::EntryDto;
 use crate::dtos::transaction_dto::{
-    AssetPurchaseMetadataDto, AssetSaleMetadataDto, CashDividendMetadataDto,
-    CashTransferInMetadataDto, CashTransferOutMetadataDto, RegularTransactionMetadataDto,
-    TransactionDto, TransactionTypeDto, TransactionVisibilityDto,
+    AccountFeesMetadataDto, AssetPurchaseMetadataDto, AssetSaleMetadataDto,
+    CashDividendMetadataDto, CashTransferInMetadataDto, CashTransferOutMetadataDto,
+    InterestMetadataDto, RegularTransactionMetadataDto, TransactionDto, TransactionTypeDto,
+    TransactionVisibilityDto,
 };
 use crate::dtos::validation_error_dto::BusinessValidationErrorDto;
 use crate::entities::connectors::bank_ingestion::BankRow;
@@ -145,25 +146,36 @@ impl ProviderTransactionImport {
                 })
             }
             (Some(_), None) => return Err("quantity without instrument identifier"),
-            (None, None) if tx.is_transfer => {
+            (None, None) => {
                 let entry = EntryDto::new(cash_asset_id, self.account_id, tx.amount);
-                if tx.amount.is_sign_negative() {
-                    TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
-                        entry,
-                        counterparty: None,
-                    })
-                } else {
-                    TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
-                        entry,
-                        counterparty: None,
-                    })
+                match tx.cash_kind {
+                    ProviderCashKind::Transfer if tx.amount.is_sign_negative() => {
+                        TransactionTypeDto::CashTransferOut(CashTransferOutMetadataDto {
+                            entry,
+                            counterparty: None,
+                        })
+                    }
+                    ProviderCashKind::Transfer => {
+                        TransactionTypeDto::CashTransferIn(CashTransferInMetadataDto {
+                            entry,
+                            counterparty: None,
+                        })
+                    }
+                    ProviderCashKind::Interest => {
+                        TransactionTypeDto::Interest(InterestMetadataDto { entry })
+                    }
+                    ProviderCashKind::Fee if tx.amount.is_sign_negative() => {
+                        TransactionTypeDto::AccountFees(AccountFeesMetadataDto { entry })
+                    }
+                    ProviderCashKind::Fee | ProviderCashKind::Other => {
+                        TransactionTypeDto::Regular(RegularTransactionMetadataDto {
+                            description: Some(tx.description.clone()),
+                            entry,
+                            category_id: IMPORT_CATEGORY_ID,
+                        })
+                    }
                 }
             }
-            (None, None) => TransactionTypeDto::Regular(RegularTransactionMetadataDto {
-                description: Some(tx.description.clone()),
-                entry: EntryDto::new(cash_asset_id, self.account_id, tx.amount),
-                category_id: IMPORT_CATEGORY_ID,
-            }),
         };
 
         Ok(TransactionDto {
@@ -199,7 +211,7 @@ mod tests {
                 counterparty_iban: None,
                 counterparty_name: None,
                 instrument: None,
-                is_transfer: false,
+                cash_kind: ProviderCashKind::Other,
             },
             Uuid::nil(),
             TransactionVisibilityDto::Default,

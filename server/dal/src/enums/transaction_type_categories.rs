@@ -15,6 +15,8 @@ pub enum DatabaseTransactionTypeCategories {
     AssetBalanceTransfer = 10,
     AccountFees = 11,
     CashBalanceTransfer = 12,
+    Interest = 13,
+    CurrencyExchange = 14,
 }
 
 impl DatabaseTransactionTypeCategories {

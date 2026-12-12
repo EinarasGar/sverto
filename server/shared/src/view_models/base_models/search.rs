@@ -164,6 +164,8 @@ pub enum TransactionTypeFilter {
     AssetBalanceTransfer,
     AccountFees,
     CashBalanceTransfer,
+    Interest,
+    CurrencyExchange,
 }
 
 #[cfg(feature = "backend")]
@@ -183,6 +185,8 @@ impl From<TransactionTypeFilter> for TransactionTypeFilterDto {
             TransactionTypeFilter::AssetBalanceTransfer => Self::AssetBalanceTransfer,
             TransactionTypeFilter::AccountFees => Self::AccountFees,
             TransactionTypeFilter::CashBalanceTransfer => Self::CashBalanceTransfer,
+            TransactionTypeFilter::Interest => Self::Interest,
+            TransactionTypeFilter::CurrencyExchange => Self::CurrencyExchange,
         }
     }
 }

@@ -28,6 +28,8 @@ pub enum TransactionTypeFilterDto {
     AssetBalanceTransfer,
     AccountFees,
     CashBalanceTransfer,
+    Interest,
+    CurrencyExchange,
 }
 
 impl From<TransactionTypeFilterDto> for DatabaseTransactionTypes {
@@ -46,6 +48,8 @@ impl From<TransactionTypeFilterDto> for DatabaseTransactionTypes {
             TransactionTypeFilterDto::AssetBalanceTransfer => Self::AssetBalanceTransfer,
             TransactionTypeFilterDto::AccountFees => Self::AccountFees,
             TransactionTypeFilterDto::CashBalanceTransfer => Self::CashBalanceTransfer,
+            TransactionTypeFilterDto::Interest => Self::Interest,
+            TransactionTypeFilterDto::CurrencyExchange => Self::CurrencyExchange,
         }
     }
 }

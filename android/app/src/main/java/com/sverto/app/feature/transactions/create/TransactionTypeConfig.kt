@@ -18,6 +18,8 @@ sealed interface EntryMode {
         val hasDescription: Boolean = false,
         val hasOriginAsset: Boolean = false,
         val isCash: Boolean = false,
+        val negativeLabel: String = "Expense",
+        val positiveLabel: String = "Income",
     ) : EntryMode
 
     data class Dual(
@@ -67,6 +69,18 @@ fun getTransactionTypeConfig(typeKey: String): TransactionTypeConfig =
                 apiType = "account_fees",
                 label = "Account Fees",
                 entryMode = EntryMode.Single(amountSign = AmountSign.NEGATIVE, isCash = true),
+            )
+        "interest" ->
+            TransactionTypeConfig(
+                apiType = "interest",
+                label = "Interest",
+                entryMode =
+                    EntryMode.Single(
+                        amountSign = AmountSign.ANY,
+                        isCash = true,
+                        negativeLabel = "Charged",
+                        positiveLabel = "Earned",
+                    ),
             )
         "cash_transfer_in" ->
             TransactionTypeConfig(
@@ -179,6 +193,23 @@ fun getTransactionTypeConfig(typeKey: String): TransactionTypeConfig =
                         secondaryJsonKey = "incoming_change",
                         secondarySign = AmountSign.POSITIVE,
                         secondaryAmountLabel = "Units arriving",
+                    ),
+            )
+        "currency_exchange" ->
+            TransactionTypeConfig(
+                apiType = "currency_exchange",
+                label = "Currency Exchange",
+                entryMode =
+                    EntryMode.Dual(
+                        primaryLabel = "Paying",
+                        primaryJsonKey = "outgoing_entry",
+                        primarySign = AmountSign.NEGATIVE,
+                        primaryAmountLabel = "Amount out",
+                        secondaryLabel = "Receiving",
+                        secondaryJsonKey = "incoming_entry",
+                        secondarySign = AmountSign.POSITIVE,
+                        secondaryAmountLabel = "Amount in",
+                        primaryIsCash = true,
                     ),
             )
         "cash_balance_transfer" ->
