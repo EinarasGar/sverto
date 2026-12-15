@@ -8,6 +8,7 @@ use uuid::Uuid;
 pub enum DecideHeldTransactionRequestViewModel {
     Same { transaction_id: Uuid },
     Different,
+    Discard,
 }
 
 #[cfg(feature = "backend")]
@@ -18,6 +19,7 @@ impl From<DecideHeldTransactionRequestViewModel> for HeldDecisionDto {
                 Self::Same { transaction_id }
             }
             DecideHeldTransactionRequestViewModel::Different => Self::Different,
+            DecideHeldTransactionRequestViewModel::Discard => Self::Discard,
         }
     }
 }

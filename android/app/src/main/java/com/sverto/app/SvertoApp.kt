@@ -3,9 +3,11 @@ package com.sverto.app
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
 import com.sverto.app.core.ai.CategorySuggester
+import com.sverto.app.core.notifications.PaymentCapture
 import com.sverto.app.core.update.AppUpdateController
 import com.sverto.app.core.update.UpdateChannelSelector
 import com.sverto.app.core.update.UpdatePreferences
@@ -49,6 +51,7 @@ class SvertoApp : Application() {
     private val connectivityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val categorySuggester by lazy { CategorySuggester(this) }
+    val paymentCapture by lazy { PaymentCapture(this) }
     val appUpdates by lazy { AppUpdateController(UpdateChannelSelector.select(this), UpdatePreferences(this)) }
 
     lateinit var appStore: AppStore
@@ -72,6 +75,7 @@ class SvertoApp : Application() {
             )
 
         registerConnectivityCallback()
+        ProcessLifecycleOwner.get().lifecycle.addObserver(paymentCapture)
     }
 
     fun ensureClerkInitialised() {

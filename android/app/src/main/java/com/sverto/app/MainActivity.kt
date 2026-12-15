@@ -33,6 +33,7 @@ import com.sverto.app.core.layout.LocalShellLayout
 import com.sverto.app.core.layout.NarrowPane
 import com.sverto.app.core.layout.NarrowPaneWidth
 import com.sverto.app.core.layout.currentShellLayout
+import com.sverto.app.core.notifications.PaymentCapture
 import com.sverto.app.core.theme.SvertoTheme
 import com.sverto.app.feature.onboarding.CURRENT_ONBOARDING_VERSION
 import com.sverto.app.feature.onboarding.OnboardingScreen
@@ -242,6 +243,7 @@ private fun SignedInGate(
         }
 
         appStore.onSignIn()
+        PaymentCapture.from(context).onAppOpened()
         val refreshedMe = withContext(Dispatchers.IO) { appStore.getCachedMe() }
         val startupState =
             if (refreshedMe != null) {

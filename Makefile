@@ -51,6 +51,10 @@ AVD_DIR = $(call avd_dir,$(AVD_NAME))
 avd_serial = $$(for s in $$($(ADB) devices 2>/dev/null | awk '/^emulator-/ {print $$1}'); do if [ "$$($(ADB) -s $$s emu avd name 2>/dev/null | head -n1 | tr -d '\r')" = "$(1)" ]; then echo $$s; break; fi; done)
 AVD_SERIAL = $(call avd_serial,$(AVD_NAME))
 PHYSICAL_SERIALS = $$($(ADB) devices 2>/dev/null | awk '$$2 == "device" && $$1 !~ /^emulator-/ {print $$1}')
+# Where android-run installs: this worktree's emulator, it plus every connected phone, or only the phones.
+# Plain `=` for the same reason as DEVICE.
+TARGET = emulator
+CHECK_TARGET = case "$(TARGET)" in emulator|emulator-and-phone|phone) ;; *) echo "$(RED)Error: TARGET must be emulator, emulator-and-phone or phone (got '$(TARGET)')$(NC)"; exit 1 ;; esac
 
 IOS_SIMULATOR_DEVICE_TYPE ?= iPhone 17 Pro
 IOS_SIM_NAME = $(IOS_SIMULATOR_NAME)$(DEVICE_SUFFIX)
@@ -421,13 +425,29 @@ android-emulator: ## Boot this worktree's AVD, creating it on first use. DEVICE=
 	echo "$(GREEN)$(AVD_NAME) ready on $$SERIAL$(NC)"
 
 .PHONY: android-run
-android-run: android-emulator ## Build, install, and launch the dev Android app on this worktree's emulator (boots it if needed; DEVICE=phone|fold|tablet)
-	@SERIAL="$(AVD_SERIAL)"; \
-	cd android && ANDROID_SERIAL="$$SERIAL" ./gradlew installDevDebug && \
-	$(ADB) -s "$$SERIAL" reverse tcp:$(SERVER_PORT) tcp:$(SERVER_PORT) >/dev/null && \
-	$(ADB) -s "$$SERIAL" reverse tcp:$(S3_PORT) tcp:$(S3_PORT) >/dev/null && \
-	echo "$(GREEN)Launching on $$SERIAL$(NC)" && \
-	$(ADB) -s "$$SERIAL" shell am start -n com.sverto.app.dev/com.sverto.app.MainActivity
+android-run: $(if $(filter phone,$(TARGET)),,android-emulator) ## Build, install, and launch the dev Android app. TARGET=emulator (default, this worktree's emulator, boots it if needed; DEVICE=phone|fold|tablet), emulator-and-phone (also every connected physical device) or phone (physical devices only)
+	@$(CHECK_TARGET); \
+	SERIALS=""; \
+	if [ "$(TARGET)" != phone ]; then SERIALS="$(AVD_SERIAL)"; fi; \
+	if [ "$(TARGET)" != emulator ]; then \
+		PHONES="$(PHYSICAL_SERIALS)"; \
+		test -n "$$PHONES" || { echo "$(RED)Error: no physical Android device connected (check adb devices)$(NC)"; exit 1; }; \
+		for p in $$PHONES; do SERIALS="$${SERIALS:+$$SERIALS,}$$p"; done; \
+	fi; \
+	(cd android && ANDROID_SERIAL="$$SERIALS" ./gradlew installDevDebug) && \
+	for s in $$(echo "$$SERIALS" | tr ',' ' '); do \
+		case "$$s" in emulator-*) ;; *) \
+			SAVED=$$($(ADB) -s "$$s" exec-out run-as com.sverto.app.dev cat files/datastore/server_preferences.preferences_pb 2>/dev/null | strings | awk 'prev == "active_server_url" {print; exit} {prev = $$0}'); \
+			if [ -n "$$SAVED" ] && [ "$$SAVED" != "http://localhost:$(SERVER_PORT)" ]; then \
+				echo "$(YELLOW)$$s was set up against $$SAVED (another worktree); clearing the dev app's data$(NC)"; \
+				$(ADB) -s "$$s" shell pm clear com.sverto.app.dev >/dev/null || exit 1; \
+			fi ;; \
+		esac; \
+		$(ADB) -s "$$s" reverse tcp:$(SERVER_PORT) tcp:$(SERVER_PORT) >/dev/null && \
+		$(ADB) -s "$$s" reverse tcp:$(S3_PORT) tcp:$(S3_PORT) >/dev/null && \
+		echo "$(GREEN)Launching on $$s$(NC)" && \
+		$(ADB) -s "$$s" shell am start -n com.sverto.app.dev/com.sverto.app.MainActivity || exit 1; \
+	done
 
 .PHONY: android-install-prod
 android-install-prod: android-emulator ## Build and install the prod Android app on this worktree's emulator (DEVICE=phone|fold|tablet) and any connected physical devices (points at api.sverto.com)

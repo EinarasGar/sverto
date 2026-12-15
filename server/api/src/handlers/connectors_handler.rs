@@ -49,6 +49,11 @@ use crate::{
         list_aspsps::{ListAspspsQuery, ListAspspsResponseViewModel},
         list_provider_account_transactions::ListProviderAccountTransactionsResponseViewModel,
         list_provider_accounts::ListProviderAccountsResponseViewModel,
+        notifications::{
+            CreateNotificationCapturesRequestViewModel,
+            CreateNotificationCapturesResponseViewModel, NotificationSettingsViewModel,
+            UpdateNotificationSettingsRequestViewModel,
+        },
         oauth::{
             CompleteOAuthSessionRequestViewModel, CompleteOAuthSessionResponseViewModel,
             CreateOAuthSessionRequestViewModel, CreateOAuthSessionResponseViewModel,
@@ -834,6 +839,116 @@ pub async fn ingest_transactions(
         }
         SyncOutcomeDto::Failed { error } => Err(ApiError::BadRequest(error)),
     }
+}
+
+/// Capture Payment Notifications
+///
+/// Records payments from notifications a device captured, through the user's one
+/// payment-notification connection (created on first use). Each item is either the
+/// notification's text, which the server reads with AI and does not keep, or a payment the
+/// device already read. Payments go to the account the reader picks (or the item's `account_id`)
+/// and are matched like rows of a bank feed, one feed per app and account.
+///
+/// Outcomes per item: `created` (new transaction), `attached` (recorded on a transaction already in
+/// the ledger), `held` (a possible duplicate, waiting in the held transactions for the user),
+/// `awaiting_approval` (held until the user adds or discards it, when payments are set to ask first),
+/// `already_seen` (this id was sent before), `ignored` (not a completed payment, or the amount
+/// isn't written in the text), `unrouted` (no account could be picked: re-send it as `parsed`
+/// with an `account_id`). A 200 means every item is settled, so the device can drop the texts.
+#[utoipa::path(
+    post,
+    path = "/api/users/{user_id}/connectors/notifications",
+    tag = "Connectors",
+    request_body = CreateNotificationCapturesRequestViewModel,
+    responses(
+        (status = 200, description = "Every item is settled.", body = CreateNotificationCapturesResponseViewModel),
+        (status = 403, description = "An item is text and AI features are off for the user."),
+        (status = 409, description = "The user hasn't chosen how payments from notifications are added."),
+        (status = 503, description = "The text could not be read right now; send the items again later."),
+        CreateResponses
+    ),
+    params(
+        ("user_id" = Uuid, Path, description = "Unique identifier of the user."),
+    ),
+    security(("auth_token" = []))
+)]
+#[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id))]
+pub async fn capture_notifications(
+    AuthenticatedUserId(user_id): AuthenticatedUserId,
+    ConnectorSyncServiceState(sync_service): ConnectorSyncServiceState,
+    ValidatedJson(body): ValidatedJson<CreateNotificationCapturesRequestViewModel>,
+) -> Result<Json<CreateNotificationCapturesResponseViewModel>, ApiError> {
+    body.validate()?;
+    let results = sync_service
+        .capture_notifications(user_id, body.items.into_iter().map(Into::into).collect())
+        .await
+        .map_err(ApiError::from_anyhow)?;
+
+    Ok(Json(CreateNotificationCapturesResponseViewModel {
+        results: results.into_iter().map(Into::into).collect(),
+    }))
+}
+
+/// Get Payment Notification Settings
+///
+/// How payments read from notifications are added. `write_mode` is `null` until the user chooses.
+#[utoipa::path(
+    get,
+    path = "/api/users/{user_id}/connectors/notifications/settings",
+    tag = "Connectors",
+    responses(
+        (status = 200, description = "The settings.", body = NotificationSettingsViewModel),
+        GetResponses
+    ),
+    params(
+        ("user_id" = Uuid, Path, description = "Unique identifier of the user."),
+    ),
+    security(("auth_token" = []))
+)]
+#[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id))]
+pub async fn get_notification_settings(
+    AuthenticatedUserId(user_id): AuthenticatedUserId,
+    ConnectorServiceState(connector_service): ConnectorServiceState,
+) -> Result<Json<NotificationSettingsViewModel>, ApiError> {
+    let write_mode = connector_service
+        .notification_write_mode(user_id)
+        .await
+        .map_err(ApiError::from_anyhow)?;
+    Ok(Json(NotificationSettingsViewModel {
+        write_mode: write_mode.map(Into::into),
+    }))
+}
+
+/// Update Payment Notification Settings
+///
+/// Sets how payments read from notifications are added, creating the user's payment-notification
+/// connection if needed. The change applies to payments that arrive from now on: payments already
+/// waiting for approval stay held, and transactions already added keep their review state.
+#[utoipa::path(
+    put,
+    path = "/api/users/{user_id}/connectors/notifications/settings",
+    tag = "Connectors",
+    request_body = UpdateNotificationSettingsRequestViewModel,
+    responses(
+        (status = 204, description = "Settings saved."),
+        UpdateResponses
+    ),
+    params(
+        ("user_id" = Uuid, Path, description = "Unique identifier of the user."),
+    ),
+    security(("auth_token" = []))
+)]
+#[tracing::instrument(level = "info", skip_all, fields(user_id = %user_id))]
+pub async fn update_notification_settings(
+    AuthenticatedUserId(user_id): AuthenticatedUserId,
+    ConnectorServiceState(connector_service): ConnectorServiceState,
+    ValidatedJson(body): ValidatedJson<UpdateNotificationSettingsRequestViewModel>,
+) -> Result<StatusCode, ApiError> {
+    connector_service
+        .set_notification_write_mode(user_id, body.write_mode.into())
+        .await
+        .map_err(ApiError::from_anyhow)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

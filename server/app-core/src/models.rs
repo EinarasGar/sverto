@@ -966,6 +966,7 @@ pub struct HeldTransaction {
     pub account_name: String,
     pub amount_display: String,
     pub candidates: Vec<TransactionCandidate>,
+    pub awaiting_approval: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -983,6 +984,7 @@ pub struct TransactionCandidate {
 pub enum HeldTransactionDecision {
     Same { transaction_id: String },
     Different,
+    Discard,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -1315,4 +1317,100 @@ pub struct ImportPendingRow {
     pub date: i64,
     pub description: Option<String>,
     pub amounts_display: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct NotificationCaptureInput {
+    pub id: String,
+    pub app_id: String,
+    pub app_name: String,
+    pub key: String,
+    pub posted_at: i64,
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum NotificationCaptureState {
+    Unread,
+    Read,
+    Done,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum NotificationCaptureOutcome {
+    Created,
+    Attached,
+    Held,
+    AwaitingApproval,
+    AlreadySeen,
+    Ignored,
+    Unrouted,
+    Rejected,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct NotificationCapture {
+    pub id: String,
+    pub app_id: String,
+    pub app_name: String,
+    pub posted_at: i64,
+    pub title: Option<String>,
+    pub text: Option<String>,
+    pub state: NotificationCaptureState,
+    pub outcome: Option<NotificationCaptureOutcome>,
+    pub transaction_id: Option<String>,
+    pub account_id: Option<String>,
+    pub amount: Option<f64>,
+    pub currency: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum OnDeviceNotificationReading {
+    Payment {
+        account_id: Option<String>,
+        amount: String,
+        currency: String,
+        description: String,
+        category_id: Option<i32>,
+    },
+    NotAPayment,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum NotificationUploadResult {
+    NothingToSend,
+    Uploaded { ledger_changed: bool },
+    NotSignedIn,
+    AiFeaturesDisabled,
+    RetryLater,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum NotificationWriteMode {
+    Trusted,
+    Ghost,
+    Ask,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum NotificationReadingMode {
+    Off,
+    Server,
+    OnDevice,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WatchedNotificationApp {
+    pub app_id: String,
+    pub app_name: String,
+    pub added_at: i64,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct NotificationCaptureSettings {
+    pub enabled: bool,
+    pub reading_mode: NotificationReadingMode,
+    pub watched_apps: Vec<WatchedNotificationApp>,
 }

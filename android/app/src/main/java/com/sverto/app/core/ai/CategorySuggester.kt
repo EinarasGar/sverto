@@ -5,9 +5,15 @@ import android.os.Build
 import android.util.Log
 import com.google.mlkit.common.MlKit
 import com.google.mlkit.genai.common.DownloadStatus
+import com.google.mlkit.genai.common.ExperimentalGenAiApi
 import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.GenAiException
+import com.google.mlkit.genai.prompt.Feature
+import com.google.mlkit.genai.prompt.GenerateContentRequest
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
+import com.google.mlkit.genai.prompt.TextPart
+import com.google.mlkit.genai.prompt.generateTypedContentRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -24,10 +30,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.sverto_core.CategoryItem
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.reflect.KClass
 
 private const val TAG = "CategorySuggester"
 private const val INFERENCE_TIMEOUT_MS = 10_000L
 private const val MIN_SDK_FOR_ML_KIT = 26
+private val UNREADABLE_STRUCTURED_OUTPUT =
+    setOf(
+        GenAiException.ErrorCode.STRUCTURED_OUTPUT_RESPONSE_ERROR,
+        GenAiException.ErrorCode.STRUCTURED_OUTPUT_MAX_TOKENS_ERROR,
+    )
 
 class CategorySuggester(
     context: Context,
@@ -37,12 +49,13 @@ class CategorySuggester(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _settings = MutableStateFlow(OnDeviceAiSettings())
     val settings: StateFlow<OnDeviceAiSettings> = _settings.asStateFlow()
+    private val _modelState = MutableStateFlow<OnDeviceModelState>(OnDeviceModelState.Unknown)
+    val modelState: StateFlow<OnDeviceModelState> = _modelState.asStateFlow()
 
     private var sessionScope: CoroutineScope? = null
     private var model: GenerativeModel? = null
     private var sdkInitialized = false
-    private var availability: Boolean? = null
-    private var downloadStarted = false
+    private var structuredOutput: Boolean? = null
 
     init {
         scope.launch {
@@ -53,6 +66,7 @@ class CategorySuggester(
                     OnDeviceAiSettings(
                         consent = if (enabled) OnDeviceAiConsent.ENABLED else OnDeviceAiConsent.DISABLED,
                     )
+                if (enabled) refreshModelState()
             } catch (e: CancellationException) {
                 throw e
             } catch (
@@ -106,8 +120,7 @@ class CategorySuggester(
         sessionScope = null
         val previousModel = model
         model = null
-        availability = null
-        downloadStarted = false
+        _modelState.value = OnDeviceModelState.Unknown
         try {
             previousModel?.close()
         } catch (
@@ -147,47 +160,97 @@ class CategorySuggester(
             }
         }
 
-    suspend fun isAvailable(): Boolean =
-        withModel { activeModel ->
-            availability ?: run {
-                val status = activeModel.checkStatus()
-                currentCoroutineContext().ensureActive()
-                when (status) {
-                    FeatureStatus.AVAILABLE -> true.also { availability = it }
-                    FeatureStatus.UNAVAILABLE -> false.also { availability = it }
-                    else -> false
-                }
+    suspend fun isAvailable(): Boolean = refreshModelState() == OnDeviceModelState.Ready
+
+    suspend fun refreshModelState(): OnDeviceModelState {
+        val known = _modelState.value
+        if (known == OnDeviceModelState.Ready || known == OnDeviceModelState.Unsupported) return known
+        val status = withModel { it.checkStatus() }
+        val state =
+            when (status) {
+                FeatureStatus.AVAILABLE -> OnDeviceModelState.Ready
+                FeatureStatus.UNAVAILABLE -> OnDeviceModelState.Unsupported
+                FeatureStatus.DOWNLOADING -> known as? OnDeviceModelState.Downloading ?: OnDeviceModelState.Downloading(0, 0)
+                FeatureStatus.DOWNLOADABLE ->
+                    if (known == OnDeviceModelState.DownloadFailed) known else OnDeviceModelState.NeedsDownload
+                else -> OnDeviceModelState.Unknown
             }
-        } ?: false
+        if (_modelState.value !is OnDeviceModelState.Downloading || state == OnDeviceModelState.Ready) _modelState.value = state
+        return state
+    }
+
+    fun downloadModel() {
+        val activeScope = sessionScope ?: return
+        if (_modelState.value is OnDeviceModelState.Downloading) return
+        _modelState.value = OnDeviceModelState.Downloading(0, 0)
+        activeScope.launch {
+            val completed =
+                withModel { activeModel ->
+                    var total = 0L
+                    activeModel.download().collect { status ->
+                        when (status) {
+                            is DownloadStatus.DownloadStarted -> {
+                                total = status.bytesToDownload
+                                _modelState.value = OnDeviceModelState.Downloading(0, total)
+                            }
+                            is DownloadStatus.DownloadProgress ->
+                                _modelState.value = OnDeviceModelState.Downloading(status.totalBytesDownloaded, total)
+                            is DownloadStatus.DownloadFailed -> throw status.e
+                            else -> {}
+                        }
+                    }
+                    true
+                }
+            _modelState.value = if (completed == true) OnDeviceModelState.Ready else OnDeviceModelState.DownloadFailed
+        }
+    }
 
     fun prefetch(callerScope: CoroutineScope) {
         callerScope.launch {
-            withModel { activeModel ->
-                when (activeModel.checkStatus()) {
-                    FeatureStatus.AVAILABLE -> {
-                        currentCoroutineContext().ensureActive()
-                        activeModel.warmup()
-                    }
-                    FeatureStatus.DOWNLOADABLE -> {
-                        currentCoroutineContext().ensureActive()
-                        if (!downloadStarted) {
-                            downloadStarted = true
-                            try {
-                                activeModel.download().collect { status ->
-                                    if (status is DownloadStatus.DownloadFailed) throw status.e
-                                }
-                            } catch (e: CancellationException) {
-                                if (model === activeModel) downloadStarted = false
-                                throw e
-                            } catch (
-                                @Suppress("TooGenericExceptionCaught") e: Exception,
-                            ) {
-                                if (model === activeModel) downloadStarted = false
-                                throw e
-                            }
-                        }
-                    }
-                    else -> {}
+            if (isAvailable()) withModel { it.warmup() }
+        }
+    }
+
+    suspend fun generateText(prompt: String): String? {
+        if (Build.VERSION.SDK_INT < MIN_SDK_FOR_ML_KIT) return null
+        return withModel { activeModel ->
+            withTimeoutOrNull(INFERENCE_TIMEOUT_MS) {
+                activeModel
+                    .generateContent(prompt)
+                    .candidates
+                    .firstOrNull()
+                    ?.text
+            }
+        }
+    }
+
+    @OptIn(ExperimentalGenAiApi::class)
+    suspend fun supportsStructuredOutput(): Boolean =
+        withModel { activeModel ->
+            structuredOutput
+                ?: activeModel.getAvailableFeatures().contains(Feature.STRUCTURED_OUTPUT).also { structuredOutput = it }
+        } ?: false
+
+    /** Null when the model gave no answer. */
+    @OptIn(ExperimentalGenAiApi::class)
+    suspend fun <T : Any> generateStructured(
+        prompt: String,
+        outputClass: KClass<T>,
+    ): StructuredReply<T>? {
+        if (Build.VERSION.SDK_INT < MIN_SDK_FOR_ML_KIT) return null
+        return withModel { activeModel ->
+            withTimeoutOrNull(INFERENCE_TIMEOUT_MS) {
+                try {
+                    activeModel
+                        .generateContent(
+                            generateTypedContentRequest(GenerateContentRequest.Builder(TextPart(prompt)).build(), outputClass),
+                        ).candidates
+                        .firstOrNull()
+                        ?.response
+                        ?.let { StructuredReply.Answer(it) }
+                        ?: StructuredReply.Unreadable
+                } catch (e: GenAiException) {
+                    if (e.errorCode in UNREADABLE_STRUCTURED_OUTPUT) StructuredReply.Unreadable else throw e
                 }
             }
         }

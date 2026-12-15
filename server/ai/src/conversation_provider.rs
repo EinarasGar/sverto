@@ -39,3 +39,27 @@ pub trait ConversationSource: Send + Sync {
         &self,
     ) -> impl std::future::Future<Output = Result<Option<Arc<Self::Conversation>>>> + Send;
 }
+
+pub(crate) struct NoHistory;
+
+impl ConversationProvider for NoHistory {
+    async fn read_history(&self) -> Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
+
+    async fn append_history(&self, _expected_len: u64, _bytes: &[u8]) -> Result<HistoryWrite> {
+        anyhow::bail!("this run keeps no history")
+    }
+
+    async fn fetch_attachments(&self, _file_ids: &[Uuid]) -> Result<Vec<Base64Attachment>> {
+        anyhow::bail!("this run has no files")
+    }
+
+    async fn record_turn_error(&self, _error: &AiError) -> Result<()> {
+        Ok(())
+    }
+
+    async fn clear_turn_error(&self) -> Result<()> {
+        Ok(())
+    }
+}

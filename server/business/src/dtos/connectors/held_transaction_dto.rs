@@ -19,6 +19,8 @@ pub struct HeldTransactionDto {
     pub date_transacted: OffsetDateTime,
     pub description: String,
     pub candidate_ids: Vec<Uuid>,
+    pub category_id: Option<i32>,
+    pub same_as_held_id: Option<Uuid>,
 }
 
 impl From<HeldTransactionRow> for HeldTransactionDto {
@@ -36,6 +38,8 @@ impl From<HeldTransactionRow> for HeldTransactionDto {
             date_transacted: row.date_transacted,
             description: row.description,
             candidate_ids: row.candidate_ids,
+            category_id: row.category_id,
+            same_as_held_id: row.same_as_held_id,
         }
     }
 }
@@ -49,6 +53,7 @@ pub struct HeldTransactionWithCandidatesDto {
 pub enum HeldDecisionDto {
     Same { transaction_id: Uuid },
     Different,
+    Discard,
 }
 
 #[derive(Debug, Clone)]

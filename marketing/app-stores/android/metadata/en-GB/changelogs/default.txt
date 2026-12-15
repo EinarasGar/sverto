@@ -1,8 +1,7 @@
-Hide or delete accounts, plus interest and currency exchanges.
+Turn your banking app's payment notifications into transactions.
 
-• Hide an account to keep it out of lists and pickers; it still counts in net worth
-• Settings → Accounts lists every account with a hide toggle
-• Delete an account for good, after a screen that shows what changes
-• Accounts you deleted before now show as hidden in Settings
-• The Portfolio filter lists empty and hidden accounts
-• New Interest and Currency Exchange types, also through Myra
+• Choose the apps, and Sverto adds each payment to the right account
+• Read them on Sverto's server, or on your phone with Google's on-device AI
+• Add payments automatically, mark them for review, or approve each one in To review
+• A payment reported by two apps, like Google Wallet and your bank, is recorded once
+• Download the on-device AI model from Settings

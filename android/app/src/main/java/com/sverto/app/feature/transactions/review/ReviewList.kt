@@ -39,10 +39,12 @@ import androidx.compose.ui.unit.dp
 import com.sverto.app.core.Money
 import com.sverto.app.core.icons.LucideIcon
 import com.sverto.app.core.ui.RowDivider
+import com.sverto.app.feature.connectors.CONNECTORS
 import com.sverto.app.feature.imports.review.importDate
 import com.sverto.app.feature.transactions.quickupload.QuickUploadStatus
 import com.sverto.app.feature.transactions.quickupload.QuickUploadUiItem
 import uniffi.sverto_core.HeldTransaction
+import uniffi.sverto_core.NotificationCapture
 import kotlin.math.roundToInt
 
 const val REVIEW_BAND_KEY = "review_band"
@@ -64,12 +66,19 @@ sealed interface ReviewItem {
     ) : ReviewItem {
         override val key get() = "held_${held.id}"
     }
+
+    data class Unrouted(
+        val capture: NotificationCapture,
+    ) : ReviewItem {
+        override val key get() = "unrouted_${capture.id}"
+    }
 }
 
 fun reviewItems(
     uploads: List<QuickUploadUiItem>,
     held: List<HeldTransaction>,
-): List<ReviewItem> = uploads.map(ReviewItem::Upload) + held.map(ReviewItem::Held)
+    unrouted: List<NotificationCapture>,
+): List<ReviewItem> = uploads.map(ReviewItem::Upload) + held.map(ReviewItem::Held) + unrouted.map(ReviewItem::Unrouted)
 
 fun LazyListScope.reviewBand(
     items: List<ReviewItem>,
@@ -146,7 +155,12 @@ private fun ReviewRow(
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceBright),
         leadingContent = {
             LucideIcon(
-                name = if (item is ReviewItem.Upload) "receipt" else "landmark",
+                name =
+                    when (item) {
+                        is ReviewItem.Upload -> "receipt"
+                        is ReviewItem.Held -> CONNECTORS.firstOrNull { it.kind == item.held.providerKind }?.icon ?: "landmark"
+                        is ReviewItem.Unrouted -> "bell-ring"
+                    },
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp),
             )
@@ -194,6 +208,7 @@ private fun ReviewItem.text(): RowText =
     when (this) {
         is ReviewItem.Upload -> item.text()
         is ReviewItem.Held -> held.text()
+        is ReviewItem.Unrouted -> capture.text()
     }
 
 private fun QuickUploadUiItem.text(): RowText =
@@ -219,15 +234,31 @@ private fun QuickUploadUiItem.readyDetail(): String? {
     return listOfNotNull(if (lines == 1) "1 item" else "$lines items", summary.category).joinToString(" · ")
 }
 
+private fun NotificationCapture.text(): RowText {
+    val amount = amount
+    val currency = currency
+    return RowText(
+        title = description?.takeIf { it.isNotBlank() } ?: appName,
+        detail = "$appName · Which account?",
+        amount = if (amount != null && currency != null) Money.format(amount, currency, signed = true) else null,
+    )
+}
+
 private fun HeldTransaction.text(): RowText {
     val detail =
-        when (candidates.size) {
-            0 -> "New · its match is gone"
-            1 -> candidates.first().let { "Same as ${it.description ?: "a transaction"}, ${importDate(it.date)}?" }
-            else -> "Already recorded? ${candidates.size} possible matches"
+        when {
+            awaitingApproval -> "$accountName · Add this payment?"
+            else -> candidateDetail()
         }
     return RowText(title = description, detail = detail, amount = amountDisplay)
 }
+
+private fun HeldTransaction.candidateDetail(): String =
+    when (candidates.size) {
+        0 -> "New · its match is gone"
+        1 -> candidates.first().let { "Same as ${it.description ?: "a transaction"}, ${importDate(it.date)}?" }
+        else -> "Already recorded? ${candidates.size} possible matches"
+    }
 
 private object WavyBottomShape : Shape {
     override fun createOutline(

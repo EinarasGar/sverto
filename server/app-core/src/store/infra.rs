@@ -301,6 +301,16 @@ impl SharedInfra {
     pub fn set_ai_features_enabled(&self, enabled: bool) {
         *self.ai_features_enabled.lock().unwrap() = Some(enabled);
         self.patch_cached_auth_me("ai_features_enabled", serde_json::json!(enabled));
+        if !enabled {
+            self.stop_server_notification_reading();
+        }
+    }
+
+    fn stop_server_notification_reading(&self) {
+        if let Err(error) = crate::store::notification_captures::stop_server_reading(&self.db_path)
+        {
+            tracing::warn!(error = ?error, "could not turn off server reading of payment notifications");
+        }
     }
 
     pub fn apply_auth_me(&self, auth_me: &AuthMe) {
@@ -313,6 +323,9 @@ impl SharedInfra {
             .map(|asset| asset.ticker.clone());
         *self.onboarding_version.lock().unwrap() = Some(auth_me.onboarding_version);
         *self.ai_features_enabled.lock().unwrap() = Some(auth_me.ai_features_enabled);
+        if !auth_me.ai_features_enabled {
+            self.stop_server_notification_reading();
+        }
     }
 
     pub fn update_cached_auth_me_default_asset(&self, asset_id: i32, ticker: &str) {

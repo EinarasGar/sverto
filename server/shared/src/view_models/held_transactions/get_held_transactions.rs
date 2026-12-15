@@ -20,6 +20,8 @@ pub struct IdentifiableHeldTransactionViewModel {
     #[serde(flatten)]
     pub entry: TransactionEntry,
     pub candidates: Vec<TransactionWithId>,
+    /// A payment held until the user adds or discards it, not a possible duplicate.
+    pub awaiting_approval: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -38,6 +40,7 @@ impl From<HeldTransactionWithCandidatesDto> for IdentifiableHeldTransactionViewM
             date: held.date_transacted,
             description: held.description,
             entry: EntryDto::new(held.asset_id, held.account_id, held.quantity).into(),
+            awaiting_approval: held.candidate_ids.is_empty(),
             candidates: dto.candidates.into_iter().map(Into::into).collect(),
         }
     }

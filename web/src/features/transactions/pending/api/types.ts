@@ -38,6 +38,7 @@ export interface HeldTransaction {
   readonly description: string
   readonly amount: NativeAmount
   readonly candidates: readonly HeldCandidate[]
+  readonly awaitingApproval: boolean
 }
 
 export interface HeldCandidate {

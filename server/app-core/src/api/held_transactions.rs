@@ -76,6 +76,7 @@ pub fn extract_held_transactions(body: &str) -> Result<Vec<HeldTransaction>, Str
                     false,
                 ),
                 candidates,
+                awaiting_approval: held.awaiting_approval,
             })
         })
         .collect()
@@ -91,6 +92,7 @@ pub fn decision_body(decision: HeldTransactionDecision) -> Result<String, String
             }
         }
         HeldTransactionDecision::Different => DecideHeldTransactionRequestViewModel::Different,
+        HeldTransactionDecision::Discard => DecideHeldTransactionRequestViewModel::Discard,
     };
     serde_json::to_string(&request).map_err(|e| e.to_string())
 }

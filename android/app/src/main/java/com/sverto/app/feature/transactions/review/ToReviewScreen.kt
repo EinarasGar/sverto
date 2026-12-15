@@ -24,10 +24,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sverto.app.core.notifications.PaymentCapture
 import com.sverto.app.feature.transactions.held.HeldTransactionsViewModel
 import com.sverto.app.feature.transactions.quickupload.QuickUploadStatus
 import com.sverto.app.feature.transactions.quickupload.QuickUploadUiItem
@@ -45,7 +47,12 @@ fun ToReviewScreen(
     modifier: Modifier = Modifier,
 ) {
     val heldState by heldTransactionsViewModel.state.collectAsStateWithLifecycle()
-    val items = remember(quickUploadItems, heldState.items) { reviewItems(quickUploadItems, heldState.items) }
+    val context = LocalContext.current
+    val captureState by remember(context) { PaymentCapture.from(context).state }.collectAsStateWithLifecycle()
+    val items =
+        remember(quickUploadItems, heldState.items, captureState.needsAccount) {
+            reviewItems(quickUploadItems, heldState.items, captureState.needsAccount)
+        }
     var sheetItem by remember { mutableStateOf<ReviewItem?>(null) }
     val haptics = LocalHapticFeedback.current
 

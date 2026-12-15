@@ -26,12 +26,34 @@ use crate::entities::transactions::transaction::Transaction;
 use crate::entities::transactions::transaction_types::create_transaction_from_dto;
 
 const MAX_DAYS_BETWEEN_TRANSFER_LEGS: i64 = 3;
+const MAX_MINUTES_BETWEEN_REPORTS_OF_ONE_PAYMENT: i64 = 10;
 
 pub(crate) fn synced_visibility(write_mode: &str) -> TransactionVisibilityDto {
     match write_mode {
         "trusted" => TransactionVisibilityDto::Default,
         _ => TransactionVisibilityDto::Ghost,
     }
+}
+
+fn same_payment_waiting(
+    row: &BankRow,
+    waiting: &[HeldTransactionDto],
+    taken: &HashSet<(Uuid, Uuid)>,
+) -> Option<Uuid> {
+    waiting
+        .iter()
+        .filter(|held| {
+            held.same_as_held_id.is_none()
+                && held.binding_id != row.binding_id
+                && held.account_id == row.account_id
+                && held.asset_id == row.asset_id
+                && held.quantity == row.quantity
+                && !taken.contains(&(held.id, row.binding_id))
+        })
+        .map(|held| (held.id, (held.date_transacted - row.date_transacted).abs()))
+        .filter(|(_, gap)| *gap <= Duration::minutes(MAX_MINUTES_BETWEEN_REPORTS_OF_ONE_PAYMENT))
+        .min_by_key(|(_, gap)| *gap)
+        .map(|(held_id, _)| held_id)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +67,7 @@ pub(crate) struct BankRow {
     pub date_transacted: OffsetDateTime,
     pub description: String,
     pub counterparty_iban: Option<String>,
+    pub category_id: Option<i32>,
 }
 
 impl From<&HeldTransactionDto> for BankRow {
@@ -59,6 +82,7 @@ impl From<&HeldTransactionDto> for BankRow {
             date_transacted: held.date_transacted,
             description: held.description.clone(),
             counterparty_iban: None,
+            category_id: held.category_id,
         }
     }
 }
@@ -99,9 +123,17 @@ impl BankRow {
     }
 
     pub fn link(&self, transaction_id: Uuid) -> AddConnectorTransactionModel {
+        self.record(Some(transaction_id))
+    }
+
+    pub fn discarded(&self) -> AddConnectorTransactionModel {
+        self.record(None)
+    }
+
+    fn record(&self, transaction_id: Option<Uuid>) -> AddConnectorTransactionModel {
         AddConnectorTransactionModel {
             binding_id: self.binding_id,
-            transaction_id: Some(transaction_id),
+            transaction_id,
             external_id: self.external_id.clone(),
             external_hash: self.external_hash.clone(),
         }
@@ -118,6 +150,8 @@ impl BankRow {
             date_transacted: self.date_transacted,
             description: self.description.clone(),
             candidate_ids,
+            category_id: self.category_id,
+            same_as_held_id: None,
         }
     }
 
@@ -135,7 +169,7 @@ impl BankRow {
                 transaction_type: TransactionTypeDto::Regular(RegularTransactionMetadataDto {
                     description: Some(self.description.clone()),
                     entry: EntryDto::new(self.asset_id, self.account_id, self.quantity),
-                    category_id: IMPORT_CATEGORY_ID,
+                    category_id: self.category_id.unwrap_or(IMPORT_CATEGORY_ID),
                 }),
             },
             user_id,
@@ -344,6 +378,23 @@ impl BankIngestion {
 }
 
 impl BankIngestionWrites {
+    pub fn hold_new(&mut self, user_id: Uuid, waiting: &[HeldTransactionDto]) {
+        let mut taken: HashSet<(Uuid, Uuid)> = waiting
+            .iter()
+            .filter_map(|held| Some((held.same_as_held_id?, held.binding_id)))
+            .collect();
+        for (row, _) in std::mem::take(&mut self.rows) {
+            let same_as = same_payment_waiting(&row, waiting, &taken);
+            if let Some(held_id) = same_as {
+                taken.insert((held_id, row.binding_id));
+            }
+            self.held.push(AddHeldTransactionModel {
+                same_as_held_id: same_as,
+                ..row.held(user_id, Vec::new())
+            });
+        }
+    }
+
     pub fn attached(&self) -> usize {
         self.links.len()
     }
@@ -506,6 +557,7 @@ mod tests {
             date_transacted: datetime!(2026-11-18 0:00 UTC),
             description: format!("Bank {external_id}"),
             counterparty_iban: None,
+            category_id: None,
         }
     }
 
@@ -862,5 +914,68 @@ mod tests {
             .map(|(row, _)| row.external_id.as_str())
             .collect();
         assert_eq!(unpaired, vec!["first", "second"]);
+    }
+
+    fn waiting(id: u128, minute: u8, same_as: Option<u128>) -> HeldTransactionDto {
+        HeldTransactionDto {
+            id: Uuid::from_u128(id),
+            binding_id: Uuid::from_u128(if same_as.is_some() { 3 } else { 2 }),
+            account_id: account(),
+            write_mode: "trusted".to_string(),
+            provider_kind: "notifications".to_string(),
+            external_id: format!("wallet-{id}"),
+            external_hash: String::new(),
+            asset_id: EUR,
+            quantity: dec!(-3),
+            date_transacted: datetime!(2026-11-18 0:00 UTC)
+                .replace_minute(minute)
+                .unwrap(),
+            description: "Coffee".to_string(),
+            candidate_ids: Vec::new(),
+            category_id: None,
+            same_as_held_id: same_as.map(Uuid::from_u128),
+        }
+    }
+
+    #[test]
+    fn each_report_of_a_waiting_payment_from_another_app_joins_it_once() {
+        let mut writes = new_rows(vec![
+            BankRow {
+                date_transacted: datetime!(2026-11-18 0:01 UTC),
+                ..row("bank-1", dec!(-3))
+            },
+            BankRow {
+                date_transacted: datetime!(2026-11-18 0:01 UTC),
+                ..row("bank-2", dec!(-3))
+            },
+            BankRow {
+                date_transacted: datetime!(2026-11-18 0:06 UTC),
+                ..row("bank-3", dec!(-3))
+            },
+        ]);
+        writes.hold_new(
+            Uuid::nil(),
+            &[
+                waiting(20, 0, None),
+                waiting(21, 5, None),
+                waiting(22, 6, None),
+                waiting(30, 6, Some(22)),
+            ],
+        );
+
+        let same_as: Vec<Option<Uuid>> = writes
+            .held
+            .iter()
+            .map(|held| held.same_as_held_id)
+            .collect();
+        assert_eq!(
+            same_as,
+            vec![
+                Some(Uuid::from_u128(20)),
+                Some(Uuid::from_u128(21)),
+                Some(Uuid::from_u128(22))
+            ]
+        );
+        assert!(writes.held.iter().all(|held| held.candidate_ids.is_empty()));
     }
 }

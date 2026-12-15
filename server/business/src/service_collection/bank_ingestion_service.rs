@@ -80,6 +80,21 @@ impl BankIngestionService {
             .collect())
     }
 
+    pub(crate) async fn awaiting_approval(
+        &self,
+        user_id: Uuid,
+    ) -> anyhow::Result<Vec<HeldTransactionDto>> {
+        Ok(self
+            .db
+            .fetch_all::<HeldTransactionRow>(connector_queries::get_held_transactions(
+                GetHeldTransactionsParams::awaiting_approval(user_id),
+            ))
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
     pub(crate) async fn pair_transfers(
         &self,
@@ -207,7 +222,8 @@ impl BankIngestionService {
             ))
             .await?
             .into_iter()
-            .map(Into::into)
+            .map(HeldTransactionDto::from)
+            .filter(|held| held.same_as_held_id.is_none())
             .collect();
         let candidate_ids: Vec<Uuid> = held
             .iter()
@@ -259,17 +275,29 @@ impl BankIngestionService {
         held_id: Uuid,
         decision: HeldDecisionDto,
     ) -> anyhow::Result<()> {
-        let held: HeldTransactionDto = self
+        let (held, companions): (Vec<HeldTransactionDto>, Vec<HeldTransactionDto>) = self
             .db
-            .fetch_optional::<HeldTransactionRow>(connector_queries::get_held_transactions(
-                GetHeldTransactionsParams::by_id(user_id, held_id),
+            .fetch_all::<HeldTransactionRow>(connector_queries::get_held_transactions(
+                GetHeldTransactionsParams::with_companions(user_id, held_id),
             ))
             .await?
+            .into_iter()
+            .map(HeldTransactionDto::from)
+            .partition(|row| row.id == held_id);
+        let held = held
+            .into_iter()
+            .next()
             .ok_or_else(|| BusinessNotFoundError {
                 message: "Held transaction not found.".to_string(),
-            })?
-            .into();
-        let row = BankRow::from(&held);
+            })?;
+        let companions: Vec<BankRow> = companions.iter().map(BankRow::from).collect();
+        let row = BankRow {
+            category_id: held
+                .category_id
+                .or_else(|| companions.iter().find_map(|row| row.category_id)),
+            ..BankRow::from(&held)
+        };
+        let rows = || std::iter::once(&row).chain(&companions);
         if let HeldDecisionDto::Same { transaction_id } = decision {
             if !held.candidate_ids.contains(&transaction_id) {
                 return Err(BusinessValidationErrorDto {
@@ -336,12 +364,15 @@ impl BankIngestionService {
                     }
                 }
                 self.db
-                    .execute(connector_queries::insert_connector_transactions(&[
-                        row.link(transaction_id)
-                    ]))
+                    .execute(connector_queries::insert_connector_transactions(
+                        &rows().map(|row| row.link(transaction_id)).collect_vec(),
+                    ))
                     .await?;
                 self.ledger_matching
-                    .record_sources(user_id, vec![row.source(transaction_id)])
+                    .record_sources(
+                        user_id,
+                        rows().map(|row| row.source(transaction_id)).collect(),
+                    )
                     .await?;
                 Vec::new()
             }
@@ -354,10 +385,35 @@ impl BankIngestionService {
                 let transaction_id = transactions[0]
                     .get_transaction_id()
                     .context("an inserted transaction has its id")?;
+                if !companions.is_empty() {
+                    self.db
+                        .execute(connector_queries::insert_connector_transactions(
+                            &companions
+                                .iter()
+                                .map(|row| row.link(transaction_id))
+                                .collect_vec(),
+                        ))
+                        .await?;
+                }
                 self.ledger_matching
-                    .record_sources(user_id, vec![row.source(transaction_id)])
+                    .record_sources(
+                        user_id,
+                        rows().map(|row| row.source(transaction_id)).collect(),
+                    )
                     .await?;
-                vec![transaction_id]
+                if row.category_id.is_some() {
+                    Vec::new()
+                } else {
+                    vec![transaction_id]
+                }
+            }
+            HeldDecisionDto::Discard => {
+                self.db
+                    .execute(connector_queries::insert_connector_transactions(
+                        &rows().map(BankRow::discarded).collect_vec(),
+                    ))
+                    .await?;
+                Vec::new()
             }
         };
         self.db.commit_transaction().await?;

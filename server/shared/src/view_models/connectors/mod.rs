@@ -8,6 +8,7 @@ pub mod ingest;
 pub mod list_aspsps;
 pub mod list_provider_account_transactions;
 pub mod list_provider_accounts;
+pub mod notifications;
 pub mod oauth;
 pub mod sync_binding;
 pub mod sync_checkpoint;

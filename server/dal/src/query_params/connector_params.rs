@@ -120,7 +120,8 @@ pub struct GetHeldTransactionsParams {
 #[derive(Debug)]
 pub enum GetHeldTransactionsParamsSearchType {
     All,
-    ById(Uuid),
+    WithCompanions(Uuid),
+    AwaitingApproval,
     ByExternalIds {
         binding_id: Uuid,
         external_ids: Vec<String>,
@@ -134,10 +135,16 @@ impl GetHeldTransactionsParams {
             search_type: GetHeldTransactionsParamsSearchType::All,
         }
     }
-    pub fn by_id(user_id: Uuid, id: Uuid) -> Self {
+    pub fn with_companions(user_id: Uuid, id: Uuid) -> Self {
         Self {
             user_id,
-            search_type: GetHeldTransactionsParamsSearchType::ById(id),
+            search_type: GetHeldTransactionsParamsSearchType::WithCompanions(id),
+        }
+    }
+    pub fn awaiting_approval(user_id: Uuid) -> Self {
+        Self {
+            user_id,
+            search_type: GetHeldTransactionsParamsSearchType::AwaitingApproval,
         }
     }
     pub fn by_external_ids(user_id: Uuid, binding_id: Uuid, external_ids: Vec<String>) -> Self {
@@ -181,7 +188,7 @@ impl DeleteHeldTransactionsParams {
 #[derive(Debug)]
 pub enum GetConnectorTransactionsParams {
     ByExternalIds {
-        binding_id: Uuid,
+        binding_ids: Vec<Uuid>,
         external_ids: Vec<String>,
     },
     ByTransactionIds {
@@ -192,8 +199,11 @@ pub enum GetConnectorTransactionsParams {
 
 impl GetConnectorTransactionsParams {
     pub fn by_external_ids(binding_id: Uuid, external_ids: Vec<String>) -> Self {
+        Self::by_external_ids_in(vec![binding_id], external_ids)
+    }
+    pub fn by_external_ids_in(binding_ids: Vec<Uuid>, external_ids: Vec<String>) -> Self {
         Self::ByExternalIds {
-            binding_id,
+            binding_ids,
             external_ids,
         }
     }

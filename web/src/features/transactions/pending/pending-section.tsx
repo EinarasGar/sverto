@@ -46,7 +46,9 @@ function itemDateText(item: PendingItem): string {
 
 function itemKind(item: PendingItem): string {
   if (item.kind === "held")
-    return `Possible duplicate from ${item.held.providerName}`
+    return item.held.awaitingApproval
+      ? `Add this payment from ${item.held.providerName}?`
+      : `Possible duplicate from ${item.held.providerName}`
   return `Receipt, ${countOf(item.receipt.lines.length, "line")}`
 }
 

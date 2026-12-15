@@ -29,7 +29,7 @@ struct HeldTransactionsViewModelTests {
     }
 
     private static func held(_ id: String) -> HeldTransaction {
-        HeldTransaction(id: id, providerKind: "enablebanking", date: 0, description: "Coffee \(id)", accountId: "a", accountName: "Current", amountDisplay: "-€3.50", candidates: [])
+        HeldTransaction(id: id, providerKind: "enablebanking", date: 0, description: "Coffee \(id)", accountId: "a", accountName: "Current", amountDisplay: "-€3.50", candidates: [], awaitingApproval: false)
     }
 }
 

@@ -40,4 +40,13 @@ val CONNECTORS =
                     "Sverto imports balances and transaction history, and keeps them up to date. " +
                     "You authorise access at your bank; Sverto never sees your bank login.",
         ),
+        ConnectorInfo(
+            kind = "notifications",
+            name = "Payment notifications",
+            icon = "bell-ring",
+            tagline = "Payments from banking app alerts",
+            description =
+                "Adds card payments and transfers as they happen, read from the notifications of the " +
+                    "banking apps you choose on this phone.",
+        ),
     )

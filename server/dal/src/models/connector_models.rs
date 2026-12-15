@@ -12,6 +12,7 @@ pub struct ConnectorConnectionRow {
     pub provider_key_id: Option<String>,
     pub status: String,
     pub consent_expires_at: Option<OffsetDateTime>,
+    pub write_mode: Option<String>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
@@ -43,6 +44,7 @@ pub struct ConnectorBindingRow {
 pub struct InsertedConnectorBindingRow {
     pub id: Uuid,
     pub provider_account_id: Uuid,
+    pub sverto_account_id: Uuid,
 }
 
 #[derive(sqlx::FromRow, Debug)]
@@ -74,6 +76,7 @@ pub struct AddConnectorConnectionModel {
     pub provider_key_id: Option<String>,
     pub status: String,
     pub consent_expires_at: Option<OffsetDateTime>,
+    pub write_mode: Option<String>,
 }
 
 #[derive(Debug)]
@@ -144,6 +147,8 @@ pub struct AddHeldTransactionModel {
     pub date_transacted: OffsetDateTime,
     pub description: String,
     pub candidate_ids: Vec<Uuid>,
+    pub category_id: Option<i32>,
+    pub same_as_held_id: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow, Debug)]
@@ -160,6 +165,8 @@ pub struct HeldTransactionRow {
     pub date_transacted: OffsetDateTime,
     pub description: String,
     pub candidate_ids: Vec<Uuid>,
+    pub category_id: Option<i32>,
+    pub same_as_held_id: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow, Debug)]

@@ -107,6 +107,8 @@ import com.sverto.app.feature.connectors.ConnectTrueLayerScreen
 import com.sverto.app.feature.connectors.ConnectionDetailScreen
 import com.sverto.app.feature.connectors.ConnectorDetailScreen
 import com.sverto.app.feature.connectors.ConnectorsScreen
+import com.sverto.app.feature.connectors.NOTIFICATIONS_PROVIDER
+import com.sverto.app.feature.connectors.PaymentNotificationsScreen
 import com.sverto.app.feature.connectors.ProviderAccountDetailScreen
 import com.sverto.app.feature.imports.ImportItemsScreen
 import com.sverto.app.feature.imports.ImportSessionScreen
@@ -173,6 +175,7 @@ private const val CUSTOM_ASSETS_ROUTE = "customAssets"
 private const val CONNECTORS_ROUTE = "connectors"
 private const val CONNECTOR_DETAIL_ROUTE = "connectorDetail/{providerKind}"
 private const val CONNECTION_DETAIL_ROUTE = "connectionDetail/{connectionId}"
+private const val PAYMENT_NOTIFICATIONS_ROUTE = "paymentNotifications"
 private const val CONNECT_TRUELAYER_ROUTE = "connectTrueLayer?code={code}&state={state}&error={error}"
 private const val CONNECT_TRADING212_ROUTE = "connectTrading212"
 private const val CONNECT_ENABLEBANKING_ROUTE =
@@ -1515,7 +1518,17 @@ private fun MainNavGraph(
         slideComposable(CONNECTORS_ROUTE, slideSpec) {
             ConnectorsScreen(
                 onBack = { navController.popBackStack() },
-                onConnectorClick = { kind -> navController.navigate("connectorDetail/$kind") },
+                onConnectorClick = { kind ->
+                    navController.navigate(
+                        if (kind == NOTIFICATIONS_PROVIDER) PAYMENT_NOTIFICATIONS_ROUTE else "connectorDetail/$kind",
+                    )
+                },
+            )
+        }
+        slideComposable(PAYMENT_NOTIFICATIONS_ROUTE, slideSpec) {
+            PaymentNotificationsScreen(
+                aiFeaturesGate = aiFeaturesGate,
+                onBack = { navController.popBackStack() },
             )
         }
         slideComposable(

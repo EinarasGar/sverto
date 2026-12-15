@@ -43,6 +43,7 @@ function toHeldTransactions(
       date: new Date(held.date),
       description: held.description,
       amount: nativeAmount(held.amount, asset),
+      awaitingApproval: held.awaiting_approval,
       candidates: held.candidates.map((candidate) => {
         const row = toTransactionRow(
           candidate as RequiredIdentifiableTransaction,

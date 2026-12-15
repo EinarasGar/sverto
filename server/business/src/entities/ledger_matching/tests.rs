@@ -1208,3 +1208,23 @@ fn a_purchase_typed_item_by_item_is_asked_about_as_its_parts() {
         assert_ne!(vec!["parts"], verbs, "{bank}");
     }
 }
+
+#[test]
+fn two_feeds_reporting_two_same_payments_link_one_row_each() {
+    let mut rows = Rows::new();
+    let wallet = |rows: &mut Rows| {
+        rows.row(
+            SourceKindDto::Connector,
+            "connector:wallet",
+            2,
+            Some(ACCOUNT),
+        )
+    };
+    let batches = vec![
+        vec![wallet(&mut rows)],
+        vec![rows.connector(2)],
+        vec![wallet(&mut rows)],
+        vec![rows.connector(2)],
+    ];
+    assert_eq!(vec!["new", "same", "new", "same"], replay(batches));
+}

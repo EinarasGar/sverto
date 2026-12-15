@@ -93,6 +93,9 @@ private fun OnDeviceAiSettingRow(categorySuggester: CategorySuggester) {
         errorMessage = settings.errorMessage,
         onCheckedChange = { checked -> if (checked) controller.turnOn() else controller.turnOff() },
     )
+    if (settings.consent == OnDeviceAiConsent.ENABLED) {
+        OnDeviceModelStatus(categorySuggester, containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    }
 
     if (consentVisible) {
         OnDeviceAiConsentDialog(

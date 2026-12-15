@@ -25,8 +25,9 @@ use crate::dtos::conflict_error_dto::BusinessConflictError;
 use crate::dtos::connectors::{
     BeginOauthOptionsDto, BindingStatusDto, BindingUpdateStatusDto, BindingWriteModeDto,
     ConnectionStatusDto, ConnectorBindingDto, ConnectorConnectionDto, ConnectorImportFromDto,
-    CredentialModeDto, HistoryStartDto, OAuthSessionStartDto, OAuthSessionStateDto,
-    ProviderAccountDto, ProviderAccountHistoryDto, ProviderAccountTransactionDto,
+    CredentialModeDto, HistoryStartDto, NotificationWriteModeDto, OAuthSessionStartDto,
+    OAuthSessionStateDto, ProviderAccountDto, ProviderAccountHistoryDto,
+    ProviderAccountTransactionDto,
 };
 use crate::dtos::not_found_error_dto::BusinessNotFoundError;
 use crate::entities::connectors::bank_account_history;
@@ -83,6 +84,109 @@ impl ConnectorService {
         provider_key_id: Option<String>,
         credential_bytes: Option<String>,
     ) -> anyhow::Result<Uuid> {
+        if provider_kind == ProviderKind::Notifications.as_str() {
+            return Err(BusinessBadRequestError {
+                message: "This provider can't be connected here.".to_string(),
+            }
+            .into());
+        }
+        self.insert_connection(
+            user_id,
+            provider_kind,
+            credential_mode,
+            provider_key_id,
+            credential_bytes,
+            None,
+        )
+        .await
+    }
+
+    async fn active_notification_connection(
+        &self,
+        user_id: Uuid,
+    ) -> anyhow::Result<Option<ConnectorConnectionDto>> {
+        let kind = ProviderKind::Notifications.as_str();
+        Ok(self
+            .list_connections(user_id)
+            .await?
+            .into_iter()
+            .find(|connection| {
+                connection.provider_kind == kind && connection.status == ConnectionStatusDto::Active
+            }))
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn notification_write_mode(
+        &self,
+        user_id: Uuid,
+    ) -> anyhow::Result<Option<NotificationWriteModeDto>> {
+        Ok(self
+            .active_notification_connection(user_id)
+            .await?
+            .and_then(|connection| connection.write_mode))
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub async fn set_notification_write_mode(
+        &self,
+        user_id: Uuid,
+        write_mode: NotificationWriteModeDto,
+    ) -> anyhow::Result<()> {
+        let Some(connection) = self.active_notification_connection(user_id).await? else {
+            self.insert_connection(
+                user_id,
+                ProviderKind::Notifications.as_str().to_string(),
+                CredentialModeDto::ClientSupplied,
+                None,
+                None,
+                Some(write_mode),
+            )
+            .await?;
+            return Ok(());
+        };
+        self.db.start_transaction().await?;
+        self.db
+            .execute(connector_queries::update_connector_connection_write_mode(
+                user_id,
+                connection.id,
+                write_mode.as_str().to_string(),
+            ))
+            .await?;
+        self.db
+            .execute(connector_queries::update_connection_bindings_write_mode(
+                user_id,
+                connection.id,
+                write_mode.binding_write_mode().as_str().to_string(),
+            ))
+            .await?;
+        self.db.commit_transaction().await?;
+        Ok(())
+    }
+
+    pub(crate) async fn notification_connection(
+        &self,
+        user_id: Uuid,
+    ) -> anyhow::Result<(Uuid, NotificationWriteModeDto)> {
+        self.active_notification_connection(user_id)
+            .await?
+            .and_then(|connection| Some((connection.id, connection.write_mode?)))
+            .ok_or_else(|| {
+                BusinessConflictError {
+                    message: "Choose how payments from notifications are added first.".to_string(),
+                }
+                .into()
+            })
+    }
+
+    async fn insert_connection(
+        &self,
+        user_id: Uuid,
+        provider_kind: String,
+        credential_mode: CredentialModeDto,
+        provider_key_id: Option<String>,
+        credential_bytes: Option<String>,
+        write_mode: Option<NotificationWriteModeDto>,
+    ) -> anyhow::Result<Uuid> {
         let provider_id_query =
             connector_queries::get_connector_provider_id_by_kind(provider_kind.clone());
         let provider_id: Uuid = self
@@ -98,6 +202,7 @@ impl ConnectorService {
             provider_key_id,
             status: ConnectionStatusDto::Active.as_str().to_string(),
             consent_expires_at: None,
+            write_mode: write_mode.map(|mode| mode.as_str().to_string()),
         };
 
         let query = connector_queries::insert_connector_connection(model);

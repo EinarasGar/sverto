@@ -15,6 +15,7 @@ pub mod exports;
 pub mod files;
 pub mod imports;
 pub mod infra;
+pub mod notification_captures;
 pub mod onboarding;
 pub mod portfolio;
 pub mod properties;
@@ -1851,6 +1852,140 @@ impl AppStore {
         .await
     }
 
+    // ── Payment notifications ─────────────────────────────────────────────
+
+    pub fn has_user(&self) -> bool {
+        self.infra.user_id().is_some()
+    }
+
+    pub fn capture_notification(&self, input: crate::models::NotificationCaptureInput) -> bool {
+        notification_captures::logged(
+            notification_captures::capture(&self.infra.db_path, input),
+            false,
+        )
+    }
+
+    pub fn notification_removed(&self, key: String) {
+        notification_captures::logged(
+            notification_captures::notification_removed(&self.infra.db_path, &key),
+            (),
+        );
+    }
+
+    pub fn retain_active_notification_keys(&self, keys: Vec<String>) {
+        notification_captures::logged(
+            notification_captures::retain_active_keys(&self.infra.db_path, keys),
+            (),
+        );
+    }
+
+    pub fn prune_notification_captures(&self) {
+        notification_captures::logged(notification_captures::prune(&self.infra.db_path), ());
+    }
+
+    pub fn pending_notification_captures(&self) -> Vec<crate::models::NotificationCapture> {
+        notification_captures::logged(
+            notification_captures::pending(&self.infra.db_path),
+            Vec::new(),
+        )
+    }
+
+    pub fn recent_notification_captures(&self) -> Vec<crate::models::NotificationCapture> {
+        notification_captures::logged(
+            notification_captures::recent(&self.infra.db_path),
+            Vec::new(),
+        )
+    }
+
+    pub fn unrouted_notification_captures(&self) -> Vec<crate::models::NotificationCapture> {
+        notification_captures::logged(
+            notification_captures::unrouted(&self.infra.db_path),
+            Vec::new(),
+        )
+    }
+
+    pub fn record_on_device_notification_reading(
+        &self,
+        capture: crate::models::NotificationCapture,
+        reading: crate::models::OnDeviceNotificationReading,
+    ) {
+        notification_captures::logged(
+            notification_captures::record_on_device_reading(&self.infra.db_path, &capture, reading),
+            (),
+        );
+    }
+
+    pub fn assign_notification_capture_account(&self, id: String, account_id: String) -> bool {
+        notification_captures::logged(
+            notification_captures::assign_account(&self.infra.db_path, &id, &account_id),
+            false,
+        )
+    }
+
+    pub async fn upload_notification_captures(&self) -> crate::models::NotificationUploadResult {
+        let token = self.get_auth_token().await;
+        notification_captures::upload(&self.infra, token.as_deref()).await
+    }
+
+    pub fn get_notification_capture_settings(&self) -> crate::models::NotificationCaptureSettings {
+        notification_captures::logged(
+            notification_captures::settings(&self.infra.db_path),
+            crate::models::NotificationCaptureSettings {
+                enabled: false,
+                reading_mode: crate::models::NotificationReadingMode::Server,
+                watched_apps: Vec::new(),
+            },
+        )
+    }
+
+    pub fn set_notification_capture_enabled(&self, enabled: bool) {
+        notification_captures::logged(
+            notification_captures::set_enabled(&self.infra.db_path, enabled, self.infra.user_id()),
+            (),
+        );
+    }
+
+    pub fn set_notification_reading_mode(&self, mode: crate::models::NotificationReadingMode) {
+        notification_captures::logged(
+            notification_captures::set_reading_mode(&self.infra.db_path, mode),
+            (),
+        );
+    }
+
+    pub fn watch_notification_app(&self, app_id: String, app_name: String) {
+        notification_captures::logged(
+            notification_captures::watch_app(&self.infra.db_path, &app_id, &app_name),
+            (),
+        );
+    }
+
+    pub fn unwatch_notification_app(&self, app_id: String) {
+        notification_captures::logged(
+            notification_captures::unwatch_app(&self.infra.db_path, &app_id),
+            (),
+        );
+    }
+
+    pub async fn get_notification_write_mode(
+        &self,
+    ) -> Result<Option<crate::models::NotificationWriteMode>, ApiError> {
+        let token = self.get_auth_token().await;
+        notification_captures::write_mode(&self.infra, token.as_deref()).await
+    }
+
+    pub async fn set_notification_write_mode(
+        &self,
+        mode: crate::models::NotificationWriteMode,
+    ) -> Result<(), ApiError> {
+        let token = self.get_auth_token().await;
+        notification_captures::set_write_mode(&self.infra, mode, token.as_deref()).await
+    }
+
+    pub async fn disconnect_notification_capture(&self) -> Result<(), ApiError> {
+        let token = self.get_auth_token().await;
+        notification_captures::disconnect(&self.infra, token.as_deref()).await
+    }
+
     pub fn save_connector_credential(&self, connection_id: String, secret: String) {
         connector_local::save_credential(&self.infra, &connection_id, &secret);
     }
@@ -2084,6 +2219,7 @@ impl AppStore {
         }
         self.infra.clear_all_cache();
         portfolio::clear_hidden_accounts(&self.infra);
+        notification_captures::logged(notification_captures::clear(&self.infra.db_path), ());
         self.on_sign_out();
     }
 

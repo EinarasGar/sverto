@@ -61,12 +61,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sverto.app.core.SvertoViewModelFactory
+import com.sverto.app.core.notifications.PaymentCapture
 import com.sverto.app.core.ui.TransactionListSkeleton
 import com.sverto.app.core.ui.rememberHapticPullToRefreshState
 import com.sverto.app.feature.transactions.components.groupByDate
@@ -74,8 +76,10 @@ import com.sverto.app.feature.transactions.components.transactionDayItems
 import com.sverto.app.feature.transactions.held.HeldTransactionsViewModel
 import com.sverto.app.feature.transactions.quickupload.QuickUploadStatus
 import com.sverto.app.feature.transactions.quickupload.QuickUploadUiItem
+import com.sverto.app.feature.transactions.review.PaymentCaptureStatus
 import com.sverto.app.feature.transactions.review.ReviewItem
 import com.sverto.app.feature.transactions.review.ReviewSheet
+import com.sverto.app.feature.transactions.review.paymentCaptureStatus
 import com.sverto.app.feature.transactions.review.reviewBand
 import com.sverto.app.feature.transactions.review.reviewItems
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -112,6 +116,10 @@ fun TransactionsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val heldState by heldTransactionsViewModel.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val paymentCapture = remember(context) { PaymentCapture.from(context) }
+    val captureState by paymentCapture.state.collectAsStateWithLifecycle()
+    val captureStatus = remember(captureState) { paymentCaptureStatus(captureState) }
     LaunchedEffect(heldTransactionsViewModel) {
         heldTransactionsViewModel.decisionSucceeded.collect { succeeded ->
             haptics.performHapticFeedback(if (succeeded) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
@@ -136,7 +144,10 @@ fun TransactionsScreen(
             state.items.count { it.isGroup && it.id in selectedIds }
         }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
-    val toReview = remember(quickUploadItems, heldState.items) { reviewItems(quickUploadItems, heldState.items) }
+    val toReview =
+        remember(quickUploadItems, heldState.items, captureState.needsAccount) {
+            reviewItems(quickUploadItems, heldState.items, captureState.needsAccount)
+        }
     var sheetItem by remember { mutableStateOf<ReviewItem?>(null) }
     var showNewTransactionSheet by rememberSaveable { mutableStateOf(false) }
     var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -146,6 +157,7 @@ fun TransactionsScreen(
 
     LifecycleResumeEffect(Unit) {
         heldTransactionsViewModel.load()
+        paymentCapture.refresh()
         onPauseOrDispose { }
     }
 
@@ -163,6 +175,7 @@ fun TransactionsScreen(
                 TransactionList(
                     transactions = state.items,
                     reviewItems = toReview,
+                    captureStatus = captureStatus,
                     isRefreshing = isRefreshing,
                     isLoadingMore = state.isLoadingMore,
                     onRefresh = {
@@ -295,6 +308,7 @@ fun TransactionsScreen(
 private fun TransactionList(
     transactions: List<TransactionListItem>,
     reviewItems: List<ReviewItem>,
+    captureStatus: PaymentCaptureStatus?,
     isRefreshing: Boolean,
     isLoadingMore: Boolean,
     onRefresh: () -> Unit,
@@ -351,7 +365,7 @@ private fun TransactionList(
         },
         modifier = modifier.fillMaxSize(),
     ) {
-        if (transactions.isEmpty() && reviewItems.isEmpty()) {
+        if (transactions.isEmpty() && reviewItems.isEmpty() && captureStatus == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = "No transactions yet",
@@ -365,6 +379,8 @@ private fun TransactionList(
                 contentPadding = PaddingValues(bottom = 16.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                paymentCaptureStatus(captureStatus)
+
                 reviewBand(items = reviewItems, onClick = onReviewClick, onShowAll = onShowAllReview)
 
                 transactionDayItems(

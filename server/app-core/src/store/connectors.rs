@@ -24,7 +24,7 @@ use crate::models::{
     ProviderAccountTransaction, SyncOutcome,
 };
 
-fn evict_connectors(infra: &SharedInfra, uid: &str) {
+pub(crate) fn evict_connectors(infra: &SharedInfra, uid: &str) {
     infra.evict_memory_cache_prefix(&format!("/api/users/{uid}/connectors"));
 }
 

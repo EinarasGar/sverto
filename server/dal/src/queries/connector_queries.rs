@@ -88,6 +88,7 @@ pub fn insert_connector_connection(model: AddConnectorConnectionModel) -> DbQuer
             ConnectorConnectionIden::ProviderKeyId,
             ConnectorConnectionIden::Status,
             ConnectorConnectionIden::ConsentExpiresAt,
+            ConnectorConnectionIden::WriteMode,
         ])
         .values_panic([
             model.user_id.into(),
@@ -96,6 +97,7 @@ pub fn insert_connector_connection(model: AddConnectorConnectionModel) -> DbQuer
             model.provider_key_id.into(),
             model.status.into(),
             model.consent_expires_at.into(),
+            model.write_mode.into(),
         ])
         .returning_col(ConnectorConnectionIden::Id)
         .build_sqlx(PostgresQueryBuilder)
@@ -152,6 +154,10 @@ pub fn get_connector_connections(params: GetConnectorConnectionsParams) -> DbQue
         ))
         .column((
             ConnectorConnectionIden::Table,
+            ConnectorConnectionIden::WriteMode,
+        ))
+        .column((
+            ConnectorConnectionIden::Table,
             ConnectorConnectionIden::CreatedAt,
         ))
         .column((
@@ -198,6 +204,30 @@ pub fn update_connector_connection_status(
     Query::update()
         .table(ConnectorConnectionIden::Table)
         .value(ConnectorConnectionIden::Status, status)
+        .and_where(
+            Expr::col((
+                ConnectorConnectionIden::Table,
+                ConnectorConnectionIden::UserId,
+            ))
+            .eq(user_id),
+        )
+        .and_where(
+            Expr::col((ConnectorConnectionIden::Table, ConnectorConnectionIden::Id))
+                .eq(connection_id),
+        )
+        .build_sqlx(PostgresQueryBuilder)
+        .into()
+}
+
+#[macros::named_query]
+pub fn update_connector_connection_write_mode(
+    user_id: Uuid,
+    connection_id: Uuid,
+    write_mode: String,
+) -> DbQueryWithValues {
+    Query::update()
+        .table(ConnectorConnectionIden::Table)
+        .value(ConnectorConnectionIden::WriteMode, write_mode)
         .and_where(
             Expr::col((
                 ConnectorConnectionIden::Table,
@@ -362,6 +392,7 @@ pub fn insert_connector_bindings(
         .returning(Query::returning().columns([
             ConnectorBindingIden::Id,
             ConnectorBindingIden::ProviderAccountId,
+            ConnectorBindingIden::SvertoAccountId,
         ]))
         .build_sqlx(PostgresQueryBuilder)
         .into()
@@ -650,6 +681,38 @@ pub fn update_connector_binding(
     query.build_sqlx(PostgresQueryBuilder).into()
 }
 
+#[macros::named_query]
+pub fn update_connection_bindings_write_mode(
+    user_id: Uuid,
+    connection_id: Uuid,
+    write_mode: String,
+) -> DbQueryWithValues {
+    Query::update()
+        .table(ConnectorBindingIden::Table)
+        .value(ConnectorBindingIden::WriteMode, write_mode)
+        .and_where(
+            Expr::col((ConnectorBindingIden::Table, ConnectorBindingIden::Id))
+                .in_subquery(owned_binding_ids_subquery(user_id)),
+        )
+        .and_where(
+            Expr::col((
+                ConnectorBindingIden::Table,
+                ConnectorBindingIden::ProviderAccountId,
+            ))
+            .in_subquery(
+                Query::select()
+                    .column(ConnectorProviderAccountIden::Id)
+                    .from(ConnectorProviderAccountIden::Table)
+                    .and_where(
+                        Expr::col(ConnectorProviderAccountIden::ConnectionId).eq(connection_id),
+                    )
+                    .to_owned(),
+            ),
+        )
+        .build_sqlx(PostgresQueryBuilder)
+        .into()
+}
+
 /// Records a fetch outcome on the provider account (the fetch unit) and releases its claim.
 #[macros::named_query]
 pub fn update_provider_account_sync_result(
@@ -787,7 +850,7 @@ pub fn get_connector_transactions(params: GetConnectorTransactionsParams) -> DbQ
         .to_owned();
     match params {
         GetConnectorTransactionsParams::ByExternalIds {
-            binding_id,
+            binding_ids,
             external_ids,
         } => {
             query
@@ -796,7 +859,7 @@ pub fn get_connector_transactions(params: GetConnectorTransactionsParams) -> DbQ
                         ConnectorTransactionIden::Table,
                         ConnectorTransactionIden::BindingId,
                     ))
-                    .eq(binding_id),
+                    .eq(PgFunc::any(Expr::val(binding_ids))),
                 )
                 .and_where(
                     Expr::col((
@@ -1057,6 +1120,14 @@ pub fn get_held_transactions(params: GetHeldTransactionsParams) -> DbQueryWithVa
             HeldTransactionsIden::Table,
             HeldTransactionsIden::CandidateIds,
         ))
+        .column((
+            HeldTransactionsIden::Table,
+            HeldTransactionsIden::CategoryId,
+        ))
+        .column((
+            HeldTransactionsIden::Table,
+            HeldTransactionsIden::SameAsHeldId,
+        ))
         .from(HeldTransactionsIden::Table)
         .inner_join(
             ConnectorBindingIden::Table,
@@ -1107,10 +1178,21 @@ pub fn get_held_transactions(params: GetHeldTransactionsParams) -> DbQueryWithVa
 
     match params.search_type {
         GetHeldTransactionsParamsSearchType::All => {}
-        GetHeldTransactionsParamsSearchType::ById(id) => {
+        GetHeldTransactionsParamsSearchType::WithCompanions(id) => {
             query.and_where(
-                Expr::col((HeldTransactionsIden::Table, HeldTransactionsIden::Id)).eq(id),
+                Expr::col((HeldTransactionsIden::Table, HeldTransactionsIden::Id))
+                    .eq(id)
+                    .or(Expr::col((
+                        HeldTransactionsIden::Table,
+                        HeldTransactionsIden::SameAsHeldId,
+                    ))
+                    .eq(id)),
             );
+        }
+        GetHeldTransactionsParamsSearchType::AwaitingApproval => {
+            query.and_where(Expr::cust(
+                "cardinality(\"held_transactions\".\"candidate_ids\") = 0",
+            ));
         }
         GetHeldTransactionsParamsSearchType::ByExternalIds {
             binding_id,
@@ -1157,7 +1239,7 @@ pub fn insert_held_transactions(models: &[AddHeldTransactionModel]) -> DbQueryWi
         )
         .to_owned();
     let new_rows = Query::select()
-        .columns((1..=9).map(column))
+        .columns((1..=11).map(column))
         .from_values(
             models.iter().map(|model| {
                 (
@@ -1170,6 +1252,8 @@ pub fn insert_held_transactions(models: &[AddHeldTransactionModel]) -> DbQueryWi
                     model.date_transacted,
                     model.description.clone(),
                     model.candidate_ids.clone(),
+                    model.category_id,
+                    model.same_as_held_id,
                 )
             }),
             held.clone(),
@@ -1188,6 +1272,8 @@ pub fn insert_held_transactions(models: &[AddHeldTransactionModel]) -> DbQueryWi
             HeldTransactionsIden::DateTransacted,
             HeldTransactionsIden::Description,
             HeldTransactionsIden::CandidateIds,
+            HeldTransactionsIden::CategoryId,
+            HeldTransactionsIden::SameAsHeldId,
         ])
         .select_from(new_rows)
         .expect("the select yields one value per inserted column")

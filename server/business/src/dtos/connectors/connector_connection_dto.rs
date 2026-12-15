@@ -3,6 +3,8 @@ use dal::models::connector_models::ConnectorConnectionRow;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::BindingWriteModeDto;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CredentialModeDto {
     Stored,
@@ -61,6 +63,39 @@ impl ConnectionStatusDto {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotificationWriteModeDto {
+    Trusted,
+    Ghost,
+    Ask,
+}
+
+impl NotificationWriteModeDto {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Trusted => "trusted",
+            Self::Ghost => "ghost",
+            Self::Ask => "ask",
+        }
+    }
+
+    pub fn from_db_str(s: &str) -> Option<Self> {
+        match s {
+            "trusted" => Some(Self::Trusted),
+            "ghost" => Some(Self::Ghost),
+            "ask" => Some(Self::Ask),
+            _ => None,
+        }
+    }
+
+    pub fn binding_write_mode(&self) -> BindingWriteModeDto {
+        match self {
+            Self::Ghost => BindingWriteModeDto::Ghost,
+            Self::Trusted | Self::Ask => BindingWriteModeDto::Trusted,
+        }
+    }
+}
+
 pub struct ConnectorConnectionDto {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -69,6 +104,7 @@ pub struct ConnectorConnectionDto {
     pub provider_key_id: Option<String>,
     pub status: ConnectionStatusDto,
     pub consent_expires_at: Option<OffsetDateTime>,
+    pub write_mode: Option<NotificationWriteModeDto>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
@@ -95,6 +131,10 @@ impl From<ConnectorConnectionRow> for ConnectorConnectionDto {
             status: ConnectionStatusDto::from_db_str(&row.status)
                 .unwrap_or(ConnectionStatusDto::Error),
             consent_expires_at: row.consent_expires_at,
+            write_mode: row
+                .write_mode
+                .as_deref()
+                .and_then(NotificationWriteModeDto::from_db_str),
             created_at: row.created_at,
             updated_at: row.updated_at,
         }

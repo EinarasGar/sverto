@@ -97,10 +97,11 @@ export function HeldSheet({
             ? { type: "info", title: "Already changed" }
             : {
                 type: "success",
-                title:
-                  variables.decision.decision === "same"
-                    ? "Kept as one transaction"
-                    : "Added to your ledger",
+                title: {
+                  same: "Kept as one transaction",
+                  different: "Added to your ledger",
+                  discard: "Discarded",
+                }[variables.decision.decision],
               }
         )
       },
@@ -113,7 +114,33 @@ export function HeldSheet({
       onOpenChange={onOpenChange}
       title={held?.description ?? "Possible duplicate"}
       footer={
-        held === null ? null : (
+        held === null ? null : held.awaitingApproval ? (
+          <>
+            <Button
+              disabled={decide.isPending}
+              onClick={() => {
+                onDecide({
+                  heldTransactionId: held.id,
+                  decision: { decision: "discard" },
+                })
+              }}
+            >
+              Discard
+            </Button>
+            <Button
+              data-variant="solid"
+              disabled={decide.isPending}
+              onClick={() => {
+                onDecide({
+                  heldTransactionId: held.id,
+                  decision: { decision: "different" },
+                })
+              }}
+            >
+              Add
+            </Button>
+          </>
+        ) : (
           <Button
             disabled={decide.isPending}
             onClick={() => {
@@ -148,7 +175,12 @@ export function HeldSheet({
               { id: "from", term: "From", details: held.providerName },
             ]}
           />
-          {held.candidates.length === 0 ? (
+          {held.awaitingApproval ? (
+            <p>
+              Payments from notifications wait for you before they’re added. You
+              can change this on the Payment notifications page.
+            </p>
+          ) : held.candidates.length === 0 ? (
             <p>Nothing in your ledger matches this any more.</p>
           ) : (
             <Candidates

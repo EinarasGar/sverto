@@ -27,6 +27,7 @@ pub(crate) struct ProviderTransactionImport {
     account_id: Uuid,
     visibility: TransactionVisibilityDto,
     binding_id: Uuid,
+    category_id: Option<i32>,
 }
 
 impl ProviderTransactionImport {
@@ -35,12 +36,14 @@ impl ProviderTransactionImport {
         account_id: Uuid,
         visibility: TransactionVisibilityDto,
         binding_id: Uuid,
+        category_id: Option<i32>,
     ) -> Self {
         Self {
             transaction,
             account_id,
             visibility,
             binding_id,
+            category_id,
         }
     }
 
@@ -75,6 +78,7 @@ impl ProviderTransactionImport {
             date_transacted: tx.date,
             description: tx.description.clone(),
             counterparty_iban: tx.counterparty_iban.clone(),
+            category_id: self.category_id,
         })
     }
 
@@ -169,9 +173,10 @@ impl ProviderTransactionImport {
                     }
                     ProviderCashKind::Fee | ProviderCashKind::Other => {
                         TransactionTypeDto::Regular(RegularTransactionMetadataDto {
-                            description: Some(tx.description.clone()),
+                            description: Some(tx.description.trim().to_string())
+                                .filter(|description| !description.is_empty()),
                             entry,
-                            category_id: IMPORT_CATEGORY_ID,
+                            category_id: self.category_id.unwrap_or(IMPORT_CATEGORY_ID),
                         })
                     }
                 }
@@ -216,6 +221,7 @@ mod tests {
             Uuid::nil(),
             TransactionVisibilityDto::Default,
             Uuid::nil(),
+            None,
         );
 
         let outcome = import

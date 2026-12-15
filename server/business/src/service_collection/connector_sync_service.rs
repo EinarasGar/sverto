@@ -3,8 +3,9 @@ use dal::database_context::MyraDb;
 use dal::job_queue::JobQueueHandle;
 use dal::models::asset_models::AssetRefModel;
 use dal::models::connector_models::{
-    ActiveStoredBindingRow, ConnectorBindingRow, ConnectorRawPageRow, ConnectorTransactionRow,
-    ProviderAccountRefRow, UpdateProviderAccountSyncResultModel,
+    ActiveStoredBindingRow, AddConnectorBindingModel, ConnectorBindingRow, ConnectorRawPageRow,
+    ConnectorTransactionRow, InsertedConnectorBindingRow, ProviderAccountRefRow,
+    UpdateProviderAccountSyncResultModel,
 };
 use dal::queries::connector_queries;
 use dal::query_params::connector_params::{
@@ -14,34 +15,51 @@ use dal::query_params::connector_params::{
 use dal::redis_connection::RedisConnection;
 use dal::secrets::SecretProvider;
 
+use ai::config::AiConfig;
+use ai::models::notification::{NotificationAccount, NotificationLine, NotificationReading};
+use ai::workflows::notification_reading::read_notifications;
+use anyhow::Context;
 use connectors::client_supplied::{ClientSuppliedConnector, ClientSuppliedStream};
 use connectors::models::sync::RawPage;
 use connectors::models::ProviderInstrument;
 use connectors::port::{Connector, ConnectorStore, SyncParams, SyncRunOutcome};
-use connectors::provider::CredentialSource;
+use connectors::provider::{CredentialSource, ProviderKind};
+use itertools::Itertools;
 
+use crate::dtos::accounts::full_account_dto::FullAccountDto;
 use crate::dtos::bad_gateway_error_dto::BusinessBadGatewayError;
 use crate::dtos::bad_request_error_dto::BusinessBadRequestError;
 use crate::dtos::conflict_error_dto::BusinessConflictError;
 use crate::dtos::connectors::{
     ActiveStoredBinding, BindingStatusDto, ConnectionStatusDto, ConnectorBindingDto,
-    ConnectorConnectionDto, CredentialModeDto, HistoryStartDto, SyncDispatchDto, SyncOutcomeDto,
-    SyncReportDto, TransientSyncCredentialDto,
+    ConnectorConnectionDto, CredentialModeDto, HistoryStartDto, NotificationCaptureDto,
+    NotificationCaptureResultDto, NotificationContentDto, NotificationPaymentDto,
+    NotificationWriteModeDto, SyncDispatchDto, SyncOutcomeDto, SyncReportDto,
+    TransientSyncCredentialDto,
 };
+use crate::dtos::service_unavailable_error_dto::BusinessServiceUnavailableError;
 use crate::jobs::SyncConnectorBindingJob;
 use crate::providers::connector_store::BusinessConnectorStore;
+use crate::providers::user_rate_limiter::UserRateLimiter;
+use crate::rate_limiting::rate_limiter::RateLimiter;
 
-use crate::entities::connectors::bank_ingestion::{synced_visibility, BankIngestion};
+use crate::entities::connectors::bank_ingestion::{
+    synced_visibility, BankIngestion, BankIngestionWrites,
+};
 use crate::entities::connectors::connector_transaction_batch::ConnectorTransactionBatch;
 use crate::entities::connectors::instrument_listing::{isin_listing_name, pick_listing};
+use crate::entities::connectors::notification_capture::NotificationUpload;
 use crate::entities::connectors::provider_transaction_import::{
     ProviderTransactionImport, TransactionImportOutcome,
 };
 
+use super::accounts_service::AccountsService;
 use super::asset_service::AssetsService;
 use super::bank_ingestion_service::BankIngestionService;
+use super::category_service::CategoryService;
 use super::connector_service::ConnectorService;
 use super::ledger_matching_service::LedgerMatchingService;
+use super::user_service::UsersService;
 use super::ServiceProviders;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -66,6 +84,9 @@ pub struct ConnectorSyncService {
     assets: AssetsService,
     ledger_matching: LedgerMatchingService,
     bank_ingestion: BankIngestionService,
+    accounts: AccountsService,
+    users: UsersService,
+    categories: CategoryService,
 }
 
 impl ConnectorSyncService {
@@ -79,6 +100,9 @@ impl ConnectorSyncService {
             assets: AssetsService::new(providers),
             ledger_matching: LedgerMatchingService::new(providers),
             bank_ingestion: BankIngestionService::new(providers),
+            accounts: AccountsService::new(providers),
+            users: UsersService::new(providers),
+            categories: CategoryService::new(providers),
         }
     }
 
@@ -166,6 +190,12 @@ impl ConnectorSyncService {
         credential: TransientSyncCredentialDto,
     ) -> anyhow::Result<SyncOutcomeDto> {
         let (binding, connection) = self.load_active_binding(user_id, binding_id).await?;
+        if connection.provider_kind == ProviderKind::Notifications.as_str() {
+            return Err(BusinessBadRequestError {
+                message: "This connection's transactions can't be sent here.".to_string(),
+            }
+            .into());
+        }
 
         match (&credential, connection.credential_mode) {
             (TransientSyncCredentialDto::Transient(_), CredentialModeDto::Transient) => {}
@@ -650,61 +680,14 @@ impl ConnectorSyncService {
                     binding_row.sverto_account_id,
                     visibility,
                     binding_id,
+                    None,
                 )
             })
             .collect();
 
-        let mut needed_currencies: HashSet<String> = HashSet::new();
-        let mut instruments: HashSet<ProviderInstrument> = HashSet::new();
-        for import in &imports {
-            needed_currencies.insert(import.currency().to_string());
-            if let Some(instrument) = import.instrument() {
-                needed_currencies.extend(instrument.currency.clone());
-                instruments.insert(instrument.clone());
-            }
-        }
-        let currencies = self
-            .assets
-            .resolve_currency_tickers(user_id, needed_currencies)
+        let mut writes = self
+            .match_imports(user_id, imports, &mut report.unresolved)
             .await?;
-        let listings = self
-            .find_instrument_listings(user_id, instruments, &currencies)
-            .await?;
-
-        let mut ingestion = BankIngestion::default();
-        for import in imports {
-            let cash_asset_id = currencies.get(import.currency()).copied();
-            let instrument_asset_id = import
-                .instrument()
-                .and_then(|instrument| listings.get(instrument).copied());
-
-            match import.try_into_transaction(user_id, cash_asset_id, instrument_asset_id)? {
-                TransactionImportOutcome::Ready(entity) => {
-                    match cash_asset_id.and_then(|asset_id| import.bank_row(asset_id)) {
-                        Some(row) => ingestion.add_row(row, entity),
-                        None => ingestion.add_other(entity),
-                    }
-                }
-                TransactionImportOutcome::Unresolvable(reason) => {
-                    report.unresolved += 1;
-                    tracing::info!(
-                        binding_id = %binding_id,
-                        external_id = %import.external_id(),
-                        reason,
-                        "provider transaction not imported — unresolvable"
-                    );
-                }
-            }
-        }
-
-        let outcomes = self
-            .ledger_matching
-            .match_batches(user_id, &[ingestion.batch()])
-            .await?
-            .into_iter()
-            .next()
-            .unwrap_or_default();
-        let mut writes = ingestion.writes(user_id, outcomes)?;
 
         self.db.start_transaction().await?;
         self.bank_ingestion
@@ -742,6 +725,308 @@ impl ConnectorSyncService {
             "projection committed"
         );
         Ok(report)
+    }
+
+    async fn match_imports(
+        &self,
+        user_id: Uuid,
+        imports: Vec<ProviderTransactionImport>,
+        unresolved: &mut usize,
+    ) -> anyhow::Result<BankIngestionWrites> {
+        let mut needed_currencies: HashSet<String> = HashSet::new();
+        let mut instruments: HashSet<ProviderInstrument> = HashSet::new();
+        for import in &imports {
+            needed_currencies.insert(import.currency().to_string());
+            if let Some(instrument) = import.instrument() {
+                needed_currencies.extend(instrument.currency.clone());
+                instruments.insert(instrument.clone());
+            }
+        }
+        let currencies = self
+            .assets
+            .resolve_currency_tickers(user_id, needed_currencies)
+            .await?;
+        let listings = self
+            .find_instrument_listings(user_id, instruments, &currencies)
+            .await?;
+
+        let mut ingestion = BankIngestion::default();
+        for import in imports {
+            let cash_asset_id = currencies.get(import.currency()).copied();
+            let instrument_asset_id = import
+                .instrument()
+                .and_then(|instrument| listings.get(instrument).copied());
+
+            match import.try_into_transaction(user_id, cash_asset_id, instrument_asset_id)? {
+                TransactionImportOutcome::Ready(entity) => {
+                    match cash_asset_id.and_then(|asset_id| import.bank_row(asset_id)) {
+                        Some(row) => ingestion.add_row(row, entity),
+                        None => ingestion.add_other(entity),
+                    }
+                }
+                TransactionImportOutcome::Unresolvable(reason) => {
+                    *unresolved += 1;
+                    tracing::info!(
+                        external_id = %import.external_id(),
+                        reason,
+                        "provider transaction not imported — unresolvable"
+                    );
+                }
+            }
+        }
+
+        let outcomes = self
+            .ledger_matching
+            .match_batches(user_id, &[ingestion.batch()])
+            .await?
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        ingestion.writes(user_id, outcomes)
+    }
+
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id, count = captures.len()))]
+    pub async fn capture_notifications(
+        &self,
+        user_id: Uuid,
+        captures: Vec<NotificationCaptureDto>,
+    ) -> anyhow::Result<Vec<NotificationCaptureResultDto>> {
+        let mut upload = NotificationUpload::new(captures);
+        if upload.has_text() {
+            self.users.ensure_ai_features_enabled(user_id).await?;
+        }
+
+        let (connection_id, write_mode) = self.connectors.notification_connection(user_id).await?;
+        let bindings: Vec<ConnectorBindingDto> = self
+            .db
+            .fetch_all::<ConnectorBindingRow>(connector_queries::get_connector_bindings(
+                GetConnectorBindingsParams::by_connection(user_id, connection_id),
+            ))
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        if !bindings.is_empty() {
+            let seen = self
+                .db
+                .fetch_all::<ConnectorTransactionRow>(
+                    connector_queries::get_connector_transactions(
+                        GetConnectorTransactionsParams::by_external_ids_in(
+                            bindings.iter().map(|binding| binding.id).collect(),
+                            upload.external_ids(),
+                        ),
+                    ),
+                )
+                .await?
+                .into_iter()
+                .map(|row| (row.external_id, row.transaction_id))
+                .collect();
+            upload.add_seen(seen);
+        }
+        for binding in bindings {
+            upload.add_binding(
+                binding.provider_account_id,
+                binding.sverto_account_id,
+                binding.id,
+            );
+        }
+        if !upload.has_fresh() {
+            return Ok(upload.results());
+        }
+
+        let accounts = self
+            .accounts
+            .get_user_accounts_with_metadata(user_id)
+            .await?;
+        let texts = upload.unread_texts();
+        let readings = if texts.is_empty() {
+            HashMap::new()
+        } else {
+            texts
+                .iter()
+                .map(|capture| capture.id.clone())
+                .zip(self.read_notifications(user_id, &texts, &accounts).await?)
+                .collect()
+        };
+        upload.add_readings(
+            readings,
+            &accounts
+                .iter()
+                .map(|account| account.id)
+                .collect::<Vec<_>>(),
+        );
+
+        let currencies = self
+            .assets
+            .resolve_currency_tickers(user_id, upload.currencies())
+            .await?;
+        upload.add_known_currencies(&currencies);
+        if !upload.has_routed() {
+            return Ok(upload.results());
+        }
+
+        let unbound = upload.unbound();
+        if !unbound.is_empty() {
+            let app_of: HashMap<Uuid, String> = self
+                .db
+                .fetch_all::<ProviderAccountRefRow>(
+                    connector_queries::get_or_create_provider_accounts(
+                        connection_id,
+                        unbound
+                            .iter()
+                            .map(|(app_id, _)| app_id.clone())
+                            .unique()
+                            .collect(),
+                    ),
+                )
+                .await?
+                .into_iter()
+                .map(|row| (row.id, row.external_account_id))
+                .collect();
+            let provider_account_of: HashMap<&String, Uuid> =
+                app_of.iter().map(|(id, app_id)| (app_id, *id)).collect();
+            let inserted = self
+                .db
+                .fetch_all::<InsertedConnectorBindingRow>(
+                    connector_queries::insert_connector_bindings(
+                        user_id,
+                        unbound
+                            .iter()
+                            .map(|(app_id, sverto_account_id)| {
+                                Ok(AddConnectorBindingModel {
+                                    provider_account_ref: *provider_account_of
+                                        .get(app_id)
+                                        .context("every app has a provider account")?,
+                                    sverto_account_id: *sverto_account_id,
+                                    write_mode: write_mode
+                                        .binding_write_mode()
+                                        .as_str()
+                                        .to_string(),
+                                    status: BindingStatusDto::Active.as_str().to_string(),
+                                    history_from: None,
+                                    history_from_last_entry: false,
+                                })
+                            })
+                            .collect::<anyhow::Result<_>>()?,
+                    ),
+                )
+                .await?;
+            for binding in inserted {
+                let app_id = app_of
+                    .get(&binding.provider_account_id)
+                    .context("a new binding's provider account was just created")?;
+                upload.add_binding(app_id.clone(), binding.sverto_account_id, binding.id);
+            }
+        }
+
+        let categories = self
+            .categories
+            .own_and_public_category_ids(user_id, upload.chosen_categories())
+            .await?;
+        upload.add_valid_categories(&categories);
+
+        let batches =
+            upload.batches(synced_visibility(write_mode.binding_write_mode().as_str()))?;
+        self.db.start_transaction().await?;
+        for batch in batches {
+            let mut writes = self.match_imports(user_id, batch, &mut 0).await?;
+            if write_mode == NotificationWriteModeDto::Ask {
+                writes.hold_new(
+                    user_id,
+                    &self.bank_ingestion.awaiting_approval(user_id).await?,
+                );
+            }
+            upload.add_matches(&writes);
+            let written = self.bank_ingestion.write(user_id, writes).await?;
+            upload.add_written(written);
+        }
+        self.db.commit_transaction().await?;
+        self.bank_ingestion
+            .queue_categorization(user_id, upload.to_categorize())
+            .await;
+
+        Ok(upload.results())
+    }
+
+    async fn read_notifications(
+        &self,
+        user_id: Uuid,
+        captures: &[&NotificationCaptureDto],
+        accounts: &[FullAccountDto],
+    ) -> anyhow::Result<Vec<Option<NotificationPaymentDto>>> {
+        let lines: Vec<NotificationLine> = captures
+            .iter()
+            .filter_map(|capture| match &capture.content {
+                NotificationContentDto::Text { title, text } => Some(NotificationLine {
+                    app_name: capture.app_name.clone(),
+                    title: title.clone(),
+                    text: text.clone(),
+                }),
+                NotificationContentDto::Parsed { .. } => None,
+            })
+            .collect();
+        let notification_accounts: Vec<NotificationAccount> = accounts
+            .iter()
+            .map(|account| NotificationAccount {
+                id: account.id,
+                name: account.account_name.clone(),
+                account_type: account.account_type.name.clone(),
+                currency: account
+                    .suggested_currency
+                    .as_ref()
+                    .map(|currency| currency.ticker.clone()),
+                identifier_endings: account
+                    .identifiers
+                    .iter()
+                    .map(|identifier| {
+                        let value = identifier.value.as_str();
+                        value[value.len().saturating_sub(4)..].to_string()
+                    })
+                    .collect(),
+            })
+            .collect();
+
+        let rate_limit = Arc::new(UserRateLimiter::new(
+            RateLimiter::new(self.redis.clone(), self.db.clone()),
+            user_id,
+        ));
+        let read = match AiConfig::try_from_env() {
+            Ok(config) => read_notifications(&config, rate_limit, &lines, &notification_accounts)
+                .await
+                .map_err(anyhow::Error::from),
+            Err(error) => Err(error),
+        };
+        let run = read.map_err(|error| {
+            tracing::warn!(error = ?error, "reading payment notifications failed");
+            anyhow::Error::new(BusinessServiceUnavailableError {
+                message: "Payment notifications can't be read right now. Try again later."
+                    .to_string(),
+            })
+        })?;
+        tracing::info!(
+            notifications = lines.len(),
+            input_tokens = run.usage.input,
+            output_tokens = run.usage.output,
+            "payment notifications read"
+        );
+        Ok(run
+            .readings
+            .into_iter()
+            .map(|reading| match reading {
+                NotificationReading::NotAPayment => None,
+                NotificationReading::Payment {
+                    account_id,
+                    amount,
+                    currency,
+                    description,
+                } => Some(NotificationPaymentDto {
+                    account_id,
+                    amount,
+                    currency,
+                    description,
+                }),
+            })
+            .collect())
     }
 
     // A failed search fails the sync: an instrument left unmatched would drop its trades for good,

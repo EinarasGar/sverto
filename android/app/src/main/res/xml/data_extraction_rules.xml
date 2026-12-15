@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="sverto_cache.db" />
+        <exclude domain="file" path="sverto_cache.db-wal" />
+        <exclude domain="file" path="sverto_cache.db-shm" />
+        <exclude domain="file" path="sverto_cache.db-journal" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="sverto_cache.db" />
+        <exclude domain="file" path="sverto_cache.db-wal" />
+        <exclude domain="file" path="sverto_cache.db-shm" />
+        <exclude domain="file" path="sverto_cache.db-journal" />
+    </device-transfer>
+</data-extraction-rules>

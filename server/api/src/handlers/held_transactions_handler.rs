@@ -84,7 +84,10 @@ pub async fn list_held_transactions(
 /// Settles a held bank row. `same` records it on one of its candidates: a candidate that is a
 /// single entry in the same account and asset takes the bank's amount and date and keeps its
 /// description and category; any other candidate is left as it is. `different` adds the bank row
-/// to the ledger as a transaction of its own. Either way the row is no longer held. A candidate
+/// to the ledger as a transaction of its own, keeping the category it was read with. `discard`
+/// drops the row and remembers it, so the same row sent again isn't held again. Either way the
+/// row is no longer held. A payment waiting for approval that other apps also reported is listed
+/// once, and the decision covers every report of it. A candidate
 /// that already has another row of the same bank account can't take this one.
 #[utoipa::path(
     post,

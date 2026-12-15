@@ -5090,6 +5090,32 @@ export interface CreateFileResponse {
 /**
  * 
  * @export
+ * @interface CreateNotificationCapturesRequest
+ */
+export interface CreateNotificationCapturesRequest {
+    /**
+     * 
+     * @type {Array<NotificationCapture>}
+     * @memberof CreateNotificationCapturesRequest
+     */
+    'items': Array<NotificationCapture>;
+}
+/**
+ * 
+ * @export
+ * @interface CreateNotificationCapturesResponse
+ */
+export interface CreateNotificationCapturesResponse {
+    /**
+     * 
+     * @type {Array<NotificationCaptureResult>}
+     * @memberof CreateNotificationCapturesResponse
+     */
+    'results': Array<NotificationCaptureResult>;
+}
+/**
+ * 
+ * @export
  * @interface CreateOAuthSessionRequest
  */
 export interface CreateOAuthSessionRequest {
@@ -5464,7 +5490,7 @@ export type CurrencyExchangeTransactionWithEntryIdsTypeEnum = typeof CurrencyExc
  * @type DecideHeldTransactionRequest
  * @export
  */
-export type DecideHeldTransactionRequest = DecideHeldTransactionRequestOneOf | DecideHeldTransactionRequestOneOf1;
+export type DecideHeldTransactionRequest = DecideHeldTransactionRequestOneOf | DecideHeldTransactionRequestOneOf1 | DecideHeldTransactionRequestOneOf2;
 
 /**
  * 
@@ -5511,6 +5537,26 @@ export const DecideHeldTransactionRequestOneOf1DecisionEnum = {
 } as const;
 
 export type DecideHeldTransactionRequestOneOf1DecisionEnum = typeof DecideHeldTransactionRequestOneOf1DecisionEnum[keyof typeof DecideHeldTransactionRequestOneOf1DecisionEnum];
+
+/**
+ * 
+ * @export
+ * @interface DecideHeldTransactionRequestOneOf2
+ */
+export interface DecideHeldTransactionRequestOneOf2 {
+    /**
+     * 
+     * @type {string}
+     * @memberof DecideHeldTransactionRequestOneOf2
+     */
+    'decision': DecideHeldTransactionRequestOneOf2DecisionEnum;
+}
+
+export const DecideHeldTransactionRequestOneOf2DecisionEnum = {
+    Discard: 'discard'
+} as const;
+
+export type DecideHeldTransactionRequestOneOf2DecisionEnum = typeof DecideHeldTransactionRequestOneOf2DecisionEnum[keyof typeof DecideHeldTransactionRequestOneOf2DecisionEnum];
 
 /**
  * 
@@ -6506,6 +6552,12 @@ export interface IdentifiableHeldTransaction {
      * @memberof IdentifiableHeldTransaction
      */
     'asset_id': number;
+    /**
+     * A payment held until the user adds or discards it, not a possible duplicate.
+     * @type {boolean}
+     * @memberof IdentifiableHeldTransaction
+     */
+    'awaiting_approval': boolean;
     /**
      * 
      * @type {Array<IdentifiableTransaction>}
@@ -8431,6 +8483,238 @@ export type NotOnStatementAnswerChoiceOneOf1ChoiceEnum = typeof NotOnStatementAn
 /**
  * 
  * @export
+ * @interface NotificationCapture
+ */
+export interface NotificationCapture {
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationCapture
+     */
+    'app_id': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationCapture
+     */
+    'app_name': string;
+    /**
+     * 
+     * @type {NotificationContent}
+     * @memberof NotificationCapture
+     */
+    'content': NotificationContent;
+    /**
+     * Stable id the device gives the notification; an app\'s update of a shown notification keeps it.
+     * @type {string}
+     * @memberof NotificationCapture
+     */
+    'id': string;
+    /**
+     * 
+     * @type {number}
+     * @memberof NotificationCapture
+     */
+    'posted_at': number;
+}
+/**
+ * 
+ * @export
+ * @enum {string}
+ */
+
+export const NotificationCaptureOutcome = {
+    Created: 'created',
+    Attached: 'attached',
+    Held: 'held',
+    AwaitingApproval: 'awaiting_approval',
+    AlreadySeen: 'already_seen',
+    Ignored: 'ignored',
+    Unrouted: 'unrouted'
+} as const;
+
+export type NotificationCaptureOutcome = typeof NotificationCaptureOutcome[keyof typeof NotificationCaptureOutcome];
+
+
+/**
+ * 
+ * @export
+ * @interface NotificationCaptureResult
+ */
+export interface NotificationCaptureResult {
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationCaptureResult
+     */
+    'account_id'?: string | null;
+    /**
+     * 
+     * @type {number}
+     * @memberof NotificationCaptureResult
+     */
+    'amount'?: number | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationCaptureResult
+     */
+    'currency'?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationCaptureResult
+     */
+    'description'?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationCaptureResult
+     */
+    'id': string;
+    /**
+     * 
+     * @type {NotificationCaptureOutcome}
+     * @memberof NotificationCaptureResult
+     */
+    'outcome': NotificationCaptureOutcome;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationCaptureResult
+     */
+    'transaction_id'?: string | null;
+}
+
+
+/**
+ * @type NotificationContent
+ * @export
+ */
+export type NotificationContent = NotificationContentOneOf | NotificationContentOneOf1;
+
+/**
+ * 
+ * @export
+ * @interface NotificationContentOneOf
+ */
+export interface NotificationContentOneOf {
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationContentOneOf
+     */
+    'kind': NotificationContentOneOfKindEnum;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationContentOneOf
+     */
+    'text': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationContentOneOf
+     */
+    'title': string;
+}
+
+export const NotificationContentOneOfKindEnum = {
+    Text: 'text'
+} as const;
+
+export type NotificationContentOneOfKindEnum = typeof NotificationContentOneOfKindEnum[keyof typeof NotificationContentOneOfKindEnum];
+
+/**
+ * 
+ * @export
+ * @interface NotificationContentOneOf1
+ */
+export interface NotificationContentOneOf1 {
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationContentOneOf1
+     */
+    'account_id': string;
+    /**
+     * 
+     * @type {number}
+     * @memberof NotificationContentOneOf1
+     */
+    'amount': number;
+    /**
+     * Category the device chose; one the user can\'t use falls back to the import category.
+     * @type {number}
+     * @memberof NotificationContentOneOf1
+     */
+    'category_id'?: number | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationContentOneOf1
+     */
+    'currency': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationContentOneOf1
+     */
+    'description': string;
+    /**
+     * 
+     * @type {string}
+     * @memberof NotificationContentOneOf1
+     */
+    'kind': NotificationContentOneOf1KindEnum;
+}
+
+export const NotificationContentOneOf1KindEnum = {
+    Parsed: 'parsed'
+} as const;
+
+export type NotificationContentOneOf1KindEnum = typeof NotificationContentOneOf1KindEnum[keyof typeof NotificationContentOneOf1KindEnum];
+
+/**
+ * 
+ * @export
+ * @interface NotificationSettings
+ */
+export interface NotificationSettings {
+    /**
+     * `null` until the user chooses; uploads are refused until then.
+     * @type {string}
+     * @memberof NotificationSettings
+     */
+    'write_mode'?: NotificationSettingsWriteModeEnum | null;
+}
+
+export const NotificationSettingsWriteModeEnum = {
+    Trusted: 'trusted',
+    Ghost: 'ghost',
+    Ask: 'ask'
+} as const;
+
+export type NotificationSettingsWriteModeEnum = typeof NotificationSettingsWriteModeEnum[keyof typeof NotificationSettingsWriteModeEnum];
+
+/**
+ * How payments read from notifications are added: `trusted` writes them as normal transactions, `ghost` writes them marked for review, `ask` holds each new one until the user adds or discards it. Payments matched to a transaction already in the ledger attach in every mode.
+ * @export
+ * @enum {string}
+ */
+
+export const NotificationWriteMode = {
+    Trusted: 'trusted',
+    Ghost: 'ghost',
+    Ask: 'ask'
+} as const;
+
+export type NotificationWriteMode = typeof NotificationWriteMode[keyof typeof NotificationWriteMode];
+
+
+/**
+ * 
+ * @export
  * @enum {string}
  */
 
@@ -9905,6 +10189,21 @@ export interface UpdateBindingRequest {
      * @memberof UpdateBindingRequest
      */
     'write_mode': BindingWriteMode;
+}
+
+
+/**
+ * 
+ * @export
+ * @interface UpdateNotificationSettingsRequest
+ */
+export interface UpdateNotificationSettingsRequest {
+    /**
+     * 
+     * @type {NotificationWriteMode}
+     * @memberof UpdateNotificationSettingsRequest
+     */
+    'write_mode': NotificationWriteMode;
 }
 
 
@@ -14513,6 +14812,50 @@ export class ConfigurationApi extends BaseAPI implements ConfigurationApiInterfa
 export const ConnectorsApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
+         * Records payments from notifications a device captured, through the user\'s one payment-notification connection (created on first use). Each item is either the notification\'s text, which the server reads with AI and does not keep, or a payment the device already read. Payments go to the account the reader picks (or the item\'s `account_id`) and are matched like rows of a bank feed, one feed per app and account.  Outcomes per item: `created` (new transaction), `attached` (recorded on a transaction already in the ledger), `held` (a possible duplicate, waiting in the held transactions for the user), `awaiting_approval` (held until the user adds or discards it, when payments are set to ask first), `already_seen` (this id was sent before), `ignored` (not a completed payment, or the amount isn\'t written in the text), `unrouted` (no account could be picked: re-send it as `parsed` with an `account_id`). A 200 means every item is settled, so the device can drop the texts.
+         * @summary Capture Payment Notifications
+         * @param {string} userId 
+         * @param {CreateNotificationCapturesRequest} createNotificationCapturesRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        captureNotifications: async (userId: string, createNotificationCapturesRequest: CreateNotificationCapturesRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'userId' is not null or undefined
+            assertParamExists('captureNotifications', 'userId', userId)
+            // verify required parameter 'createNotificationCapturesRequest' is not null or undefined
+            assertParamExists('captureNotifications', 'createNotificationCapturesRequest', createNotificationCapturesRequest)
+            const localVarPath = `/api/users/{user_id}/connectors/notifications`
+                .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication auth_token required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(createNotificationCapturesRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * Completes an OAuth session with the provider redirect result. Consent denial is a valid outcome and returns 200 with status `denied` — not an error response.
          * @summary Complete OAuth Session
          * @param {string} userId 
@@ -14809,6 +15152,44 @@ export const ConnectorsApiAxiosParamCreator = function (configuration?: Configur
             assertParamExists('getBinding', 'userId', userId)
             const localVarPath = `/api/users/{user_id}/connectors/bindings/{binding_id}`
                 .replace(`{${"binding_id"}}`, encodeURIComponent(String(bindingId)))
+                .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication auth_token required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * How payments read from notifications are added. `write_mode` is `null` until the user chooses.
+         * @summary Get Payment Notification Settings
+         * @param {string} userId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getNotificationSettings: async (userId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'userId' is not null or undefined
+            assertParamExists('getNotificationSettings', 'userId', userId)
+            const localVarPath = `/api/users/{user_id}/connectors/notifications/settings`
                 .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -15277,6 +15658,50 @@ export const ConnectorsApiAxiosParamCreator = function (configuration?: Configur
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * Sets how payments read from notifications are added, creating the user\'s payment-notification connection if needed. The change applies to payments that arrive from now on: payments already waiting for approval stay held, and transactions already added keep their review state.
+         * @summary Update Payment Notification Settings
+         * @param {string} userId 
+         * @param {UpdateNotificationSettingsRequest} updateNotificationSettingsRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateNotificationSettings: async (userId: string, updateNotificationSettingsRequest: UpdateNotificationSettingsRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'userId' is not null or undefined
+            assertParamExists('updateNotificationSettings', 'userId', userId)
+            // verify required parameter 'updateNotificationSettingsRequest' is not null or undefined
+            assertParamExists('updateNotificationSettings', 'updateNotificationSettingsRequest', updateNotificationSettingsRequest)
+            const localVarPath = `/api/users/{user_id}/connectors/notifications/settings`
+                .replace(`{${"user_id"}}`, encodeURIComponent(String(userId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication auth_token required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+    
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(updateNotificationSettingsRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -15287,6 +15712,20 @@ export const ConnectorsApiAxiosParamCreator = function (configuration?: Configur
 export const ConnectorsApiFp = function(configuration?: Configuration) {
     const localVarAxiosParamCreator = ConnectorsApiAxiosParamCreator(configuration)
     return {
+        /**
+         * Records payments from notifications a device captured, through the user\'s one payment-notification connection (created on first use). Each item is either the notification\'s text, which the server reads with AI and does not keep, or a payment the device already read. Payments go to the account the reader picks (or the item\'s `account_id`) and are matched like rows of a bank feed, one feed per app and account.  Outcomes per item: `created` (new transaction), `attached` (recorded on a transaction already in the ledger), `held` (a possible duplicate, waiting in the held transactions for the user), `awaiting_approval` (held until the user adds or discards it, when payments are set to ask first), `already_seen` (this id was sent before), `ignored` (not a completed payment, or the amount isn\'t written in the text), `unrouted` (no account could be picked: re-send it as `parsed` with an `account_id`). A 200 means every item is settled, so the device can drop the texts.
+         * @summary Capture Payment Notifications
+         * @param {string} userId 
+         * @param {CreateNotificationCapturesRequest} createNotificationCapturesRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async captureNotifications(userId: string, createNotificationCapturesRequest: CreateNotificationCapturesRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<CreateNotificationCapturesResponse>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.captureNotifications(userId, createNotificationCapturesRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ConnectorsApi.captureNotifications']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
         /**
          * Completes an OAuth session with the provider redirect result. Consent denial is a valid outcome and returns 200 with status `denied` — not an error response.
          * @summary Complete OAuth Session
@@ -15388,6 +15827,19 @@ export const ConnectorsApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getBinding(bindingId, userId, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['ConnectorsApi.getBinding']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * How payments read from notifications are added. `write_mode` is `null` until the user chooses.
+         * @summary Get Payment Notification Settings
+         * @param {string} userId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getNotificationSettings(userId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<NotificationSettings>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getNotificationSettings(userId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ConnectorsApi.getNotificationSettings']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -15533,6 +15985,20 @@ export const ConnectorsApiFp = function(configuration?: Configuration) {
             const localVarOperationServerBasePath = operationServerMap['ConnectorsApi.updateBinding']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
+        /**
+         * Sets how payments read from notifications are added, creating the user\'s payment-notification connection if needed. The change applies to payments that arrive from now on: payments already waiting for approval stay held, and transactions already added keep their review state.
+         * @summary Update Payment Notification Settings
+         * @param {string} userId 
+         * @param {UpdateNotificationSettingsRequest} updateNotificationSettingsRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async updateNotificationSettings(userId: string, updateNotificationSettingsRequest: UpdateNotificationSettingsRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.updateNotificationSettings(userId, updateNotificationSettingsRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ConnectorsApi.updateNotificationSettings']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
     }
 };
 
@@ -15543,6 +16009,17 @@ export const ConnectorsApiFp = function(configuration?: Configuration) {
 export const ConnectorsApiFactory = function (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) {
     const localVarFp = ConnectorsApiFp(configuration)
     return {
+        /**
+         * Records payments from notifications a device captured, through the user\'s one payment-notification connection (created on first use). Each item is either the notification\'s text, which the server reads with AI and does not keep, or a payment the device already read. Payments go to the account the reader picks (or the item\'s `account_id`) and are matched like rows of a bank feed, one feed per app and account.  Outcomes per item: `created` (new transaction), `attached` (recorded on a transaction already in the ledger), `held` (a possible duplicate, waiting in the held transactions for the user), `awaiting_approval` (held until the user adds or discards it, when payments are set to ask first), `already_seen` (this id was sent before), `ignored` (not a completed payment, or the amount isn\'t written in the text), `unrouted` (no account could be picked: re-send it as `parsed` with an `account_id`). A 200 means every item is settled, so the device can drop the texts.
+         * @summary Capture Payment Notifications
+         * @param {string} userId 
+         * @param {CreateNotificationCapturesRequest} createNotificationCapturesRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        captureNotifications(userId: string, createNotificationCapturesRequest: CreateNotificationCapturesRequest, options?: RawAxiosRequestConfig): AxiosPromise<CreateNotificationCapturesResponse> {
+            return localVarFp.captureNotifications(userId, createNotificationCapturesRequest, options).then((request) => request(axios, basePath));
+        },
         /**
          * Completes an OAuth session with the provider redirect result. Consent denial is a valid outcome and returns 200 with status `denied` — not an error response.
          * @summary Complete OAuth Session
@@ -15624,6 +16101,16 @@ export const ConnectorsApiFactory = function (configuration?: Configuration, bas
          */
         getBinding(bindingId: string, userId: string, options?: RawAxiosRequestConfig): AxiosPromise<ConnectorBinding> {
             return localVarFp.getBinding(bindingId, userId, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * How payments read from notifications are added. `write_mode` is `null` until the user chooses.
+         * @summary Get Payment Notification Settings
+         * @param {string} userId 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getNotificationSettings(userId: string, options?: RawAxiosRequestConfig): AxiosPromise<NotificationSettings> {
+            return localVarFp.getNotificationSettings(userId, options).then((request) => request(axios, basePath));
         },
         /**
          * Reads the resumable sync checkpoint (cursor + last committed sync time) for a binding.
@@ -15738,6 +16225,17 @@ export const ConnectorsApiFactory = function (configuration?: Configuration, bas
         updateBinding(bindingId: string, userId: string, updateBindingRequest: UpdateBindingRequest, options?: RawAxiosRequestConfig): AxiosPromise<ConnectorBinding> {
             return localVarFp.updateBinding(bindingId, userId, updateBindingRequest, options).then((request) => request(axios, basePath));
         },
+        /**
+         * Sets how payments read from notifications are added, creating the user\'s payment-notification connection if needed. The change applies to payments that arrive from now on: payments already waiting for approval stay held, and transactions already added keep their review state.
+         * @summary Update Payment Notification Settings
+         * @param {string} userId 
+         * @param {UpdateNotificationSettingsRequest} updateNotificationSettingsRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateNotificationSettings(userId: string, updateNotificationSettingsRequest: UpdateNotificationSettingsRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.updateNotificationSettings(userId, updateNotificationSettingsRequest, options).then((request) => request(axios, basePath));
+        },
     };
 };
 
@@ -15747,6 +16245,17 @@ export const ConnectorsApiFactory = function (configuration?: Configuration, bas
  * @interface ConnectorsApi
  */
 export interface ConnectorsApiInterface {
+    /**
+     * Records payments from notifications a device captured, through the user\'s one payment-notification connection (created on first use). Each item is either the notification\'s text, which the server reads with AI and does not keep, or a payment the device already read. Payments go to the account the reader picks (or the item\'s `account_id`) and are matched like rows of a bank feed, one feed per app and account.  Outcomes per item: `created` (new transaction), `attached` (recorded on a transaction already in the ledger), `held` (a possible duplicate, waiting in the held transactions for the user), `awaiting_approval` (held until the user adds or discards it, when payments are set to ask first), `already_seen` (this id was sent before), `ignored` (not a completed payment, or the amount isn\'t written in the text), `unrouted` (no account could be picked: re-send it as `parsed` with an `account_id`). A 200 means every item is settled, so the device can drop the texts.
+     * @summary Capture Payment Notifications
+     * @param {string} userId 
+     * @param {CreateNotificationCapturesRequest} createNotificationCapturesRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ConnectorsApiInterface
+     */
+    captureNotifications(userId: string, createNotificationCapturesRequest: CreateNotificationCapturesRequest, options?: RawAxiosRequestConfig): AxiosPromise<CreateNotificationCapturesResponse>;
+
     /**
      * Completes an OAuth session with the provider redirect result. Consent denial is a valid outcome and returns 200 with status `denied` — not an error response.
      * @summary Complete OAuth Session
@@ -15828,6 +16337,16 @@ export interface ConnectorsApiInterface {
      * @memberof ConnectorsApiInterface
      */
     getBinding(bindingId: string, userId: string, options?: RawAxiosRequestConfig): AxiosPromise<ConnectorBinding>;
+
+    /**
+     * How payments read from notifications are added. `write_mode` is `null` until the user chooses.
+     * @summary Get Payment Notification Settings
+     * @param {string} userId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ConnectorsApiInterface
+     */
+    getNotificationSettings(userId: string, options?: RawAxiosRequestConfig): AxiosPromise<NotificationSettings>;
 
     /**
      * Reads the resumable sync checkpoint (cursor + last committed sync time) for a binding.
@@ -15942,6 +16461,17 @@ export interface ConnectorsApiInterface {
      */
     updateBinding(bindingId: string, userId: string, updateBindingRequest: UpdateBindingRequest, options?: RawAxiosRequestConfig): AxiosPromise<ConnectorBinding>;
 
+    /**
+     * Sets how payments read from notifications are added, creating the user\'s payment-notification connection if needed. The change applies to payments that arrive from now on: payments already waiting for approval stay held, and transactions already added keep their review state.
+     * @summary Update Payment Notification Settings
+     * @param {string} userId 
+     * @param {UpdateNotificationSettingsRequest} updateNotificationSettingsRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ConnectorsApiInterface
+     */
+    updateNotificationSettings(userId: string, updateNotificationSettingsRequest: UpdateNotificationSettingsRequest, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+
 }
 
 /**
@@ -15951,6 +16481,19 @@ export interface ConnectorsApiInterface {
  * @extends {BaseAPI}
  */
 export class ConnectorsApi extends BaseAPI implements ConnectorsApiInterface {
+    /**
+     * Records payments from notifications a device captured, through the user\'s one payment-notification connection (created on first use). Each item is either the notification\'s text, which the server reads with AI and does not keep, or a payment the device already read. Payments go to the account the reader picks (or the item\'s `account_id`) and are matched like rows of a bank feed, one feed per app and account.  Outcomes per item: `created` (new transaction), `attached` (recorded on a transaction already in the ledger), `held` (a possible duplicate, waiting in the held transactions for the user), `awaiting_approval` (held until the user adds or discards it, when payments are set to ask first), `already_seen` (this id was sent before), `ignored` (not a completed payment, or the amount isn\'t written in the text), `unrouted` (no account could be picked: re-send it as `parsed` with an `account_id`). A 200 means every item is settled, so the device can drop the texts.
+     * @summary Capture Payment Notifications
+     * @param {string} userId 
+     * @param {CreateNotificationCapturesRequest} createNotificationCapturesRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ConnectorsApi
+     */
+    public captureNotifications(userId: string, createNotificationCapturesRequest: CreateNotificationCapturesRequest, options?: RawAxiosRequestConfig) {
+        return ConnectorsApiFp(this.configuration).captureNotifications(userId, createNotificationCapturesRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
     /**
      * Completes an OAuth session with the provider redirect result. Consent denial is a valid outcome and returns 200 with status `denied` — not an error response.
      * @summary Complete OAuth Session
@@ -16045,6 +16588,18 @@ export class ConnectorsApi extends BaseAPI implements ConnectorsApiInterface {
      */
     public getBinding(bindingId: string, userId: string, options?: RawAxiosRequestConfig) {
         return ConnectorsApiFp(this.configuration).getBinding(bindingId, userId, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * How payments read from notifications are added. `write_mode` is `null` until the user chooses.
+     * @summary Get Payment Notification Settings
+     * @param {string} userId 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ConnectorsApi
+     */
+    public getNotificationSettings(userId: string, options?: RawAxiosRequestConfig) {
+        return ConnectorsApiFp(this.configuration).getNotificationSettings(userId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -16178,6 +16733,19 @@ export class ConnectorsApi extends BaseAPI implements ConnectorsApiInterface {
      */
     public updateBinding(bindingId: string, userId: string, updateBindingRequest: UpdateBindingRequest, options?: RawAxiosRequestConfig) {
         return ConnectorsApiFp(this.configuration).updateBinding(bindingId, userId, updateBindingRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Sets how payments read from notifications are added, creating the user\'s payment-notification connection if needed. The change applies to payments that arrive from now on: payments already waiting for approval stay held, and transactions already added keep their review state.
+     * @summary Update Payment Notification Settings
+     * @param {string} userId 
+     * @param {UpdateNotificationSettingsRequest} updateNotificationSettingsRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ConnectorsApi
+     */
+    public updateNotificationSettings(userId: string, updateNotificationSettingsRequest: UpdateNotificationSettingsRequest, options?: RawAxiosRequestConfig) {
+        return ConnectorsApiFp(this.configuration).updateNotificationSettings(userId, updateNotificationSettingsRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 
@@ -17008,7 +17576,7 @@ export class FilesApi extends BaseAPI implements FilesApiInterface {
 export const HeldTransactionsApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own. Either way the row is no longer held. A candidate that already has another row of the same bank account can\'t take this one.
+         * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own, keeping the category it was read with. `discard` drops the row and remembers it, so the same row sent again isn\'t held again. Either way the row is no longer held. A payment waiting for approval that other apps also reported is listed once, and the decision covers every report of it. A candidate that already has another row of the same bank account can\'t take this one.
          * @summary Decide Held Transaction
          * @param {string} userId 
          * @param {string} heldTransactionId Id of the held bank row.
@@ -17104,7 +17672,7 @@ export const HeldTransactionsApiFp = function(configuration?: Configuration) {
     const localVarAxiosParamCreator = HeldTransactionsApiAxiosParamCreator(configuration)
     return {
         /**
-         * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own. Either way the row is no longer held. A candidate that already has another row of the same bank account can\'t take this one.
+         * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own, keeping the category it was read with. `discard` drops the row and remembers it, so the same row sent again isn\'t held again. Either way the row is no longer held. A payment waiting for approval that other apps also reported is listed once, and the decision covers every report of it. A candidate that already has another row of the same bank account can\'t take this one.
          * @summary Decide Held Transaction
          * @param {string} userId 
          * @param {string} heldTransactionId Id of the held bank row.
@@ -17142,7 +17710,7 @@ export const HeldTransactionsApiFactory = function (configuration?: Configuratio
     const localVarFp = HeldTransactionsApiFp(configuration)
     return {
         /**
-         * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own. Either way the row is no longer held. A candidate that already has another row of the same bank account can\'t take this one.
+         * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own, keeping the category it was read with. `discard` drops the row and remembers it, so the same row sent again isn\'t held again. Either way the row is no longer held. A payment waiting for approval that other apps also reported is listed once, and the decision covers every report of it. A candidate that already has another row of the same bank account can\'t take this one.
          * @summary Decide Held Transaction
          * @param {string} userId 
          * @param {string} heldTransactionId Id of the held bank row.
@@ -17173,7 +17741,7 @@ export const HeldTransactionsApiFactory = function (configuration?: Configuratio
  */
 export interface HeldTransactionsApiInterface {
     /**
-     * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own. Either way the row is no longer held. A candidate that already has another row of the same bank account can\'t take this one.
+     * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own, keeping the category it was read with. `discard` drops the row and remembers it, so the same row sent again isn\'t held again. Either way the row is no longer held. A payment waiting for approval that other apps also reported is listed once, and the decision covers every report of it. A candidate that already has another row of the same bank account can\'t take this one.
      * @summary Decide Held Transaction
      * @param {string} userId 
      * @param {string} heldTransactionId Id of the held bank row.
@@ -17204,7 +17772,7 @@ export interface HeldTransactionsApiInterface {
  */
 export class HeldTransactionsApi extends BaseAPI implements HeldTransactionsApiInterface {
     /**
-     * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own. Either way the row is no longer held. A candidate that already has another row of the same bank account can\'t take this one.
+     * Settles a held bank row. `same` records it on one of its candidates: a candidate that is a single entry in the same account and asset takes the bank\'s amount and date and keeps its description and category; any other candidate is left as it is. `different` adds the bank row to the ledger as a transaction of its own, keeping the category it was read with. `discard` drops the row and remembers it, so the same row sent again isn\'t held again. Either way the row is no longer held. A payment waiting for approval that other apps also reported is listed once, and the decision covers every report of it. A candidate that already has another row of the same bank account can\'t take this one.
      * @summary Decide Held Transaction
      * @param {string} userId 
      * @param {string} heldTransactionId Id of the held bank row.

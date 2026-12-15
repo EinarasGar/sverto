@@ -7,6 +7,7 @@ pub mod classification;
 pub mod error;
 pub mod extraction;
 pub mod history;
+pub mod notification;
 pub mod provider;
 pub mod receipt;
 pub mod reference;

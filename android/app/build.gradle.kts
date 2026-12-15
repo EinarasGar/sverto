@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
+    alias(libs.plugins.ksp)
 }
 
 // ── Rust core build integration ─────────────────────────────────────────────
@@ -261,7 +262,10 @@ dependencies {
 
     implementation(libs.icons.lucide)
     implementation(libs.mlkit.genai.prompt)
+    implementation(libs.mlkit.genai.schema)
+    ksp(libs.mlkit.genai.schema.compiler)
     implementation(libs.play.app.update)
+    implementation(libs.work.runtime)
 
     // Image loading for chat attachments (coil-network-okhttp is required for remote https URLs;
     // coil-compose alone only handles local content:// uris)

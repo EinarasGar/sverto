@@ -91,15 +91,10 @@ impl CategoryService {
         user_id: Uuid,
         category_ids: HashSet<i32>,
     ) -> anyhow::Result<()> {
-        if category_ids.is_empty() {
-            return Ok(());
-        }
         let expected = category_ids.len();
-        let query = category_queries::get_categories(GetCategoriesParams::visible_by_ids(
-            user_id,
-            category_ids,
-        ));
-        let visible = self.db.fetch_all::<CategoryWithTypeModel>(query).await?;
+        let visible = self
+            .own_and_public_category_ids(user_id, category_ids)
+            .await?;
         if visible.len() != expected {
             return Err(crate::dtos::not_found_error_dto::BusinessNotFoundError {
                 message: "Category not found.".to_string(),
@@ -107,6 +102,27 @@ impl CategoryService {
             .into());
         }
         Ok(())
+    }
+
+    pub async fn own_and_public_category_ids(
+        &self,
+        user_id: Uuid,
+        category_ids: HashSet<i32>,
+    ) -> anyhow::Result<HashSet<i32>> {
+        if category_ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let query = category_queries::get_categories(GetCategoriesParams::visible_by_ids(
+            user_id,
+            category_ids,
+        ));
+        Ok(self
+            .db
+            .fetch_all::<CategoryWithTypeModel>(query)
+            .await?
+            .into_iter()
+            .map(|category| category.id)
+            .collect())
     }
 
     pub async fn get_categories(&self, ids: HashSet<i32>) -> anyhow::Result<Vec<CategoryDto>> {

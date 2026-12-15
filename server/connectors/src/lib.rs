@@ -2,6 +2,7 @@ pub mod client_supplied;
 pub mod dedup;
 pub mod enablebanking;
 pub mod models;
+pub mod notifications;
 pub mod port;
 pub mod provider;
 pub mod trading212;

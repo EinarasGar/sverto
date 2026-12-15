@@ -1,6 +1,7 @@
 pub mod account;
 pub mod aspsp;
 pub mod balance;
+pub mod notification;
 pub mod sync;
 pub mod transaction;
 

@@ -1,5 +1,6 @@
 package com.sverto.app.feature.transactions.review
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -29,21 +30,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sverto.app.core.Money
 import com.sverto.app.core.icons.LucideIcon
+import com.sverto.app.core.notifications.PaymentCapture
 import com.sverto.app.feature.connectors.CONNECTORS
 import com.sverto.app.feature.imports.review.importDate
 import com.sverto.app.feature.transactions.held.HeldTransactionsUiState
 import kotlinx.coroutines.launch
+import uniffi.sverto_core.AccountListItem
 import uniffi.sverto_core.HeldTransaction
 import uniffi.sverto_core.HeldTransactionDecision
+import uniffi.sverto_core.NotificationCapture
 import uniffi.sverto_core.TransactionCandidate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,6 +65,7 @@ fun ReviewSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val closeThen: (() -> Unit) -> Unit = { action ->
         scope.launch { sheetState.hide() }.invokeOnCompletion {
             action()
@@ -78,6 +86,13 @@ fun ReviewSheet(
                         enabled = heldState.decidingId == null,
                         error = heldState.error?.takeIf { it.heldTransactionId == item.held.id }?.message,
                         onDecide = { decision -> onDecide(item.held.id, decision) },
+                    )
+                is ReviewItem.Unrouted ->
+                    UnroutedPayment(
+                        capture = item.capture,
+                        onAssign = { accountId ->
+                            closeThen { PaymentCapture.from(context).assignAccount(item.capture.id, accountId) }
+                        },
                     )
                 is ReviewItem.Upload ->
                     FailedUpload(
@@ -117,8 +132,16 @@ private fun ColumnScope.HeldDecision(
     )
     Spacer(Modifier.height(16.dp))
 
-    when (held.candidates.size) {
-        0 ->
+    when {
+        held.awaitingApproval ->
+            Text(
+                text =
+                    "Payments from notifications wait for you before they're added. You can change this on the " +
+                        "Payment notifications page.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        held.candidates.isEmpty() ->
             Text(
                 text =
                     "It looked like a transaction you had, but that one was deleted or already matched " +
@@ -126,7 +149,7 @@ private fun ColumnScope.HeldDecision(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        1 -> {
+        held.candidates.size == 1 -> {
             val only = held.candidates.first()
             ComparedTransaction(
                 label = "Already in Sverto",
@@ -166,7 +189,22 @@ private fun ColumnScope.HeldDecision(
     }
     Spacer(Modifier.height(20.dp))
 
-    if (candidate == null) {
+    if (held.awaitingApproval) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { onDecide(HeldTransactionDecision.Discard) },
+                enabled = enabled,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f),
+            ) { Text("Discard") }
+            Button(
+                onClick = { onDecide(HeldTransactionDecision.Different) },
+                enabled = enabled,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.weight(1f),
+            ) { Text("Add") }
+        }
+    } else if (candidate == null) {
         Button(
             onClick = { onDecide(HeldTransactionDecision.Different) },
             enabled = enabled,
@@ -187,6 +225,49 @@ private fun ColumnScope.HeldDecision(
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.weight(1f),
             ) { Text("Same transaction") }
+        }
+    }
+}
+
+@Composable
+private fun UnroutedPayment(
+    capture: NotificationCapture,
+    onAssign: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val accounts by produceState(emptyList<AccountListItem>()) { value = PaymentCapture.from(context).accounts() }
+    val amount = capture.amount
+    val currency = capture.currency
+
+    Text(text = "Which account?", style = MaterialTheme.typography.headlineSmall)
+    Spacer(Modifier.height(16.dp))
+    ComparedTransaction(
+        label = capture.appName,
+        icon = "bell-ring",
+        description = capture.description?.takeIf { it.isNotBlank() } ?: "Payment",
+        detail = importDate(capture.postedAt),
+        amount = if (amount != null && currency != null) Money.format(amount, currency, signed = true) else "",
+    )
+    Spacer(Modifier.height(16.dp))
+    Text(
+        text = "Sverto couldn't tell which account this payment was in. Choose one to add it there.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(12.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        accounts.forEach { account ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.fillMaxWidth().clickable { onAssign(account.id) },
+            ) {
+                Text(
+                    text = account.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                )
+            }
         }
     }
 }

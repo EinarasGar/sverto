@@ -29,6 +29,7 @@ pub enum ConnectorConnectionIden {
     ProviderKeyId,
     Status,
     ConsentExpiresAt,
+    WriteMode,
     CreatedAt,
     UpdatedAt,
 }
@@ -44,6 +45,7 @@ impl Iden for ConnectorConnectionIden {
             Self::ProviderKeyId => "provider_key_id",
             Self::Status => "status",
             Self::ConsentExpiresAt => "consent_expires_at",
+            Self::WriteMode => "write_mode",
             Self::CreatedAt => "created_at",
             Self::UpdatedAt => "updated_at",
         }
@@ -204,6 +206,8 @@ pub enum HeldTransactionsIden {
     DateTransacted,
     Description,
     CandidateIds,
+    CategoryId,
+    SameAsHeldId,
 }
 
 impl Iden for HeldTransactionsIden {
@@ -220,6 +224,8 @@ impl Iden for HeldTransactionsIden {
             Self::DateTransacted => "date_transacted",
             Self::Description => "description",
             Self::CandidateIds => "candidate_ids",
+            Self::CategoryId => "category_id",
+            Self::SameAsHeldId => "same_as_held_id",
         }
     }
 }

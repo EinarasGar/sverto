@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::enablebanking::provider::EnableBankingProvider;
 use crate::models::{account::ProviderAccount, aspsp::Aspsp, transaction::MappedTransaction};
+use crate::notifications::provider::NotificationsProvider;
 use crate::port::{Connector, ConnectorStore};
 use crate::trading212::provider::Trading212Provider;
 use crate::truelayer::provider::TrueLayerProvider;
@@ -15,6 +16,7 @@ pub enum ProviderKind {
     Trading212,
     TrueLayer,
     EnableBanking,
+    Notifications,
 }
 
 impl ProviderKind {
@@ -23,6 +25,7 @@ impl ProviderKind {
             ProviderKind::Trading212 => "trading212",
             ProviderKind::TrueLayer => "truelayer",
             ProviderKind::EnableBanking => "enablebanking",
+            ProviderKind::Notifications => "notifications",
         }
     }
 
@@ -34,7 +37,7 @@ impl ProviderKind {
     pub fn history_fits_import(self) -> bool {
         match self {
             ProviderKind::EnableBanking | ProviderKind::TrueLayer => true,
-            ProviderKind::Trading212 => false,
+            ProviderKind::Trading212 | ProviderKind::Notifications => false,
         }
     }
 
@@ -54,6 +57,7 @@ impl ProviderKind {
                 "transactions" => Some(crate::enablebanking::mapper::map_transaction(item)),
                 _ => None,
             },
+            ProviderKind::Notifications => None,
         }
     }
 }
@@ -66,6 +70,7 @@ impl FromStr for ProviderKind {
             "trading212" => Ok(ProviderKind::Trading212),
             "truelayer" => Ok(ProviderKind::TrueLayer),
             "enablebanking" => Ok(ProviderKind::EnableBanking),
+            "notifications" => Ok(ProviderKind::Notifications),
             other => anyhow::bail!("unknown provider kind: {other}"),
         }
     }
@@ -155,10 +160,12 @@ impl ProviderKind {
         static TRADING212: Trading212Provider = Trading212Provider;
         static TRUELAYER: TrueLayerProvider = TrueLayerProvider;
         static ENABLEBANKING: EnableBankingProvider = EnableBankingProvider;
+        static NOTIFICATIONS: NotificationsProvider = NotificationsProvider;
         match self {
             ProviderKind::Trading212 => &TRADING212,
             ProviderKind::TrueLayer => &TRUELAYER,
             ProviderKind::EnableBanking => &ENABLEBANKING,
+            ProviderKind::Notifications => &NOTIFICATIONS,
         }
     }
 }

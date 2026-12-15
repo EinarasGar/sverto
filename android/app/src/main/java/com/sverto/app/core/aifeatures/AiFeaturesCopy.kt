@@ -18,6 +18,7 @@ object AiFeaturesCopy {
             "Your Myra messages and any images or receipts you attach",
             "Account, transaction, holding and category details Myra looks up to answer you",
             "Your transaction descriptions, so Myra can search them",
+            "If you turn on payment notifications, the notifications Sverto captures, so the payments in them can be read",
         )
     const val FOOTER =
         "Google does not use this data to improve its products. You can use the rest of Sverto without AI features."

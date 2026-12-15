@@ -20,6 +20,7 @@ import com.sverto.app.feature.connectors.ConnectTrading212ViewModel
 import com.sverto.app.feature.connectors.ConnectTrueLayerViewModel
 import com.sverto.app.feature.connectors.ConnectionDetailViewModel
 import com.sverto.app.feature.connectors.ConnectorsViewModel
+import com.sverto.app.feature.connectors.PaymentNotificationsViewModel
 import com.sverto.app.feature.connectors.ProviderAccountDetailViewModel
 import com.sverto.app.feature.imports.ImportItemsViewModel
 import com.sverto.app.feature.imports.ImportSessionViewModel
@@ -110,6 +111,8 @@ object SvertoViewModelFactory : ViewModelProvider.Factory {
                 AssetOverviewViewModel(appStore) as T
             modelClass.isAssignableFrom(ConnectorsViewModel::class.java) ->
                 ConnectorsViewModel(appStore) as T
+            modelClass.isAssignableFrom(PaymentNotificationsViewModel::class.java) ->
+                PaymentNotificationsViewModel(appStore, app.paymentCapture, app.categorySuggester) as T
             modelClass.isAssignableFrom(ConnectionDetailViewModel::class.java) ->
                 ConnectionDetailViewModel(appStore) as T
             modelClass.isAssignableFrom(BindingSetupViewModel::class.java) ->
