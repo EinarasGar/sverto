@@ -22,6 +22,9 @@ async fn main() -> anyhow::Result<()> {
 
     StartupLoader::load_all().await?;
 
+    // Recomputes stored embeddings in the background if the embedding model changed.
+    worker::embedding_rebuild::spawn(services.connection.pool.clone());
+
     tracing::info!("worker starting");
 
     Monitor::new()

@@ -1,5 +1,6 @@
 pub mod database_connection;
 pub mod database_context;
+pub mod embedding_rebuild;
 pub mod enums;
 pub mod file_provider;
 pub(crate) mod idens;
