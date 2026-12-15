@@ -21,6 +21,7 @@ use crate::rate_limit_provider::RateLimitProvider;
 use crate::tools::list_accounts::ListAccountsTool;
 use crate::tools::search_assets::SearchAssetsTool;
 use crate::tools::search_categories::SearchCategoriesTool;
+use crate::tools::ToolMode;
 use rig::agent::AgentBuilder;
 use rig::completion::CacheRetention;
 use uuid::Uuid;
@@ -169,11 +170,16 @@ where
         .default_max_turns(5)
         .cache(CacheRetention::Short)
         .tool(ListAccountsTool::new(data.clone()))
-        .tool(SearchCategoriesTool::new(
+        .tool(SearchCategoriesTool::with_mode(
             data.clone(),
             embedding_model.clone(),
+            ToolMode::Normal,
         ))
-        .tool(SearchAssetsTool::new(data.clone(), embedding_model.clone()));
+        .tool(SearchAssetsTool::with_mode(
+            data.clone(),
+            embedding_model.clone(),
+            ToolMode::Normal,
+        ));
     StructuredAgent::new(builder, config.model.clone())
 }
 

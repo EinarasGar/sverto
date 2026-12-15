@@ -38,22 +38,34 @@ impl WorkerJob for EmbeddingJob {
                 text,
                 ..
             } => {
-                let embedding = generate_embedding(text).await?;
+                let Some(embedding) = generate_embedding(text).await? else {
+                    tracing::debug!("skipping embedding, semantic search is turned off");
+                    return Ok(());
+                };
                 svc.store_transaction_embedding(*transaction_id, embedding)
                     .await
             }
             EmbeddingJob::Group { group_id, text, .. } => {
-                let embedding = generate_embedding(text).await?;
+                let Some(embedding) = generate_embedding(text).await? else {
+                    tracing::debug!("skipping embedding, semantic search is turned off");
+                    return Ok(());
+                };
                 svc.store_group_embedding(*group_id, embedding).await
             }
             EmbeddingJob::Asset { asset_id, text, .. } => {
-                let embedding = generate_embedding(text).await?;
+                let Some(embedding) = generate_embedding(text).await? else {
+                    tracing::debug!("skipping embedding, semantic search is turned off");
+                    return Ok(());
+                };
                 svc.store_asset_embedding(*asset_id, embedding).await
             }
             EmbeddingJob::Category {
                 category_id, text, ..
             } => {
-                let embedding = generate_embedding(text).await?;
+                let Some(embedding) = generate_embedding(text).await? else {
+                    tracing::debug!("skipping embedding, semantic search is turned off");
+                    return Ok(());
+                };
                 svc.store_category_embedding(*category_id, embedding).await
             }
         }
@@ -61,8 +73,8 @@ impl WorkerJob for EmbeddingJob {
 }
 
 #[tracing::instrument(level = "debug", skip_all, fields(text_len = text.len()))]
-async fn generate_embedding(text: &str) -> anyhow::Result<Vec<f32>> {
+async fn generate_embedding(text: &str) -> anyhow::Result<Option<Vec<f32>>> {
     let config = AiConfig::try_from_env()?;
-    let vec_f64 = embed_text(&config, text).await?;
-    Ok(vec_f64.iter().map(|&x| x as f32).collect())
+    let vector = embed_text(&config, text).await?;
+    Ok(vector.map(|vec_f64| vec_f64.iter().map(|&x| x as f32).collect()))
 }

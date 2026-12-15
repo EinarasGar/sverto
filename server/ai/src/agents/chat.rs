@@ -138,7 +138,11 @@ pub fn build_chat_agent_for_user<D: AiDataProvider, A: AiActionProvider>(
     let preamble = SYSTEM_PROMPT.replace("{current_date}", &current_date);
 
     let normal_read_tools = ToolServer::new().run();
-    normal_read_tools.add_tools(read_tools(&data, Some(&embedding_model), ToolMode::Normal));
+    normal_read_tools.add_tools(read_tools(
+        &data,
+        embedding_model.as_ref(),
+        ToolMode::Normal,
+    ));
 
     let builder = AgentBuilder::new(completion_model(&config))
         .preamble(preamble)
@@ -164,7 +168,7 @@ pub fn build_chat_agent_for_user<D: AiDataProvider, A: AiActionProvider>(
         .tool(DeleteTransactionTool::new(actions.clone()))
         .tool(RunScriptTool::new(read_tools(
             &data,
-            Some(&embedding_model),
+            embedding_model.as_ref(),
             ToolMode::CodeMode,
         )))
         .build();

@@ -14,7 +14,7 @@ use crate::models::extraction::{
     ExtractionGate, ExtractionInput, ExtractionOutcome, ExtractionRun, ExtractionStop,
     ImageReadingInput, SharedAttempts,
 };
-use crate::provider::completion_model;
+use crate::provider::{completion_model, reasoning};
 use crate::rate_limit_provider::RateLimitProvider;
 use crate::tools::run_extraction_script::{RunExtractionScriptTool, EXPLORATION_BUDGET};
 use crate::tools::submit_reading::SubmitReadingTool;
@@ -98,18 +98,21 @@ where
         MAX_ATTEMPTS
     };
 
-    let agent = AgentBuilder::new(completion_model(config))
-        .preamble(SYSTEM_PROMPT)
-        .max_tokens(MAX_OUTPUT_TOKENS)
-        .default_max_turns((max_attempts + EXPLORATION_BUDGET) as usize + 2)
-        .reasoning(Effort::Low)
-        .cache(CacheRetention::Short)
-        .tool(RunExtractionScriptTool::new(
-            Arc::new(input.records),
-            gate,
-            attempts.clone(),
-        ))
-        .build();
+    let agent = reasoning(
+        AgentBuilder::new(completion_model(config)),
+        config,
+        Effort::Low,
+    )
+    .preamble(SYSTEM_PROMPT)
+    .max_tokens(MAX_OUTPUT_TOKENS)
+    .default_max_turns((max_attempts + EXPLORATION_BUDGET) as usize + 2)
+    .cache(CacheRetention::Short)
+    .tool(RunExtractionScriptTool::new(
+        Arc::new(input.records),
+        gate,
+        attempts.clone(),
+    ))
+    .build();
     let agent = ModelAgent {
         agent,
         model: config.model.clone(),
@@ -148,14 +151,17 @@ where
     T: Send + 'static,
 {
     let attempts: SharedAttempts<T> = Arc::default();
-    let agent = AgentBuilder::new(completion_model(config))
-        .preamble(IMAGE_PROMPT)
-        .max_tokens(MAX_IMAGE_OUTPUT_TOKENS)
-        .default_max_turns(MAX_ATTEMPTS as usize + 2)
-        .reasoning(Effort::Low)
-        .cache(CacheRetention::Short)
-        .tool(SubmitReadingTool::new(gate, attempts.clone()))
-        .build();
+    let agent = reasoning(
+        AgentBuilder::new(completion_model(config)),
+        config,
+        Effort::Low,
+    )
+    .preamble(IMAGE_PROMPT)
+    .max_tokens(MAX_IMAGE_OUTPUT_TOKENS)
+    .default_max_turns(MAX_ATTEMPTS as usize + 2)
+    .cache(CacheRetention::Short)
+    .tool(SubmitReadingTool::new(gate, attempts.clone()))
+    .build();
     let agent = ModelAgent {
         agent,
         model: config.model.clone(),
