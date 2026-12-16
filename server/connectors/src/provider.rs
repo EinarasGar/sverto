@@ -137,18 +137,28 @@ pub fn map_pages(
     kind: ProviderKind,
     pages: &[crate::models::sync::RawPage],
 ) -> Vec<crate::models::transaction::ProviderTransaction> {
-    let mut transactions = Vec::new();
-    let mut skipped = Vec::new();
+    let mut mapped = Vec::new();
+    let mut order_fills = crate::trading212::mapper::OrderFills::default();
     for page in pages {
         let Some(items) = page.payload.as_array() else {
             continue;
         };
         for item in items {
-            match kind.map_item(&page.stream, item) {
-                Some(MappedTransaction::Provider(p)) => transactions.push(p),
-                Some(MappedTransaction::Skipped(s)) => skipped.push(s),
-                None => {}
+            if kind == ProviderKind::Trading212 && page.stream == "orders" {
+                order_fills.add(item);
+                continue;
             }
+            mapped.extend(kind.map_item(&page.stream, item));
+        }
+    }
+    mapped.extend(order_fills.map());
+
+    let mut transactions = Vec::new();
+    let mut skipped = Vec::new();
+    for item in mapped {
+        match item {
+            MappedTransaction::Provider(p) => transactions.push(p),
+            MappedTransaction::Skipped(s) => skipped.push(s),
         }
     }
     crate::models::transaction::log_skipped(kind.as_str(), &skipped);
