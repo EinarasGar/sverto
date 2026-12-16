@@ -40,26 +40,6 @@ impl ProviderKind {
             ProviderKind::Trading212 | ProviderKind::Notifications => false,
         }
     }
-
-    pub fn map_item(self, stream: &str, item: &Value) -> Option<MappedTransaction> {
-        match self {
-            ProviderKind::Trading212 => match stream {
-                "transactions" => Some(crate::trading212::mapper::map_transaction(item)),
-                "orders" => Some(crate::trading212::mapper::map_order(item)),
-                "dividends" => Some(crate::trading212::mapper::map_dividend(item)),
-                _ => None,
-            },
-            ProviderKind::TrueLayer => match stream {
-                "transactions" => Some(crate::truelayer::mapper::map_transaction(item)),
-                _ => None,
-            },
-            ProviderKind::EnableBanking => match stream {
-                "transactions" => Some(crate::enablebanking::mapper::map_transaction(item)),
-                _ => None,
-            },
-            ProviderKind::Notifications => None,
-        }
-    }
 }
 
 impl FromStr for ProviderKind {
@@ -131,27 +111,46 @@ pub trait Provider: Send + Sync {
     ) -> Result<Option<time::OffsetDateTime>> {
         anyhow::bail!("provider does not support OAuth: {}", self.kind().as_str())
     }
+
+    fn map_item(&self, _stream: &str, _item: &Value) -> Option<MappedTransaction> {
+        None
+    }
+
+    /// Maps the items of one stream; a provider overrides this when items only map together.
+    fn map_stream(&self, stream: &str, items: &[&Value]) -> Vec<MappedTransaction> {
+        items
+            .iter()
+            .filter_map(|item| self.map_item(stream, item))
+            .collect()
+    }
 }
 
 pub fn map_pages(
     kind: ProviderKind,
     pages: &[crate::models::sync::RawPage],
 ) -> Vec<crate::models::transaction::ProviderTransaction> {
-    let mut mapped = Vec::new();
-    let mut order_fills = crate::trading212::mapper::OrderFills::default();
+    let mut streams: Vec<(&str, Vec<&Value>)> = Vec::new();
     for page in pages {
         let Some(items) = page.payload.as_array() else {
             continue;
         };
-        for item in items {
-            if kind == ProviderKind::Trading212 && page.stream == "orders" {
-                order_fills.add(item);
-                continue;
+        let index = match streams
+            .iter()
+            .position(|(stream, _)| *stream == page.stream)
+        {
+            Some(index) => index,
+            None => {
+                streams.push((&page.stream, Vec::new()));
+                streams.len() - 1
             }
-            mapped.extend(kind.map_item(&page.stream, item));
-        }
+        };
+        streams[index].1.extend(items);
     }
-    mapped.extend(order_fills.map());
+    let provider = kind.provider();
+    let mapped: Vec<MappedTransaction> = streams
+        .iter()
+        .flat_map(|(stream, items)| provider.map_stream(stream, items))
+        .collect();
 
     let mut transactions = Vec::new();
     let mut skipped = Vec::new();

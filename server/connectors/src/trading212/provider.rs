@@ -1,9 +1,12 @@
 use async_trait::async_trait;
+use serde_json::Value;
 
 use crate::models::account::ProviderAccount;
+use crate::models::transaction::MappedTransaction;
 use crate::port::{Connector, ConnectorStore};
 use crate::provider::{CredentialSource, Provider, ProviderKind};
 use crate::trading212::client::{Trading212Client, Trading212Env};
+use crate::trading212::mapper;
 use crate::Result;
 
 pub struct Trading212Provider;
@@ -62,5 +65,29 @@ impl Provider for Trading212Provider {
             booked_balance: None,
             iban: None,
         }])
+    }
+
+    fn map_item(&self, stream: &str, item: &Value) -> Option<MappedTransaction> {
+        match stream {
+            "transactions" => Some(mapper::map_transaction(item)),
+            "orders" => Some(mapper::map_order(item)),
+            "dividends" => Some(mapper::map_dividend(item)),
+            _ => None,
+        }
+    }
+
+    // Trading 212 lists each fill of an order as its own item under the order id.
+    fn map_stream(&self, stream: &str, items: &[&Value]) -> Vec<MappedTransaction> {
+        if stream != "orders" {
+            return items
+                .iter()
+                .filter_map(|item| self.map_item(stream, item))
+                .collect();
+        }
+        let mut fills = mapper::OrderFills::default();
+        for item in items {
+            fills.add(item);
+        }
+        fills.map()
     }
 }
