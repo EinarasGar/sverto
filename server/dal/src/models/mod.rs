@@ -7,6 +7,7 @@ pub mod base;
 pub mod category_models;
 pub mod connector_models;
 pub mod counterparty_models;
+pub mod embedding_rebuild_models;
 pub mod entry_models;
 pub mod external_identity_models;
 pub mod file_models;
