@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use serde_json::Value;
 
 use crate::enablebanking::client::{
     booked_balance, parse_authorized_accounts, pick_display_balance, EnableBankingClient,
@@ -8,6 +9,7 @@ use crate::enablebanking::session::StoredSession;
 use crate::models::account::ProviderAccount;
 use crate::models::aspsp::Aspsp;
 use crate::models::balance::ProviderBookedBalance;
+use crate::models::transaction::MappedTransaction;
 use crate::port::{Connector, ConnectorStore};
 use crate::provider::{BeginOauthOptions, CredentialSource, Provider, ProviderKind};
 use crate::Result;
@@ -117,6 +119,10 @@ impl Provider for EnableBankingProvider {
             time::OffsetDateTime::now_utc()
                 + time::Duration::days(EnableBankingConfig::get().consent_days),
         ))
+    }
+
+    fn map_item(&self, stream: &str, item: &Value) -> Option<MappedTransaction> {
+        (stream == "transactions").then(|| crate::enablebanking::mapper::map_transaction(item))
     }
 }
 

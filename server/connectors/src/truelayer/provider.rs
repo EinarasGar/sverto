@@ -1,6 +1,8 @@
 use async_trait::async_trait;
+use serde_json::Value;
 
 use crate::models::account::ProviderAccount;
+use crate::models::transaction::MappedTransaction;
 use crate::port::{Connector, ConnectorStore};
 use crate::provider::{BeginOauthOptions, CredentialSource, Provider, ProviderKind};
 use crate::truelayer::client::TrueLayerClient;
@@ -72,5 +74,9 @@ impl Provider for TrueLayerProvider {
         Ok(Some(
             time::OffsetDateTime::now_utc() + time::Duration::days(90),
         ))
+    }
+
+    fn map_item(&self, stream: &str, item: &Value) -> Option<MappedTransaction> {
+        (stream == "transactions").then(|| crate::truelayer::mapper::map_transaction(item))
     }
 }
