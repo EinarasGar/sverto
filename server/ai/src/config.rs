@@ -2,19 +2,7 @@ use std::env;
 
 use crate::models::provider::{CompletionProvider, EmbeddingProvider, SystemOneProvider};
 
-/// AI settings, read from the environment.
-///
-/// * `AI_PROVIDER`: `gemini`, `anthropic`, or any vendor the rig catalog knows (`openai`,
-///   `mistral`, `deepseek`, `groq`, `openrouter`, `ollama`, `llamacpp`, ...).
-/// * `AI_MODEL`: the model id at that provider.
-/// * `AI_API_KEY`: required, except for `ollama`/`llamacpp` or when `AI_BASE_URL` is set.
-/// * `AI_BASE_URL` (optional): another address for the provider's API, such as a local server
-///   or a proxy.
-/// * `AI_REASONING` (optional, default `on`): `off` for models that refuse a reasoning effort.
-/// * `AI_EMBEDDING_PROVIDER`: `gemini`, `openai` (or any OpenAI-compatible API with
-///   `AI_EMBEDDING_BASE_URL`), `ollama`, `voyageai`, or `none` / empty to turn semantic search
-///   off. The search tools then match on text only.
-/// * `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_API_KEY`, `AI_EMBEDDING_BASE_URL`: as above.
+/// AI settings, read from the environment (see the readme).
 #[derive(Clone)]
 pub struct AiConfig {
     pub provider: CompletionProvider,

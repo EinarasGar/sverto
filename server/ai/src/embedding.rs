@@ -43,7 +43,6 @@ pub async fn embed_search_query(model: Option<&EmbeddingModel>, text: &str) -> O
 }
 
 #[tracing::instrument(skip_all, level = "info", fields(text_len = text.len(), otel.kind = "client"))]
-/// `None` when semantic search is turned off.
 pub async fn embed_text(config: &AiConfig, text: &str) -> Result<Option<Vec<f64>>, AiError> {
     match embedding_model(config) {
         Some(model) => embed_query(&model, text).await.map(Some),

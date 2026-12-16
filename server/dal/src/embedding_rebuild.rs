@@ -1,13 +1,6 @@
-//! Keeps stored embeddings consistent with the configured embedding model.
-//!
-//! Vectors from different models cannot be compared, so when the model changes every stored vector
-//! must be recomputed. This module records which model produced the stored vectors and keeps a
-//! resumable work list of the rows to recompute, in the tables of
-//! the `add_embedding_rebuild` migration.
-//!
-//! The work list holds the rows that had a vector, plus the built-in categories (shipped with
-//! vectors from Sverto's default Gemini model). Rows owned by users who have AI features turned off
-//! are cleared but not recomputed, so their text is never sent to a provider without consent.
+//! Vectors from different models cannot be compared, so when the embedding model changes every
+//! stored vector is recomputed from a resumable work list. Built-in categories ship with vectors
+//! from the default Gemini model. Rows of users with AI turned off are cleared, not recomputed.
 
 use pgvector::Vector;
 pub use sqlx::PgPool;
@@ -42,7 +35,6 @@ impl RebuildKind {
     }
 }
 
-/// One row to recompute: its key and the text Sverto embeds for it (`None` if the row is gone).
 #[derive(Debug, Clone)]
 pub struct RebuildItem {
     pub int_id: Option<i32>,
@@ -52,13 +44,10 @@ pub struct RebuildItem {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum RebuildStart {
-    /// The stored vectors already come from this model.
     UpToDate,
-    /// The work list is ready (new, or left over from an interrupted run).
     Pending { items: i64 },
 }
 
-/// Statements that fill the work list and clear the old vectors, in order.
 const START_REBUILD: [&str; 9] = [
     "DELETE FROM embedding_rebuild_queue",
     "INSERT INTO embedding_rebuild_queue (kind, int_id)
@@ -85,8 +74,6 @@ const START_REBUILD: [&str; 9] = [
     "UPDATE transaction_descriptions SET embedding = NULL WHERE embedding IS NOT NULL",
 ];
 
-/// Compares `model` with the model of the stored vectors. On a change, fills the work list and
-/// clears every stored vector, in one transaction.
 pub async fn start(pool: &PgPool, model: &str) -> anyhow::Result<RebuildStart> {
     let mut tx = pool.begin().await?;
     // One rebuild at a time, even with several workers.
@@ -126,7 +113,6 @@ pub async fn start(pool: &PgPool, model: &str) -> anyhow::Result<RebuildStart> {
     })
 }
 
-/// The next rows of `kind` after `after`, with the text to embed for each.
 pub async fn next_batch(
     pool: &PgPool,
     kind: RebuildKind,
@@ -208,8 +194,6 @@ fn uuid_item((id, text): (Uuid, Option<String>)) -> RebuildItem {
     }
 }
 
-/// Stores the recomputed vector (or none, for a row that is gone or has no text) and takes the row
-/// off the work list.
 pub async fn finish_item(
     pool: &PgPool,
     kind: RebuildKind,
@@ -261,7 +245,6 @@ pub async fn remaining(pool: &PgPool) -> anyhow::Result<i64> {
     Ok(count)
 }
 
-/// Marks the rebuild done when the work list is empty. Returns whether it was.
 pub async fn complete_if_done(pool: &PgPool) -> anyhow::Result<bool> {
     if remaining(pool).await? > 0 {
         return Ok(false);

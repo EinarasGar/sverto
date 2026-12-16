@@ -1,5 +1,4 @@
 //! Recomputes stored embeddings after the embedding model changes (see `dal::embedding_rebuild`).
-//! Runs once in the background when the worker starts; an interrupted run resumes on the next start.
 
 use ai::config::AiConfig;
 use ai::embedding::embed_text;
@@ -12,7 +11,6 @@ const CONCURRENCY: usize = 4;
 /// Stops the run when the provider fails this many times in a row; the next start resumes it.
 const MAX_FAILURES_IN_A_ROW: u32 = 10;
 
-/// `provider/model` of the configured embedding model, or `None` when semantic search is off.
 pub fn configured_model(config: &AiConfig) -> Option<String> {
     let embedding = config.embedding.as_ref()?;
     Some(format!("{}/{}", embedding.provider.name(), embedding.model))
@@ -102,7 +100,6 @@ async fn run(pool: &PgPool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `None` for a row that is gone or has no text: it is cleared and taken off the list.
 async fn embed(config: &AiConfig, text: Option<&str>) -> anyhow::Result<Option<Vec<f32>>> {
     let Some(text) = text.filter(|text| !text.trim().is_empty()) else {
         return Ok(None);

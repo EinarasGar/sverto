@@ -1,8 +1,5 @@
 use std::str::FromStr;
 
-/// The provider of the completion model. `Gemini` and `Anthropic` keep their own tuned paths;
-/// any other vendor the rig catalog knows (`openai`, `mistral`, `openrouter`, `ollama`, ...) is
-/// reached through the catalog as `Other(vendor)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompletionProvider {
     Gemini,
@@ -11,7 +8,6 @@ pub enum CompletionProvider {
 }
 
 impl CompletionProvider {
-    /// Providers that are commonly run locally and need no API key.
     pub fn is_keyless(&self) -> bool {
         matches!(self, Self::Other(vendor) if vendor == "ollama" || vendor == "llamacpp")
     }
@@ -40,7 +36,6 @@ impl FromStr for CompletionProvider {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmbeddingProvider {
     Gemini,
-    /// OpenAI, or any OpenAI-compatible embeddings API when a base URL is given.
     OpenAi,
     Ollama,
     VoyageAi,

@@ -22,7 +22,6 @@ pub fn completion_model(config: &AiConfig) -> CompletionModel {
         .expect("AiConfig::try_from_env checks that the completion model connects")
 }
 
-/// Whether `config` names a completion model that can be connected. Builds no network request.
 pub fn check_completion_model(config: &AiConfig) -> anyhow::Result<()> {
     try_completion_model(config)
         .map(drop)
@@ -75,8 +74,6 @@ pub fn system_one_model(config: &SystemOneConfig) -> SystemOneModel {
     }
 }
 
-/// The embedding model, or `None` when semantic search is turned off (`AI_EMBEDDING_PROVIDER`
-/// empty or `none`).
 pub fn embedding_model(config: &AiConfig) -> Option<EmbeddingModel> {
     config.embedding.as_ref().map(build_embedding_model)
 }
@@ -129,7 +126,6 @@ fn build_embedding_model(config: &EmbeddingConfig) -> EmbeddingModel {
     }
 }
 
-/// Sets the reasoning effort, unless `AI_REASONING=off`.
 pub fn reasoning(builder: AgentBuilder, config: &AiConfig, effort: Effort) -> AgentBuilder {
     if config.reasoning {
         builder.reasoning(effort)
