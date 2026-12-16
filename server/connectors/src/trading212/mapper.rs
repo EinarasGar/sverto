@@ -56,6 +56,7 @@ fn instrument(ticker: &str, details: Option<&Value>) -> ProviderInstrument {
             .iter()
             .map(|exchange| exchange.to_string())
             .collect(),
+        name: detail("name"),
     }
 }
 
