@@ -654,6 +654,29 @@ impl AssetsService {
         Ok(())
     }
 
+    #[tracing::instrument(level = "debug", skip_all, fields(user_id = %user_id))]
+    pub(crate) async fn add_placeholder_asset(
+        &self,
+        user_id: Uuid,
+        name: String,
+        ticker: String,
+        isin: String,
+        base_pair_id: i32,
+    ) -> anyhow::Result<i32> {
+        let inserted = self
+            .add_custom_asset_inner(AddCustomAssetDto {
+                ticker,
+                name,
+                asset_type: AssetTypes::try_into_dynamic_enum(DatabaseAssetTypes::Stock)?,
+                base_pair_id,
+                user_id,
+            })
+            .await?;
+        let query = asset_queries::set_user_asset_isin(inserted.new_asset_id, user_id, isin);
+        self.db.execute(query).await?;
+        Ok(inserted.new_asset_id)
+    }
+
     #[tracing::instrument(level = "debug", skip_all, fields(user_id = %asset_dto.user_id))]
     pub(crate) async fn add_custom_asset_inner(
         &self,

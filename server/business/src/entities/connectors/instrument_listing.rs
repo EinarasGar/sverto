@@ -1,5 +1,6 @@
 use connectors::models::ProviderInstrument;
 use dal::models::asset_models::AssetRefModel;
+use std::collections::HashMap;
 
 pub(crate) struct ListingPick {
     pub asset_id: i32,
@@ -67,6 +68,57 @@ pub(crate) fn pick_listing(
     })
 }
 
+/// The user's own asset for a broker instrument market data does not list, e.g. after a delisting.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Placeholder {
+    pub name: String,
+    pub ticker: String,
+    pub isin: String,
+    pub currency_id: i32,
+}
+
+/// A symbol alone could belong to another company, so a placeholder needs a valid ISIN.
+pub(crate) fn placeholder_for(
+    instrument: &ProviderInstrument,
+    currencies: &HashMap<String, i32>,
+) -> Option<Placeholder> {
+    let isin = instrument.isin.as_deref()?.trim().to_uppercase();
+    if isin.len() != 12 || !isin.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let currency_id = *currencies.get(instrument.currency.as_deref()?)?;
+    let name = instrument
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(&instrument.symbol);
+    Some(Placeholder {
+        name: name.to_string(),
+        ticker: instrument.symbol.clone(),
+        isin,
+        currency_id,
+    })
+}
+
+pub(crate) fn existing_placeholder(
+    placeholder: &Placeholder,
+    candidates: &[AssetRefModel],
+) -> Option<i32> {
+    candidates
+        .iter()
+        .filter(|candidate| candidate.exchange.is_none())
+        .filter(|candidate| candidate.base_pair_id == Some(placeholder.currency_id))
+        .filter(|candidate| {
+            candidate
+                .isin
+                .as_deref()
+                .is_some_and(|carried| carried.eq_ignore_ascii_case(&placeholder.isin))
+        })
+        .map(|candidate| candidate.id)
+        .min()
+}
+
 pub(crate) fn isin_listing_name<'a>(
     instrument: &ProviderInstrument,
     candidates: &'a [AssetRefModel],
@@ -122,6 +174,7 @@ mod tests {
             currency: Some(currency.to_string()),
             symbol: symbol.to_string(),
             exchanges: exchanges.iter().map(|e| e.to_string()).collect(),
+            name: None,
         }
     }
 
@@ -166,5 +219,104 @@ mod tests {
             ..instrument("SAN", &["BME"], "EUR")
         };
         assert!(pick_listing(&santander_in_madrid, EUR, &[sanofi_in_paris]).is_none());
+    }
+
+    fn delisted() -> ProviderInstrument {
+        ProviderInstrument {
+            isin: Some("us0000000001".to_string()),
+            name: Some("Acme Corp".to_string()),
+            ..instrument("ACME", &["NASDAQ", "NYSE"], "USD")
+        }
+    }
+
+    fn currencies() -> HashMap<String, i32> {
+        [("USD".to_string(), USD), ("EUR".to_string(), EUR)].into()
+    }
+
+    fn placeholder_asset(id: i32, isin: &str, currency: i32) -> AssetRefModel {
+        AssetRefModel {
+            id,
+            ticker: "ACME".to_string(),
+            exchange: None,
+            base_ticker: None,
+            asset_name: "Acme Corp".to_string(),
+            isin: Some(isin.to_string()),
+            asset_type: 2,
+            base_pair_id: Some(currency),
+        }
+    }
+
+    #[test]
+    fn a_delisted_instrument_gets_a_placeholder_named_by_the_provider() {
+        assert_eq!(
+            placeholder_for(&delisted(), &currencies()),
+            Some(Placeholder {
+                name: "Acme Corp".to_string(),
+                ticker: "ACME".to_string(),
+                isin: "US0000000001".to_string(),
+                currency_id: USD,
+            })
+        );
+    }
+
+    #[test]
+    fn without_a_name_the_symbol_names_the_placeholder() {
+        let unnamed = ProviderInstrument {
+            name: Some("  ".to_string()),
+            ..delisted()
+        };
+        assert_eq!(
+            placeholder_for(&unnamed, &currencies()).unwrap().name,
+            "ACME"
+        );
+    }
+
+    #[test]
+    fn no_placeholder_without_a_valid_isin_or_a_known_currency() {
+        let no_isin = ProviderInstrument {
+            isin: None,
+            ..delisted()
+        };
+        let bad_isin = ProviderInstrument {
+            isin: Some("ACME".to_string()),
+            ..delisted()
+        };
+        let unknown_currency = ProviderInstrument {
+            currency: Some("XYZ".to_string()),
+            ..delisted()
+        };
+        for instrument in [no_isin, bad_isin, unknown_currency] {
+            assert_eq!(placeholder_for(&instrument, &currencies()), None);
+        }
+    }
+
+    #[test]
+    fn an_earlier_placeholder_is_reused_but_not_a_listing_or_another_currency() {
+        let wanted = placeholder_for(&delisted(), &currencies()).unwrap();
+        let listed = AssetRefModel {
+            exchange: Some("NASDAQ".to_string()),
+            ..placeholder_asset(5, "US0000000001", USD)
+        };
+        let in_euros = placeholder_asset(6, "US0000000001", EUR);
+        assert_eq!(
+            existing_placeholder(&wanted, &[listed.clone(), in_euros.clone()]),
+            None
+        );
+        let earlier = placeholder_asset(7, "us0000000001", USD);
+        assert_eq!(
+            existing_placeholder(&wanted, &[listed, in_euros, earlier]),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn a_placeholder_is_picked_once_other_exchanges_are_accepted() {
+        let candidates = [placeholder_asset(7, "US0000000001", USD)];
+        let pick = pick_listing(&delisted(), USD, &candidates).unwrap();
+        assert_eq!(pick.asset_id, 7);
+        assert!(
+            !pick.on_provider_exchange,
+            "only the last search may accept it"
+        );
     }
 }

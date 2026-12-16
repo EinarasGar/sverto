@@ -36,6 +36,8 @@ pub struct ProviderInstrument {
     pub currency: Option<String>,
     pub symbol: String,
     pub exchanges: Vec<String>,
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 impl ProviderTransaction {

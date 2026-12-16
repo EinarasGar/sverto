@@ -1667,6 +1667,17 @@ pub fn update_asset(
 }
 
 #[macros::named_query]
+pub fn set_user_asset_isin(asset_id: i32, user_id: Uuid, isin: String) -> DbQueryWithValues {
+    Query::update()
+        .table(AssetsIden::Table)
+        .value(AssetsIden::Isin, isin)
+        .and_where(Expr::col(AssetsIden::Id).eq(asset_id))
+        .and_where(Expr::col(AssetsIden::UserId).eq(user_id))
+        .build_sqlx(PostgresQueryBuilder)
+        .into()
+}
+
+#[macros::named_query]
 pub fn get_asset_pair_user_metadata(pair_id: i32) -> DbQueryWithValues {
     Query::select()
         .column(AssetPairUserMetadataIden::Exchange)

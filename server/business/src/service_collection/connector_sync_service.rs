@@ -47,7 +47,9 @@ use crate::entities::connectors::bank_ingestion::{
     synced_visibility, BankIngestion, BankIngestionWrites,
 };
 use crate::entities::connectors::connector_transaction_batch::ConnectorTransactionBatch;
-use crate::entities::connectors::instrument_listing::{isin_listing_name, pick_listing};
+use crate::entities::connectors::instrument_listing::{
+    existing_placeholder, isin_listing_name, pick_listing, placeholder_for,
+};
 use crate::entities::connectors::notification_capture::NotificationUpload;
 use crate::entities::connectors::provider_transaction_import::{
     ProviderTransactionImport, TransactionImportOutcome,
@@ -1091,6 +1093,48 @@ impl ConnectorSyncService {
                 last_search,
             );
         }
+
+        // Every search succeeded (a failed one fails the sync above), so these instruments are
+        // unlisted, e.g. delisted; their trades go to the user's own asset instead of being dropped.
+        let mut still_unmatched = Vec::new();
+        let mut placeholders: HashMap<(String, i32), i32> = HashMap::new();
+        for instrument in unmatched {
+            let Some(placeholder) = placeholder_for(&instrument, currencies) else {
+                still_unmatched.push(instrument);
+                continue;
+            };
+            let key = (placeholder.isin.clone(), placeholder.currency_id);
+            let asset_id = match placeholders
+                .get(&key)
+                .copied()
+                .or_else(|| existing_placeholder(&placeholder, &candidates))
+            {
+                Some(asset_id) => asset_id,
+                None => {
+                    let asset_id = self
+                        .assets
+                        .add_placeholder_asset(
+                            user_id,
+                            placeholder.name,
+                            placeholder.ticker,
+                            placeholder.isin,
+                            placeholder.currency_id,
+                        )
+                        .await?;
+                    tracing::info!(
+                        symbol = %instrument.symbol,
+                        isin = ?instrument.isin,
+                        asset_id,
+                        "created a placeholder asset for an instrument market data does not list"
+                    );
+                    asset_id
+                }
+            };
+            placeholders.insert(key, asset_id);
+            listings.insert(instrument, asset_id);
+        }
+        let unmatched = still_unmatched;
+
         for instrument in unmatched.iter().chain(&unpriced) {
             tracing::info!(
                 symbol = %instrument.symbol,
