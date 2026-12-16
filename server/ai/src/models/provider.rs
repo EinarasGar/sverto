@@ -1,9 +1,16 @@
 use std::str::FromStr;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompletionProvider {
     Gemini,
     Anthropic,
+    Other(String),
+}
+
+impl CompletionProvider {
+    pub fn is_keyless(&self) -> bool {
+        matches!(self, Self::Other(vendor) if vendor == "ollama" || vendor == "llamacpp")
+    }
 }
 
 impl FromStr for CompletionProvider {
@@ -13,6 +20,14 @@ impl FromStr for CompletionProvider {
         match s {
             "gemini" => Ok(Self::Gemini),
             "anthropic" => Ok(Self::Anthropic),
+            other
+                if !other.is_empty()
+                    && other
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') =>
+            {
+                Ok(Self::Other(other.to_string()))
+            }
             _ => Err(anyhow::anyhow!("Unknown AI provider: {s}")),
         }
     }
@@ -21,6 +36,24 @@ impl FromStr for CompletionProvider {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmbeddingProvider {
     Gemini,
+    OpenAi,
+    Ollama,
+    VoyageAi,
+}
+
+impl EmbeddingProvider {
+    pub fn is_keyless(&self) -> bool {
+        matches!(self, Self::Ollama)
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Gemini => "gemini",
+            Self::OpenAi => "openai",
+            Self::Ollama => "ollama",
+            Self::VoyageAi => "voyageai",
+        }
+    }
 }
 
 impl FromStr for EmbeddingProvider {
@@ -29,6 +62,9 @@ impl FromStr for EmbeddingProvider {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "gemini" => Ok(Self::Gemini),
+            "openai" => Ok(Self::OpenAi),
+            "ollama" => Ok(Self::Ollama),
+            "voyageai" => Ok(Self::VoyageAi),
             _ => Err(anyhow::anyhow!("Unknown AI embedding provider: {s}")),
         }
     }

@@ -40,7 +40,7 @@ impl Toolbox {
         data: Arc<D>,
         actions: Arc<A>,
     ) -> Self {
-        let embedding_model = embedding_config.map(embedding_model);
+        let embedding_model = embedding_config.and_then(embedding_model);
         let mut tools = read_tools(&data, embedding_model.as_ref(), ToolMode::Normal);
         tools.add_tool(RunScriptTool::new(read_tools(
             &data,

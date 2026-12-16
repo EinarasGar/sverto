@@ -4,6 +4,7 @@ use business::jobs::{
     ImportClassifyJob, ImportParseJob, QuickUploadJob, SyncConnectorBindingJob,
 };
 use business::loader::StartupLoader;
+use business::service_collection::embedding_rebuild_service::EmbeddingRebuildService;
 use business::service_collection::Services;
 use worker::jobs::cron::{
     GenerateChatTitlesJob, RefreshAssetsJob, RefreshOauthTokensJob, SeedAssetHistoryJob,
@@ -21,6 +22,13 @@ async fn main() -> anyhow::Result<()> {
     services.connection.run_migrations().await?;
 
     StartupLoader::load_all().await?;
+
+    let embedding_rebuild = EmbeddingRebuildService::new(&services.create_providers());
+    tokio::spawn(async move {
+        if let Err(error) = embedding_rebuild.run().await {
+            tracing::error!(error = %error, "embedding rebuild stopped; it resumes on the next start");
+        }
+    });
 
     tracing::info!("worker starting");
 

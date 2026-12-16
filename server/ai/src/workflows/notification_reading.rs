@@ -17,7 +17,7 @@ use crate::models::notification::{
     NotificationPrompt, NotificationReading, NotificationReadingRun, PromptAccount,
     PromptNotification,
 };
-use crate::provider::completion_model;
+use crate::provider::{completion_model, reasoning};
 use crate::rate_limit_provider::RateLimitProvider;
 
 const MAX_OUTPUT_TOKENS: u64 = 4096;
@@ -48,12 +48,15 @@ where
     R: RateLimitProvider,
 {
     let agent = StructuredAgent::<CompactNotificationReadings>::new(
-        AgentBuilder::new(completion_model(config))
-            .preamble(SYSTEM_PROMPT)
-            .max_tokens(MAX_OUTPUT_TOKENS)
-            .reasoning(Effort::Low)
-            .temperature(0.0)
-            .on_unsupported(OnUnsupported::Ignore),
+        reasoning(
+            AgentBuilder::new(completion_model(config)),
+            config,
+            Effort::Low,
+        )
+        .preamble(SYSTEM_PROMPT)
+        .max_tokens(MAX_OUTPUT_TOKENS)
+        .temperature(0.0)
+        .on_unsupported(OnUnsupported::Ignore),
         config.model.clone(),
     );
     let prompt = NotificationPrompt {

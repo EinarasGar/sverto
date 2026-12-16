@@ -32,6 +32,7 @@ pub mod category_validation_service;
 pub mod connector_import_service;
 pub mod connector_service;
 pub mod connector_sync_service;
+pub mod embedding_rebuild_service;
 pub mod entries_service;
 pub mod file_service;
 pub mod import_apply_service;

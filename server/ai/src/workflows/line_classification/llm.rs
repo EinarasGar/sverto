@@ -16,7 +16,7 @@ use crate::models::classification::{
     LineClassification, MoneyDirection,
 };
 use crate::models::error::AiError;
-use crate::provider::completion_model;
+use crate::provider::{completion_model, reasoning};
 use crate::rate_limit_provider::RateLimitProvider;
 
 const BATCH_SIZE: usize = 40;
@@ -41,12 +41,15 @@ where
     classify(
         || {
             StructuredAgent::new(
-                AgentBuilder::new(completion_model(config))
-                    .preamble(&preamble)
-                    .max_tokens(MAX_OUTPUT_TOKENS)
-                    .reasoning(Effort::Low)
-                    .temperature(0.0)
-                    .on_unsupported(OnUnsupported::Ignore),
+                reasoning(
+                    AgentBuilder::new(completion_model(config)),
+                    config,
+                    Effort::Low,
+                )
+                .preamble(&preamble)
+                .max_tokens(MAX_OUTPUT_TOKENS)
+                .temperature(0.0)
+                .on_unsupported(OnUnsupported::Ignore),
                 config.model.clone(),
             )
         },

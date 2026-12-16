@@ -1,11 +1,16 @@
 use rig::agent::AgentBuilder;
+use rig::catalog::Catalog;
 use rig::completion::Effort;
-use rig::providers::anthropic::Anthropic;
+use rig::providers::anthropic::AnthropicConfig;
 use rig::providers::gemini::extension::GeminiOptions;
-use rig::providers::gemini::Gemini;
+use rig::providers::gemini::GeminiConfig;
+use rig::providers::ollama::OllamaConfig;
+use rig::providers::openai::OpenAIConfig;
+use rig::providers::registry::{ConnectError, ConnectOptions};
+use rig::providers::voyageai::VoyageAiConfig;
 use rig::typesafeai::JevConfig;
 
-use crate::config::{AiConfig, SystemOneConfig};
+use crate::config::{AiConfig, EmbeddingConfig, SystemOneConfig};
 use crate::embedding::{EmbeddingModel, EMBEDDING_DIMS};
 use crate::models::provider::{CompletionProvider, EmbeddingProvider, SystemOneProvider};
 
@@ -13,14 +18,51 @@ pub type CompletionModel = rig::DynModel<rig::operation::Completion>;
 pub type SystemOneModel = rig::driver::Model<JevConfig>;
 
 pub fn completion_model(config: &AiConfig) -> CompletionModel {
-    match config.provider {
-        CompletionProvider::Gemini => Gemini::new(config.api_key.as_str())
-            .completion(&config.model)
-            .into(),
-        CompletionProvider::Anthropic => Anthropic::new(config.api_key.as_str())
-            .completion(&config.model)
-            .into(),
-    }
+    try_completion_model(config)
+        .expect("AiConfig::try_from_env checks that the completion model connects")
+}
+
+pub fn check_completion_model(config: &AiConfig) -> anyhow::Result<()> {
+    try_completion_model(config)
+        .map(drop)
+        .map_err(|error| anyhow::anyhow!("AI_PROVIDER/AI_MODEL cannot be used: {error}"))
+}
+
+fn try_completion_model(config: &AiConfig) -> Result<CompletionModel, ConnectError> {
+    let base_url = config.base_url.as_deref();
+    Ok(match &config.provider {
+        CompletionProvider::Gemini => {
+            let provider = GeminiConfig::new(config.api_key.as_str());
+            let provider = match base_url {
+                Some(url) => provider.with_base_url(url),
+                None => provider,
+            };
+            provider.client().completion(&config.model).into()
+        }
+        CompletionProvider::Anthropic => {
+            let provider = AnthropicConfig::new(config.api_key.as_str());
+            let provider = match base_url {
+                Some(url) => provider.with_base_url(url),
+                None => provider,
+            };
+            provider.client().completion(&config.model).into()
+        }
+        CompletionProvider::Other(vendor) => {
+            let mut options = ConnectOptions::new();
+            if !config.api_key.is_empty() {
+                options = options.api_key(config.api_key.as_str());
+            } else if config.provider.is_keyless() {
+                // A local server needs no key; give a placeholder so the catalog does not look
+                // for one in the environment.
+                options = options.api_key("none");
+            }
+            if let Some(url) = base_url {
+                options = options.base_url(url);
+            }
+            let reference = format!("{vendor}/{}", config.model);
+            Catalog::builtin().connect_with(reference.as_str(), options)?
+        }
+    })
 }
 
 pub fn system_one_model(config: &SystemOneConfig) -> SystemOneModel {
@@ -32,21 +74,73 @@ pub fn system_one_model(config: &SystemOneConfig) -> SystemOneModel {
     }
 }
 
-pub fn embedding_model(config: &AiConfig) -> EmbeddingModel {
-    match config.embedding_provider {
-        EmbeddingProvider::Gemini => Gemini::new(config.embedding_api_key.as_str())
-            .embedding(&config.embedding_model, Some(EMBEDDING_DIMS))
-            .erase(),
+pub fn embedding_model(config: &AiConfig) -> Option<EmbeddingModel> {
+    config.embedding.as_ref().map(build_embedding_model)
+}
+
+fn build_embedding_model(config: &EmbeddingConfig) -> EmbeddingModel {
+    let base_url = config.base_url.as_deref();
+    let key = config.api_key.as_str();
+    match config.provider {
+        EmbeddingProvider::Gemini => {
+            let provider = GeminiConfig::new(key);
+            let provider = match base_url {
+                Some(url) => provider.with_base_url(url),
+                None => provider,
+            };
+            provider
+                .client()
+                .embedding(&config.model, Some(EMBEDDING_DIMS))
+                .erase()
+        }
+        EmbeddingProvider::OpenAi => match base_url {
+            // Official OpenAI can shorten its vectors to the stored width.
+            None => OpenAIConfig::new(key)
+                .client()
+                .embedding(&config.model, Some(EMBEDDING_DIMS))
+                .erase(),
+            // Other OpenAI-compatible servers may refuse `dimensions`; shorter vectors are
+            // padded in `embed_query`.
+            Some(url) => OpenAIConfig::new(key)
+                .with_base_url(url)
+                .client()
+                .embedding(&config.model, None)
+                .erase(),
+        },
+        EmbeddingProvider::Ollama => {
+            let provider = OllamaConfig::new();
+            let provider = match base_url {
+                Some(url) => provider.with_base_url(url),
+                None => provider,
+            };
+            provider.client().embedding(&config.model, None).erase()
+        }
+        EmbeddingProvider::VoyageAi => {
+            let provider = VoyageAiConfig::new(key);
+            let provider = match base_url {
+                Some(url) => provider.with_base_url(url),
+                None => provider,
+            };
+            provider.client().embedding(&config.model, None).erase()
+        }
+    }
+}
+
+pub fn reasoning(builder: AgentBuilder, config: &AiConfig, effort: Effort) -> AgentBuilder {
+    if config.reasoning {
+        builder.reasoning(effort)
+    } else {
+        builder
     }
 }
 
 pub fn with_reasoning(builder: AgentBuilder, config: &AiConfig, effort: Effort) -> AgentBuilder {
-    let builder = builder.reasoning(effort);
+    let builder = reasoning(builder, config, effort);
     match config.provider {
         CompletionProvider::Gemini => {
             builder.provider_option(GeminiOptions::new().include_thoughts(true))
         }
-        CompletionProvider::Anthropic => builder,
+        _ => builder,
     }
 }
 
@@ -71,10 +165,69 @@ mod tests {
             provider,
             api_key: "test-key".into(),
             model: model.into(),
-            embedding_provider: EmbeddingProvider::Gemini,
-            embedding_api_key: "test-key".into(),
-            embedding_model: "gemini-embedding".into(),
+            base_url: None,
+            reasoning: true,
+            embedding: Some(EmbeddingConfig {
+                provider: EmbeddingProvider::Gemini,
+                api_key: "test-key".into(),
+                model: "gemini-embedding".into(),
+                base_url: None,
+            }),
         }
+    }
+
+    #[test]
+    fn any_vendor_the_catalog_knows_connects_without_a_network_call() {
+        let mut openai = config(CompletionProvider::Other("openai".into()), "gpt-5.5");
+        assert!(check_completion_model(&openai).is_ok());
+        openai.base_url = Some("http://127.0.0.1:1/v1".into());
+        assert!(check_completion_model(&openai).is_ok());
+
+        let mut local = config(CompletionProvider::Other("ollama".into()), "qwen3:4b");
+        local.api_key = String::new();
+        local.base_url = Some("http://ollama:11434/v1".into());
+        assert!(check_completion_model(&local).is_ok());
+    }
+
+    #[test]
+    fn an_unknown_vendor_is_refused() {
+        let unknown = config(CompletionProvider::Other("no-such-vendor".into()), "m");
+        assert!(check_completion_model(&unknown).is_err());
+    }
+
+    #[test]
+    fn provider_names_parse() {
+        assert_eq!(
+            "gemini".parse::<CompletionProvider>().unwrap(),
+            CompletionProvider::Gemini
+        );
+        assert_eq!(
+            "openrouter".parse::<CompletionProvider>().unwrap(),
+            CompletionProvider::Other("openrouter".into())
+        );
+        assert!("Bad Name".parse::<CompletionProvider>().is_err());
+        assert_eq!(
+            "ollama".parse::<EmbeddingProvider>().unwrap(),
+            EmbeddingProvider::Ollama
+        );
+        assert!("cohere".parse::<EmbeddingProvider>().is_err());
+    }
+
+    #[test]
+    fn every_embedding_provider_builds_and_none_turns_search_off() {
+        for provider in [
+            EmbeddingProvider::Gemini,
+            EmbeddingProvider::OpenAi,
+            EmbeddingProvider::Ollama,
+            EmbeddingProvider::VoyageAi,
+        ] {
+            let mut with = config(CompletionProvider::Anthropic, CLAUDE);
+            with.embedding.as_mut().unwrap().provider = provider;
+            assert!(embedding_model(&with).is_some());
+        }
+        let mut without = config(CompletionProvider::Anthropic, CLAUDE);
+        without.embedding = None;
+        assert!(embedding_model(&without).is_none());
     }
 
     fn message(text: &str) -> ChatTurn {

@@ -75,7 +75,12 @@ The AI assistant has full context of your financial data through a set of tools:
 - **Transaction creation** — the AI can draft transactions for your approval
 - **Portfolio questions** — inquire about holdings, gains, and asset performance
 
-The AI assistant uses Gemini and stores embeddings in your PostgreSQL database. When self-hosting, you'll need your own Gemini API key. Self-hosted Sverto looks up stocks, ETFs, funds and crypto and their prices through the included market data service. Hosted users get AI and market data included.
+The AI assistant uses Gemini by default and stores embeddings in your PostgreSQL database. When self-hosting, you'll need your own Gemini API key, or you can choose other providers:
+
+- `AI_PROVIDER` / `AI_MODEL` / `AI_API_KEY`: `gemini`, `anthropic`, or any provider rig supports (e.g. `openai`, `mistral`, `openrouter`, `ollama`). `AI_BASE_URL` points it at a compatible server, and `AI_REASONING=off` suits models without reasoning.
+- `AI_EMBEDDING_PROVIDER` / `AI_EMBEDDING_MODEL` / `AI_EMBEDDING_API_KEY` / `AI_EMBEDDING_BASE_URL`: `gemini`, `openai`, `voyageai` or `ollama` (local, no key), or `none` to turn semantic search off. Models up to 1536 dimensions work. When the embedding model changes, the worker recomputes the stored embeddings in the background.
+
+Self-hosted Sverto looks up stocks, ETFs, funds and crypto and their prices through the included market data service. Hosted users get AI and market data included.
 
 > *Example: "Can you add a £24 Lidl bill to my joint account for yesterday?"*
 
